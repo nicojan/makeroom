@@ -8,6 +8,7 @@ import XCTest
 private actor FakeLibrary: LibraryScanning {
     private(set) var library: [LibraryItem]
     private var completed = false
+    private(set) var fullScanCalls = 0
     private let cache: [LibraryItem]
     var deniesAccess = false
     /// A reconcile that has no usable change token and scans everything instead, as the real one does.
@@ -33,6 +34,7 @@ private actor FakeLibrary: LibraryScanning {
 
     func fullScan() -> AsyncStream<ScanEvent> {
         if deniesAccess { return AsyncStream { $0.yield(.accessDenied); $0.finish() } }
+        fullScanCalls += 1
         completed = true
         ran()
         let snapshot = library
@@ -257,20 +259,53 @@ final class AppModelTests: XCTestCase {
     }
 
     func test_grantingFullAccessInSettingsStartsTheScan() async throws {
-        let status = StatusBox(.notDetermined)
+        let status = StatusBox(.denied)
         let library = FakeLibrary(items)
+        await library.setDeniesAccess(true)
         let model = AppModel(scanner: library, deleter: FakeDeleter(library: library, mode: .succeed),
                              storeDirectory: directory, authorization: { status.value },
                              requestAuthorization: { status.value }, watchesLibrary: false)
         await model.start()
-        XCTAssertEqual(model.access, .notDetermined)
+        XCTAssertEqual(model.access, .denied)
         XCTAssertTrue(model.items.isEmpty)
+        await library.setDeniesAccess(false)
         status.value = .authorized
         model.appDidBecomeActive()
         XCTAssertEqual(model.access, .full)
         let deadline = Date().addingTimeInterval(5)
         while model.items.isEmpty, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(model.items.count, items.count, "returning from Settings with Full access must scan")
+    }
+
+    func test_dismissingThePromptDoesNotStartASecondScan() async throws {
+        let status = StatusBox(.notDetermined)
+        let gate = PromptGate()
+        let library = FakeLibrary(items)
+        let model = AppModel(scanner: library, deleter: FakeDeleter(library: library, mode: .succeed),
+                             storeDirectory: directory, authorization: { status.value },
+                             requestAuthorization: { await gate.wait(); return status.value }, watchesLibrary: false)
+        await model.start()
+        let request = Task { await model.requestAccess() }
+        while !gate.isWaiting { try await Task.sleep(for: .milliseconds(5)) }
+        // The system prompt is answered: iOS reports the app active again before the request call returns.
+        status.value = .authorized
+        model.appDidBecomeActive()
+        // No pause here: both paths must be able to start before either has finished.
+        gate.release()
+        await request.value
+        let calls = await library.fullScanCalls
+        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(model.items.count, items.count)
+    }
+
+    func test_twoRequestsAtOnceShareOneScan() async {
+        let library = FakeLibrary(items)
+        let model = makeModel(library)
+        async let first: Void = model.requestAccess()
+        async let second: Void = model.requestAccess()
+        _ = await (first, second)
+        let calls = await library.fullScanCalls
+        XCTAssertEqual(calls, 1)
     }
 
     func test_restrictedAccessIsItsOwnState() async {
@@ -382,6 +417,17 @@ final class AppModelTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(400))
         XCTAssertNil(model.undo)
     }
+}
+
+/// Holds a fake permission prompt open until the test lets it return.
+private final class PromptGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Never>?
+    var isWaiting: Bool { lock.withLock { continuation != nil } }
+    func wait() async {
+        await withCheckedContinuation { c in lock.withLock { continuation = c } }
+    }
+    func release() { lock.withLock { let c = continuation; continuation = nil; return c }?.resume() }
 }
 
 private final class StatusBox: @unchecked Sendable {

@@ -28,15 +28,17 @@ struct AccessHelpView: View {
             Text(explanation)
                 .font(.body)
             Spacer()
-            Button {
-                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-            } label: {
-                Text("Open Settings")
-                    .font(.title3.bold())
-                    .frame(maxWidth: .infinity, minHeight: 56)
+            if access != .restricted {
+                Button {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                } label: {
+                    Text("Open Settings")
+                        .font(.title3.bold())
+                        .frame(maxWidth: .infinity, minHeight: 56)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier(AXID.accessButton)
             }
-            .buttonStyle(.borderedProminent)
-            .accessibilityIdentifier(AXID.accessButton)
         }
         .padding(24)
         .accessibilityElement(children: .contain)

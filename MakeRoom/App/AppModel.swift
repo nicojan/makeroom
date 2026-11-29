@@ -35,6 +35,7 @@ final class AppModel {
     /// Runs once, after the first scan or reconcile finishes. Debug builds use it for UI test setup.
     @ObservationIgnored var afterFirstScan: (@MainActor (AppModel) -> Void)?
 
+    @ObservationIgnored private var scanFlight: Task<Void, Never>?
     @ObservationIgnored private let scanner: any LibraryScanning
     @ObservationIgnored private let deleter: any AssetDeleting
     @ObservationIgnored private let directory: URL
@@ -136,7 +137,8 @@ final class AppModel {
         // The user may have changed the Photos permission in Settings while the app was away.
         let before = access
         access = Self.accessState(authorization())
-        if access == .full, before != .full {
+        // `.notDetermined` -> full is the first grant: `requestAccess()` is still running and owns that scan.
+        if access == .full, before != .full, before != .notDetermined {
             // Access was just granted in Settings: start the scan and the library observer like a first grant.
             Task { await beginScanning(hasCache: !itemsByID.isEmpty) }
         } else if access == .full || access == .limited {
@@ -155,7 +157,19 @@ final class AppModel {
         }
     }
 
+    /// One scan at a time: a second caller waits for the one already running instead of starting another.
     private func beginScanning(hasCache: Bool) async {
+        if let running = scanFlight {
+            await running.value
+            return
+        }
+        let flight = Task { await self.runScanning(hasCache: hasCache) }
+        scanFlight = flight
+        await flight.value
+        scanFlight = nil
+    }
+
+    private func runScanning(hasCache: Bool) async {
         access = Self.accessState(authorization())
         guard access != .notDetermined else { return }
         startWatching()

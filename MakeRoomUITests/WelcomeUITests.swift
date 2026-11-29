@@ -18,7 +18,7 @@ final class WelcomeUITests: XCTestCase {
     private func restoreAccessWhenDone() {
         addTeardownBlock { [self] in
             let app = launchFresh()
-            _ = continueAndAnswer(app, with: "Allow Full Access")
+            XCTAssertTrue(continueAndAnswer(app, with: "Allow Full Access"), "teardown must give Photos access back")
             app.terminate()
         }
     }
