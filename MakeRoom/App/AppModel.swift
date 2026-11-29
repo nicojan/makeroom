@@ -263,6 +263,11 @@ final class AppModel {
         guard finished else { return }
         contributorsKnown = await scanner.contributorsKnown()
         if isFull { emptyFullScans = reportedTotal == 0 ? emptyFullScans + 1 : 0 }
+        // Two consecutive empty full scans over a cache that had items: now the library really is empty,
+        // and the scanner may drop its saved copy too. This is the only place the rule lives.
+        if isFull, reportedTotal == 0, hadItemsAtStart, emptyFullScans >= Self.emptyScansToConfirm {
+            await scanner.commitEmptyLibrary()
+        }
         await pruneAfterScan(fullScanTotal: isFull ? reportedTotal : nil)
         hasCompletedScan = true
         if !firstScanDone {

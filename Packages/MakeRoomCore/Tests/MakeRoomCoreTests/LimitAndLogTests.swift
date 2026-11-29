@@ -147,3 +147,23 @@ private func ten() -> [LibraryItem] { (0..<10).map { item("i\($0)", bytes: Int64
     query.sort = .sizeAsc
     #expect(query.apply(items, decisions: .empty, now: queryNow, calendar: edmonton).items.map(\.id) == ["v1"])
 }
+
+@Test func test_limitNeverIncludesItemsWhoseSizeIsUnknown() {
+    var items = (0..<5).map { item("k\($0)", bytes: Int64($0 + 1) * 100) }
+    items.append(item("u1", bytes: 0, sizeKnown: false))
+    items.append(item("u2", bytes: 0, sizeKnown: false))
+    var query = ItemQuery()
+    query.limit = 6
+    let bySize = Set(query.apply(items, decisions: .empty, now: queryNow, calendar: edmonton).items.map(\.id))
+    query.sort = .dateNewest
+    let byDate = Set(query.apply(items, decisions: .empty, now: queryNow, calendar: edmonton).items.map(\.id))
+    query.sort = .lengthDesc
+    let byLength = Set(query.apply(items, decisions: .empty, now: queryNow, calendar: edmonton).items.map(\.id))
+    #expect(bySize == ["k0", "k1", "k2", "k3", "k4"])
+    #expect(byDate == bySize)
+    #expect(byLength == bySize)
+    // Without a limit, a date order still lists unknown sizes.
+    query.limit = nil
+    query.sort = .dateNewest
+    #expect(query.apply(items, decisions: .empty, now: queryNow, calendar: edmonton).items.count == 7)
+}

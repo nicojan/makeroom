@@ -41,6 +41,9 @@ protocol LibraryScanning: Sendable {
     func existingIDs() async -> Set<String>?
     /// Whether the last completed scan or reconcile could tell the user's own shared items from others'.
     func contributorsKnown() async -> Bool
+    /// The app has confirmed the library really is empty (two full scans agreed): drop the saved cache.
+    /// Until then a full scan that finds nothing never touches a cache that holds items.
+    func commitEmptyLibrary() async
 }
 
 extension LibraryScanner: LibraryScanning {}
@@ -57,7 +60,6 @@ actor LibraryScanner {
     private var running: Task<Void, Never>?
     private var loaded = false
     private var completed = false
-    private var lastFullScanWasEmpty = false
     private var contributorsTrusted = false
 
     init(
@@ -130,9 +132,24 @@ actor LibraryScanner {
         contributorsTrusted = file.contributorsKnown
     }
 
-    /// True for the first of two consecutive full scans that found nothing while a cache holds items.
-    nonisolated static func shouldHoldBackEmptyScan(fresh: Int, cached: Int, previousWasEmpty: Bool) -> Bool {
-        fresh == 0 && cached > 0 && !previousWasEmpty
+    /// What a finished full scan does with the saved cache.
+    struct FullScanPlan: Equatable {
+        /// Keep the cache exactly as it was: emit nothing about removals and save nothing.
+        let holdsBack: Bool
+        let emitsRemoved: Bool
+        let savesCache: Bool
+    }
+
+    nonisolated static func fullScanPlan(fresh: Int, cached: Int) -> FullScanPlan {
+        if fresh == 0 && cached > 0 { return FullScanPlan(holdsBack: true, emitsRemoved: false, savesCache: false) }
+        return FullScanPlan(holdsBack: false, emitsRemoved: true, savesCache: true)
+    }
+
+    func commitEmptyLibrary() async {
+        items = [:]
+        contributorsTrusted = false
+        completed = true
+        await persist(token: Self.encode(PHPhotoLibrary.shared().currentChangeToken))
     }
 
     private func persist(token: Data?) async {
@@ -183,20 +200,20 @@ actor LibraryScanner {
             }
         }
         if !pending.isEmpty { out.yield(.batch(pending)) }
-        // One empty fetch over a saved cache is not believed: keep the cache until a second one agrees.
-        if Self.shouldHoldBackEmptyScan(fresh: fresh.count, cached: items.count, previousWasEmpty: lastFullScanWasEmpty) {
-            lastFullScanWasEmpty = true
+        // An empty fetch over a saved cache is never believed here. The app counts consecutive empty scans and
+        // calls `commitEmptyLibrary()` when it is sure, so there is one owner of that rule.
+        let plan = Self.fullScanPlan(fresh: fresh.count, cached: items.count)
+        if plan.holdsBack {
             completed = true
             out.yield(.finished)
             return
         }
-        lastFullScanWasEmpty = fresh.isEmpty
         let gone = items.keys.filter { fresh[$0] == nil }.sorted()
-        if !gone.isEmpty { out.yield(.removed(gone)) }
+        if plan.emitsRemoved, !gone.isEmpty { out.yield(.removed(gone)) }
         items = fresh
         contributorsTrusted = trusted
         completed = true
-        await persist(token: token)
+        if plan.savesCache { await persist(token: token) }
         out.yield(.finished)
     }
 

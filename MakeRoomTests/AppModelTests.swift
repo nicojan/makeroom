@@ -14,9 +14,25 @@ private actor FakeLibrary: LibraryScanning {
     /// A reconcile that has no usable change token and scans everything instead, as the real one does.
     var reconcileFallsBack = false
 
+    /// What the real scanner's saved cache holds. A full scan that finds nothing leaves it alone until
+    /// `commitEmptyLibrary()`, exactly as `LibraryScanner` does.
+    private var cacheIDs: Set<String>
+    private var heldBack = false
+    private(set) var commitCalls = 0
+    private var reconcileBatch: [LibraryItem] = []
+
     init(_ items: [LibraryItem], cache: [LibraryItem] = []) {
         library = items
         self.cache = cache
+        cacheIDs = Set(cache.map(\.id))
+    }
+
+    /// Items the next non-fallback reconcile delivers as a batch (a change Photos reported).
+    func setReconcileBatch(_ items: [LibraryItem]) { reconcileBatch = items }
+    func commitEmptyLibrary() async {
+        commitCalls += 1
+        cacheIDs = []
+        heldBack = false
     }
 
     func setDeniesAccess(_ value: Bool) { deniesAccess = value }
@@ -39,9 +55,20 @@ private actor FakeLibrary: LibraryScanning {
         completed = true
         ran()
         let snapshot = library
-        // Like the real scanner, a full scan reports every cached id the fresh fetch lacks as removed, before it finishes.
+        if snapshot.isEmpty && !cacheIDs.isEmpty {
+            // Held back: the cache keeps its items and nothing is reported as removed.
+            heldBack = true
+            return AsyncStream { c in
+                c.yield(.fullScanBegan)
+                c.yield(.started(total: 0))
+                c.yield(.finished)
+                c.finish()
+            }
+        }
+        heldBack = false
         let live = Set(snapshot.map(\.id))
-        let gone = cache.map(\.id).filter { !live.contains($0) }
+        let gone = cacheIDs.filter { !live.contains($0) }.sorted()
+        cacheIDs = live
         return AsyncStream { c in
             c.yield(.fullScanBegan)
             c.yield(.started(total: snapshot.count))
@@ -57,18 +84,24 @@ private actor FakeLibrary: LibraryScanning {
         if reconcileFallsBack { return fullScan() }
         let live = Set(library.map(\.id))
         let gone = cache.map(\.id).filter { !live.contains($0) }
+        let batch = reconcileBatch
+        cacheIDs.formUnion(batch.map(\.id))
         completed = true
         ran()
         return AsyncStream { c in
             // Like the real reconcile, `started` carries a count of changes, not of library items.
-            c.yield(.started(total: gone.count))
+            c.yield(.started(total: gone.count + batch.count))
+            if !batch.isEmpty { c.yield(.batch(batch)) }
             if !gone.isEmpty { c.yield(.removed(gone)) }
             c.yield(.finished)
             c.finish()
         }
     }
 
-    func existingIDs() async -> Set<String>? { completed ? Set(library.flatMap(\.memberIDs)) : nil }
+    func existingIDs() async -> Set<String>? {
+        guard completed else { return nil }
+        return heldBack ? cacheIDs : Set(library.flatMap(\.memberIDs))
+    }
 }
 
 private final class CallCounter: @unchecked Sendable {
@@ -573,6 +606,57 @@ final class AppModelTests: XCTestCase {
         await library.setLibrary([])
         await model.reconcileNow()  // one empty scan again
         XCTAssertEqual(model.items.count, 3)
+    }
+
+
+    /// The review's four steps: a glitchy empty scan, a reconcile that delivers something, another glitchy
+    /// empty scan, then an ordinary later reconcile. Nothing may be lost, and the scanner never drops its cache.
+    func test_glitchyEmptyScansInterleavedWithReconcilesNeverWipeAnything() async {
+        let first = makeModel(FakeLibrary(items))
+        await first.start()
+        first.addToList(["A"])
+        first.keep(["B"])
+        await first.flush()
+
+        let library = FakeLibrary([], cache: items)
+        await library.setReconcileFallsBack(true)
+        let model = makeModel(library)
+        await model.start()  // 1. full scan reports 0 over a cache that had items
+        XCTAssertEqual(model.items.count, 3)
+
+        await library.setLibrary(items)  // Photos answers normally again
+        await library.setReconcileFallsBack(false)
+        await library.setReconcileBatch([items[2]])
+        await model.reconcileNow()  // 2. a reconcile delivers a batch
+        XCTAssertEqual(model.items.count, 3)
+
+        await library.setLibrary([])
+        await library.setReconcileFallsBack(true)
+        await model.reconcileNow()  // 3. a reconcile falls back to a full scan that glitches to 0 again
+        XCTAssertEqual(model.items.count, 3, "one empty scan since the reconcile found something")
+        let commits = await library.commitCalls
+        XCTAssertEqual(commits, 0, "the scanner was never told the library is empty")
+
+        await library.setLibrary(items)
+        await library.setReconcileFallsBack(false)
+        await library.setReconcileBatch([items[0]])
+        await model.reconcileNow()  // 4. an ordinary later change touches one item
+        XCTAssertEqual(model.items.count, 3)
+        guard case .onList? = model.decisions.decision(for: "A") else { return XCTFail("A left the list") }
+        guard case .kept? = model.decisions.decision(for: "B") else { return XCTFail("B was forgotten") }
+    }
+
+    func test_twoConsecutiveEmptyScansTellTheScannerToDropItsCache() async {
+        let library = FakeLibrary([], cache: items)
+        await library.setReconcileFallsBack(true)
+        let model = makeModel(library)
+        await model.start()
+        var commits = await library.commitCalls
+        XCTAssertEqual(commits, 0, "the first one is not believed")
+        await model.reconcileNow()
+        commits = await library.commitCalls
+        XCTAssertEqual(commits, 1, "the second one is")
+        XCTAssertTrue(model.items.isEmpty)
     }
 
 }

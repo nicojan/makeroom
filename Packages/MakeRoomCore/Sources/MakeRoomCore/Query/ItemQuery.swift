@@ -49,7 +49,8 @@ public struct ItemQuery: Codable, Hashable, Sendable {
 
     public func matches(_ item: LibraryItem, decision: Decision?, now: Date, calendar: Calendar) -> Bool {
         guard !item.isHidden else { return false }
-        if (sortsBySize || minBytes > 0) && !item.sizeKnown { return false }
+        // A limit ranks by size, so an item whose size is unknown cannot be one of the N biggest.
+        if (sortsBySize || minBytes > 0 || limit != nil) && !item.sizeKnown { return false }
         return matchesLibrary(item) && matchesShow(item) && matchesDate(item, now: now, calendar: calendar)
             && item.primaryBytes >= minBytes && item.duration >= minDuration
             && matchesAddedBy(item) && matchesFavourite(item) && matchesStored(item)
