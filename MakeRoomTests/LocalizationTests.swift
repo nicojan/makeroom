@@ -117,8 +117,30 @@ final class LocalizationTests: XCTestCase {
     func test_appleZhTwTermsAreUsedVerbatim() throws {
         let all = try entries()
         let zh = all.flatMap { units($0.zh).map(\.value) }.joined(separator: "\n")
-        for term in ["允許完整取用權", "最近刪除", "共享圖庫", "喜好項目", "原況照片", "行動數據", "打開「設定」", "不允許"] {
+        for term in ["允許完整取用", "最近刪除", "共享圖庫", "喜好項目", "原況照片", "行動數據", "打開「設定」", "不允許"] {
             XCTAssertTrue(zh.contains(term), "zh-Hant never uses \(term)")
         }
+    }
+
+    /// Read from the real alert in the iOS 27.2 Simulator (PermissionAlertLabelsUITests keeps this true), top to
+    /// bottom. The Welcome picture draws exactly these, so a parent can match it to the alert.
+    func test_permissionPictureUsesTheRealAlertLabels() throws {
+        let all = try entries()
+        func values(_ key: String, _ localization: KeyPath<Entry, [String: Any]?>) throws -> [String] {
+            let entry = try XCTUnwrap(all.first { $0.key == key }, "no key \(key)")
+            return units(entry[keyPath: localization]).map(\.value)
+        }
+        let real: [(key: String, zh: String)] = [
+            ("Select Photos", "選取照片"), ("Allow Full Access", "允許完整取用"), ("Don’t Allow", "不允許"),
+        ]
+        for item in real {
+            XCTAssertEqual(try values(item.key, \.en), [item.key])
+            XCTAssertEqual(try values(item.key, \.zh), [item.zh], "zh-Hant of \(item.key)")
+        }
+        let zh = all.flatMap { units($0.zh).map(\.value) }
+        XCTAssertFalse(zh.contains { $0.contains("完整取用權") }, "the alert says 允許完整取用, not ...權")
+        XCTAssertFalse(zh.contains { $0.contains("選擇照片") }, "the alert says 選取照片")
+        let tapLine = try values("Tap Allow Full Access", \.zh)
+        XCTAssertEqual(tapLine, ["請點「允許完整取用」"])
     }
 }

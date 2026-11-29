@@ -46,7 +46,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允許完整取用權"
+            "value" : "允許完整取用"
           }
         }
       }
@@ -258,7 +258,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "接下來 iPhone 會詢問照片取用權限。請點「允許完整取用權」，這樣 App 才看得到你所有的照片。"
+            "value" : "接下來 iPhone 會詢問照片取用權限。請點「允許完整取用」，這樣 App 才看得到你所有的照片。"
           }
         }
       }
@@ -322,7 +322,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iPhone 將會詢問的畫面示意圖。要點的是「允許完整取用權」，也就是有框起來的那一個。"
+            "value" : "iPhone 將會詢問的畫面示意圖。要點的是「允許完整取用」，也就是有框起來的那一個。"
           }
         }
       }
@@ -354,7 +354,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選擇照片"
+            "value" : "選取照片"
           }
         }
       }
@@ -386,7 +386,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請點「允許完整取用權」"
+            "value" : "請點「允許完整取用」"
           }
         }
       }
@@ -418,7 +418,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要找出你最大的照片和影片，Make Room 必須看得到全部的照片。請打開「設定」，點「照片」，再選擇「完整取用權」。"
+            "value" : "要找出你最大的照片和影片，Make Room 必須看得到全部的照片。請打開「設定」，點「照片」，再選擇「完整取用」。"
           }
         }
       }
