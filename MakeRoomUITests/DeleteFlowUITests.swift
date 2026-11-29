@@ -132,4 +132,21 @@ final class DeleteFlowUITests: XCTestCase {
         XCTAssertTrue(breakdown.label.contains("from others in the Shared Library"), breakdown.label)
         SeededLaunch.button(app, AXID.confirmCancel).tap()
     }
+
+    /// Keep it on a row only takes the item off the delete list, and the toast says exactly that.
+    @MainActor
+    func testKeepItOnARowTakesItOffTheListWithMatchingToast() {
+        let (app, _) = launch(["-uitest-add-largest", "2"])
+        openList(app, expecting: 2)
+        let keep = SeededLaunch.button(app, AXID.deleteListKeepIt)
+        XCTAssertTrue(keep.waitForExistence(timeout: 10))
+        keep.tap()
+        let header = SeededLaunch.any(app, AXID.deleteListHeader)
+        let shrunk = NSPredicate(format: "label BEGINSWITH '1 item'")
+        expectation(for: shrunk, evaluatedWith: header)
+        waitForExpectations(timeout: 10)
+        let toast = app.staticTexts["Took 1 item off the delete list"]
+        XCTAssertTrue(toast.waitForExistence(timeout: 5), "the toast describes what happened")
+        XCTAssertFalse(app.staticTexts["Kept 1 item"].exists)
+    }
 }

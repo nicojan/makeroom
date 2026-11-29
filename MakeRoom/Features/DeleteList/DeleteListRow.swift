@@ -52,7 +52,7 @@ struct DeleteListRow: View {
     }
 
     private var keepButton: some View {
-        Button { model.keep([item.id], undoable: true) } label: {
+        Button { model.takeOff([item.id], undoable: true) } label: {
             Text("Keep it").font(.subheadline.weight(.bold)).frame(minWidth: 92, minHeight: 44)
         }
         .buttonStyle(.bordered)

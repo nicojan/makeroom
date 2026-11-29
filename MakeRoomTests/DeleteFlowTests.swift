@@ -71,6 +71,19 @@ private actor FlowLibrary: LibraryScanning, AssetDeleting {
     }
 }
 
+private func burst(_ id: String, frames: Int, bytes: Int64) -> LibraryItem {
+    LibraryItem(id: id, memberIDs: [id] + (1..<frames).map { "\(id)-\($0)" }, kind: .photo, traits: [], isFavorite: false,
+                hasEdits: false, isHidden: false, created: Date(timeIntervalSince1970: 1_700_000_000), duration: 0,
+                pixelWidth: 4, pixelHeight: 3, primaryBytes: bytes, allResourcesBytes: bytes, sizeKnown: true,
+                scope: .personal, isLocal: true)
+}
+
+private func unknownSize(_ id: String) -> LibraryItem {
+    LibraryItem(id: id, memberIDs: [id], kind: .photo, traits: [], isFavorite: false, hasEdits: false,
+                isHidden: false, created: Date(timeIntervalSince1970: 1_700_000_000), duration: 0, pixelWidth: 4,
+                pixelHeight: 3, primaryBytes: 0, allResourcesBytes: 0, sizeKnown: false, scope: .personal, isLocal: true)
+}
+
 private func entry(
     _ id: String, bytes: Int64, scope: LibraryScope = .personal, favourite: Bool = false, kind: MediaKind = .photo
 ) -> LibraryItem {
@@ -352,5 +365,63 @@ final class DeleteFlowTests: XCTestCase {
         let after = await library.fullScans
         XCTAssertEqual(after, before + 1)
         XCTAssertEqual(app.items.count, 4, "what was on screen stays")
+    }
+
+    // MARK: Fix round 1
+
+    func test_aBurstThatFailsCannotBeSplitSoNoSmallerGroupsAreOffered() async {
+        let app = await makeApp([burst("X", frames: 30, bytes: 900)], script: [.fail("no")])
+        app.addToList(["X"])
+        let flow = makeFlow(app)
+        await flow.begin()
+        await flow.confirmMove()
+        guard case .failed(let failure) = flow.phase else { return XCTFail("\(flow.phase)") }
+        XCTAssertEqual(failure.previousMax, 30)
+        XCTAssertNil(failure.smallerGroups, "a burst is never split, so the same 30 ids would go again")
+    }
+
+    func test_smallerGroupsAreOfferedWhenTheLargestRetryRequestReallyShrinks() async {
+        let app = await makeApp([burst("X", frames: 4, bytes: 900), entry("S1", bytes: 20), entry("S2", bytes: 10)],
+                                script: [.fail("no")])
+        app.addToList(["X", "S1", "S2"])
+        let flow = makeFlow(app, maxPerRequest: 6)
+        await flow.begin()
+        await flow.confirmMove()
+        guard case .failed(let failure) = flow.phase else { return XCTFail("\(flow.phase)") }
+        XCTAssertEqual(failure.previousMax, 6)
+        XCTAssertEqual(failure.smallerGroups?.requestCount, 2, "the burst alone (4 ids), then the two singles")
+    }
+
+    func test_aBurstPlusSinglesThatFailsAtTheBurstSizeStopsOffering() async {
+        let app = await makeApp([burst("X", frames: 4, bytes: 900), entry("S1", bytes: 20)],
+                                script: [.fail("no"), .fail("no")])
+        app.addToList(["X", "S1"])
+        let flow = makeFlow(app, maxPerRequest: 5)
+        await flow.begin()
+        await flow.confirmMove()
+        await flow.retrySmaller()
+        await flow.confirmMove()
+        guard case .failed(let failure) = flow.phase else { return XCTFail("\(flow.phase)") }
+        XCTAssertEqual(failure.previousMax, 4)
+        XCTAssertNil(failure.smallerGroups)
+    }
+
+    // MARK: Unknown sizes
+
+    func test_thePlanCountsItemsWithUnknownSizes() async {
+        let app = await makeApp([entry("A", bytes: 400), unknownSize("U1"), unknownSize("U2")])
+        app.addToList(["A", "U1", "U2"])
+        let flow = makeFlow(app)
+        await flow.begin()
+        XCTAssertEqual(plan(flow)?.unknownSizes, 2)
+    }
+
+    func test_takingARowOffTheListDoesNotKeepIt() async {
+        let app = await makeApp(four)
+        app.addToList(["A", "B"])
+        app.takeOff(["A"], undoable: true)
+        XCTAssertEqual(app.deleteList.map(\.id), ["B"])
+        XCTAssertEqual(app.keptCount, 0, "Keep it on the list only takes the item off")
+        XCTAssertNil(app.decisions.decision(for: "A"))
     }
 }

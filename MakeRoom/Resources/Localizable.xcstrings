@@ -6188,6 +6188,124 @@
           }
         }
       }
+    },
+    "Move %lld items to Recently Deleted?" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Move %lld item to Recently Deleted?"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Move %lld items to Recently Deleted?"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "要把 %lld 個項目移到「最近刪除」嗎？"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Size unknown for %lld items." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Size unknown for %lld item."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Size unknown for %lld items."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "有 %lld 個項目的大小不明。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Size unknown for %lld items. They are not counted in the size above." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Size unknown for %lld item. It is not counted in the size above."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Size unknown for %lld items. They are not counted in the size above."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "有 %lld 個項目的大小不明，上面的大小沒有把它們算進去。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "They stay recoverable in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They stay recoverable in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這些項目在「照片」裡 30 天內都能救回來。清空「最近刪除」之後，你的 iCloud 空間才會回來。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

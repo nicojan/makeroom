@@ -116,7 +116,8 @@ private struct ListContent: View {
             } else {
                 List {
                     Section {
-                        top(tally: tally, callouts: callouts, active: active, listedCount: listed.count)
+                        top(tally: tally, unknownSizes: listed.filter { !$0.sizeKnown }.count, callouts: callouts,
+                            active: active, listedCount: listed.count)
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
                     }
@@ -135,9 +136,9 @@ private struct ListContent: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { if !listed.isEmpty { buttons(count: tally.count) } }
     }
 
-    private func top(tally: Tally, callouts: [Callout], active: CalloutKind?, listedCount: Int) -> some View {
+    private func top(tally: Tally, unknownSizes: Int, callouts: [Callout], active: CalloutKind?, listedCount: Int) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(MatchLine.text(count: tally.count, bytes: tally.bytes, unknownSize: 0))
+            Text(MatchLine.text(count: tally.count, bytes: tally.bytes, unknownSize: unknownSizes))
                 .font(.title3.bold())
                 .accessibilityIdentifier(AXID.deleteListHeader)
             ForEach(callouts) { callout in

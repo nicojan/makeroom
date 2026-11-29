@@ -49,4 +49,41 @@ final class CalloutTests: XCTestCase {
         XCTAssertEqual(filter.items(listed, matching: .addedBeforeToday).map(\.id), ["a", "b"])
         XCTAssertEqual(filter.items(listed, matching: nil).count, 4, "no filter shows everything")
     }
+
+    // MARK: Confirmation 1 wording
+
+    private func summary(videos: Int = 0, photos: Int = 0, requests: Int = 1) -> DeleteSummary {
+        DeleteSummary(total: Tally(count: videos + photos, bytes: 0), videos: videos, photos: photos, favourites: 0,
+                      fromOthers: 0, inAlbums: 0, addedBeforeToday: 0, requestCount: requests)
+    }
+
+    func test_titleStatesTheSizeWhenEverySizeIsKnown() {
+        XCTAssertEqual(ConfirmText.title(count: 61, bytes: 14_600_000_000, unknown: 0),
+                       "Move 61 items (14.6 GB) to Recently Deleted?")
+        XCTAssertEqual(ConfirmText.title(count: 1, bytes: 2_000_000, unknown: 0), "Move 1 item (2.0 MB) to Recently Deleted?")
+        XCTAssertNil(ConfirmText.unknownLine(count: 61, unknown: 0))
+    }
+
+    func test_titleNeverStatesZeroWhenEverySizeIsUnknown() {
+        let title = ConfirmText.title(count: 61, bytes: 0, unknown: 61)
+        XCTAssertEqual(title, "Move 61 items to Recently Deleted?")
+        XCTAssertFalse(title.contains("KB") || title.contains("zero") || title.contains("Zero"))
+        XCTAssertEqual(ConfirmText.unknownLine(count: 61, unknown: 61), "Size unknown for 61 items.")
+        XCTAssertEqual(ConfirmText.title(count: 1, bytes: 0, unknown: 1), "Move 1 item to Recently Deleted?")
+        XCTAssertEqual(ConfirmText.unknownLine(count: 1, unknown: 1), "Size unknown for 1 item.")
+    }
+
+    func test_aPartlyUnknownTotalSaysWhichPartIsLeftOut() {
+        XCTAssertEqual(ConfirmText.title(count: 61, bytes: 14_600_000_000, unknown: 5),
+                       "Move 61 items (14.6 GB) to Recently Deleted?")
+        XCTAssertEqual(ConfirmText.unknownLine(count: 61, unknown: 5),
+                       "Size unknown for 5 items. They are not counted in the size above.")
+    }
+
+    func test_bodyNamesOthersItemsOnlyWhenThereAreSome() {
+        let plain = ConfirmText.body(fromOthers: 0)
+        let shared = ConfirmText.body(fromOthers: 2)
+        XCTAssertEqual(plain, "They stay recoverable in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied.")
+        XCTAssertEqual(shared, "They stay recoverable in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied (items others added: when they empty it, or after 30 days).")
+    }
 }

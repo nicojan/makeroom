@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: scripts/test.sh core|unit|ui|all [only-testing-id]
+# Usage: scripts/test.sh core|unit|ui|all|strings [only-testing-id]
 # Runs tests in the iOS Simulator only. Exits nonzero if tests fail OR if zero tests ran.
 set -euo pipefail
 
@@ -56,7 +56,8 @@ only_args() {
 case "$mode" in
   core) run_core ;;
   unit) run_xcode "$(only_args MakeRoomTests)" ;;
+  strings) python3 scripts/check-strings.py ;;
   ui)   run_xcode "$(only_args MakeRoomUITests)" ;;
-  all)  run_core; run_xcode ;;
-  *) echo "usage: $0 core|unit|ui|all [only-testing-id]" >&2; exit 2 ;;
+  all)  python3 scripts/check-strings.py; run_core; run_xcode ;;
+  *) echo "usage: $0 core|unit|ui|all|strings [only-testing-id]" >&2; exit 2 ;;
 esac

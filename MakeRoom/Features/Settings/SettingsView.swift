@@ -65,7 +65,7 @@ struct SettingsView: View {
             Toggle("Play videos on mobile data", isOn: setting(\.autoplayOnCellular))
                 .font(.body).frame(minHeight: 44)
         } header: { Text("Your choices") } footer: {
-            Text("Videos can use a lot of mobile data, so they only play on Wi-Fi unless you turn this on.")
+            Text("Videos can use a lot of mobile data, so they only play by themselves on Wi-Fi unless you turn this on.")
         }
     }
 

@@ -16,6 +16,8 @@ final class DeleteFlow {
         let maxPerRequest: Int
         /// This plan came from "Try again in smaller groups".
         let isRetry: Bool
+        /// Listed items whose size the library could not tell. Their bytes are in no total.
+        let unknownSizes: Int
     }
 
     struct Done: Equatable {
@@ -117,7 +119,8 @@ final class DeleteFlow {
         let summary = DeletePlanner.summary(
             listed, decisions: app.decisions, albumCounts: albumCounts, now: Date(), calendar: .current,
             maxPerRequest: maxPerRequest)
-        phase = .confirming(Plan(listed: listed, summary: summary, maxPerRequest: maxPerRequest, isRetry: isRetry))
+        phase = .confirming(Plan(listed: listed, summary: summary, maxPerRequest: maxPerRequest, isRetry: isRetry,
+                         unknownSizes: listed.filter { !$0.sizeKnown }.count))
     }
 
     // MARK: Moving
@@ -159,7 +162,10 @@ final class DeleteFlow {
         let index = min(max(outcome.requestsMade - 1, 0), max(batches.count - 1, 0))
         let failedIDs = batches.isEmpty ? 1 : max(1, batches[index].reduce(0) { $0 + $1.memberIDs.count })
         let retry = DeletePlanner.retryPlan(stayed, previousMax: failedIDs)
-        let smaller = retry.maxPerRequest < failedIDs
+        // Judge by the biggest request the retry would really send. A burst is never split, so a nominal limit that
+        // is lower than the burst's own id count changes nothing and must not be offered.
+        let largestRetry = retry.batches.map { $0.reduce(0) { $0 + $1.memberIDs.count } }.max() ?? failedIDs
+        let smaller = largestRetry < failedIDs
             ? SmallerGroups(requestCount: retry.batches.count, maxPerRequest: retry.maxPerRequest) : nil
         return Failure(message: message, remaining: stayed, previousMax: failedIDs,
                        movedBefore: movedThisRound.count, smallerGroups: smaller)
