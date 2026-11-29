@@ -15,11 +15,14 @@ private actor FakeLibrary: LibraryScanning {
     var reconcileFallsBack = false
 
     /// What the real scanner's saved cache holds, and what `existingIDs()` reports. A full scan that finds nothing
-    /// leaves it alone and sets a marker; any later completed run clears the marker; `commitEmptyLibrary()` only
-    /// empties the cache while the marker is still set. Exactly as `LibraryScanner` does.
+    /// leaves it alone, sets a marker and adds one to the empty-scan count; any other completed run clears the
+    /// marker and resets the count; `commitEmptyLibrary()` only empties the cache while the marker is set and the
+    /// count is at least two. Exactly as `LibraryScanner` does (Ruling 29: the scanner owns the count).
     private var cacheIDs: Set<String>
     private var marker = false
+    private var emptyScans = 0
     private(set) var commitCalls = 0
+    private(set) var successfulCommits = 0
     /// A completed run that lands between an empty scan and the commit: the library is back with these items.
     private var fillBeforeCommit: [LibraryItem]?
     private var reconcileBatch: [LibraryItem] = []
@@ -42,11 +45,14 @@ private actor FakeLibrary: LibraryScanning {
             library = refill
             cacheIDs = Set(refill.map(\.id))
             marker = false
+            emptyScans = 0
         }
         if refusesWithEmptyCache { cacheIDs = []; return false }
-        guard marker else { return false }
+        guard marker, emptyScans >= LibraryScanner.emptyScansToConfirm else { return false }
         marker = false
+        emptyScans = 0
         cacheIDs = []
+        successfulCommits += 1
         return true
     }
 
@@ -73,6 +79,7 @@ private actor FakeLibrary: LibraryScanning {
         if snapshot.isEmpty && !cacheIDs.isEmpty {
             // Held back: the cache keeps its items and nothing is reported as removed.
             marker = true
+            emptyScans += 1
             return AsyncStream { c in
                 c.yield(.fullScanBegan)
                 c.yield(.started(total: 0))
@@ -81,6 +88,7 @@ private actor FakeLibrary: LibraryScanning {
             }
         }
         marker = false
+        emptyScans = 0
         let live = Set(snapshot.map(\.id))
         let gone = cacheIDs.filter { !live.contains($0) }.sorted()
         cacheIDs = live
@@ -94,8 +102,16 @@ private actor FakeLibrary: LibraryScanning {
         }
     }
 
+    /// A reconcile that completes inside the scanner but whose stream never sends `.finished`: it stays open until
+    /// the app stops listening, as when the task consuming it is cancelled.
+    private var reconcileHangs = false
+    private var hungContinuation: AsyncStream<ScanEvent>.Continuation?
+    private(set) var reconcileCalls = 0
+    func setReconcileHangs(_ value: Bool) { reconcileHangs = value }
+
     func reconcile() -> AsyncStream<ScanEvent> {
         if deniesAccess { return AsyncStream { $0.yield(.accessDenied); $0.finish() } }
+        reconcileCalls += 1
         if reconcileFallsBack { return fullScan() }
         let live = Set(library.map(\.id))
         let gone = cacheIDs.filter { !live.contains($0) }.sorted()
@@ -103,8 +119,15 @@ private actor FakeLibrary: LibraryScanning {
         cacheIDs.subtract(gone)
         cacheIDs.formUnion(batch.map(\.id))
         marker = false
+        emptyScans = 0
         completed = true
         ran()
+        if reconcileHangs {
+            let (stream, continuation) = AsyncStream.makeStream(of: ScanEvent.self)
+            continuation.yield(.started(total: gone.count + batch.count))
+            hungContinuation = continuation
+            return stream
+        }
         return AsyncStream { c in
             // Like the real reconcile, `started` carries a count of changes, not of library items.
             c.yield(.started(total: gone.count + batch.count))
@@ -648,8 +671,8 @@ final class AppModelTests: XCTestCase {
         await library.setReconcileFallsBack(true)
         await model.reconcileNow()  // 3. a reconcile falls back to a full scan that glitches to 0 again
         XCTAssertEqual(model.items.count, 3, "one empty scan since the reconcile found something")
-        let commits = await library.commitCalls
-        XCTAssertEqual(commits, 0, "the scanner was never told the library is empty")
+        let commits = await library.successfulCommits
+        XCTAssertEqual(commits, 0, "the scanner never dropped its cache")
 
         await library.setLibrary(items)
         await library.setReconcileFallsBack(false)
@@ -685,7 +708,7 @@ final class AppModelTests: XCTestCase {
         await library.setLibrary([])
         await library.setReconcileFallsBack(true)
         await model.reconcileNow()  // 3. a fallback full scan glitches to 0 again
-        let commits = await library.commitCalls
+        let commits = await library.successfulCommits
         XCTAssertEqual(commits, 0, "only one empty scan since the reconcile", line: line)
         XCTAssertEqual(Set(model.items.map(\.id)), survivors, "one empty scan changes nothing", line: line)
         guard case .onList? = model.decisions.decision(for: "A") else { return XCTFail("A left the list", line: line) }
@@ -709,15 +732,47 @@ final class AppModelTests: XCTestCase {
             step2: { [items] in await $0.setLibrary(Array(items.prefix(2))) }, survivors: ["A", "B"])
     }
 
+    /// Ruling 29: a run the scanner completed counts even if the app stopped listening before `.finished`.
+    func test_aRunTheAppStoppedListeningToStillStartsTheEmptyCountOver() async {
+        let first = makeModel(FakeLibrary(items))
+        await first.start()
+        first.addToList(["A"])
+        first.keep(["B"])
+        await first.flush()
+
+        let library = FakeLibrary([], cache: items)
+        await library.setReconcileFallsBack(true)
+        let model = makeModel(library)
+        await model.start()  // 1. full scan reports 0 over a cache that had items
+
+        await library.setLibrary(items)
+        await library.setReconcileFallsBack(false)
+        await library.setReconcileHangs(true)
+        let calls = await library.reconcileCalls
+        let run = Task { await model.reconcileNow() }
+        while await library.reconcileCalls == calls { await Task.yield() }
+        run.cancel()  // 2. the reconcile completes in the scanner; the app never sees `.finished`
+        await run.value
+        await library.setReconcileHangs(false)
+
+        await library.setLibrary([])
+        await library.setReconcileFallsBack(true)
+        await model.reconcileNow()  // 3. one empty scan since the scanner's last completed run
+        XCTAssertEqual(model.items.count, 3, "one empty scan changes nothing")
+        guard case .onList? = model.decisions.decision(for: "A") else { return XCTFail("A left the list") }
+        guard case .kept? = model.decisions.decision(for: "B") else { return XCTFail("B was forgotten") }
+    }
+
     func test_twoConsecutiveEmptyScansTellTheScannerToDropItsCache() async {
         let library = FakeLibrary([], cache: items)
         await library.setReconcileFallsBack(true)
         let model = makeModel(library)
         await model.start()
-        var commits = await library.commitCalls
+        var commits = await library.successfulCommits
         XCTAssertEqual(commits, 0, "the first one is not believed")
+        XCTAssertEqual(model.items.count, 3)
         await model.reconcileNow()
-        commits = await library.commitCalls
+        commits = await library.successfulCommits
         XCTAssertEqual(commits, 1, "the second one is")
         XCTAssertTrue(model.items.isEmpty)
     }
@@ -738,8 +793,10 @@ final class AppModelTests: XCTestCase {
         await model.start()  // first empty scan: held back
         await library.setFillBeforeCommit(items)
         await model.reconcileNow()  // second empty scan; before its commit, Photos recovers and a run fills the cache
-        let commits = await library.commitCalls
-        XCTAssertEqual(commits, 1, "the app asked")
+        let asked = await library.commitCalls
+        XCTAssertEqual(asked, 2, "the app asked after each empty scan")
+        let commits = await library.successfulCommits
+        XCTAssertEqual(commits, 0)
         XCTAssertEqual(model.items.count, 3, "but the refused commit left the library alone")
         guard case .onList? = model.decisions.decision(for: "A") else { return XCTFail("A left the list") }
         guard case .kept? = model.decisions.decision(for: "B") else { return XCTFail("B was forgotten") }

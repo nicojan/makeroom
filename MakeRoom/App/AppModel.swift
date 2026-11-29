@@ -62,9 +62,6 @@ final class AppModel {
     /// Every id the library currently holds, burst members included.
     @ObservationIgnored private var presentIDs: Set<String> = []
     @ObservationIgnored private var blockedStores: Set<String> = []
-    /// Completed full scans in a row that reported an empty library. One is never enough to wipe a cache.
-    @ObservationIgnored private var emptyFullScans = 0
-    private static let emptyScansToConfirm = 2
     @ObservationIgnored private var started = false
     @ObservationIgnored private var firstScanDone = false
     @ObservationIgnored private var storesLoaded = false
@@ -241,7 +238,6 @@ final class AppModel {
                 if isFull { scan = (0, total, true) }
             case .batch(let batch):
                 received += batch.count
-                if !batch.isEmpty { emptyFullScans = 0 }
                 for item in batch { itemsByID[item.id] = item }
                 if isFull { scan = (received, max(scan.total, received), true) }
                 refreshItems()
@@ -259,15 +255,12 @@ final class AppModel {
         computeWins()
         guard finished else { return }
         contributorsKnown = await scanner.contributorsKnown()
-        // Only an empty full scan adds to the count; any other finished run starts it over, exactly when the
-        // scanner clears its held-back marker. Otherwise a reconcile with no batch would leave the count at one
-        // while the marker is gone, and the next glitch alone would commit an empty library.
-        emptyFullScans = Self.emptyFullScansAfterRun(emptyFullScans, isFull: isFull, reportedTotal: reportedTotal)
-        // Two consecutive empty full scans over a cache that had items: this side counts, and asks the scanner
-        // to drop its saved copy. The scanner agrees only if nothing has changed since the second scan; if it
-        // says no, the library is not treated as empty.
+        // A full scan found nothing over a cache that had items. The scanner owns the rule (Ruling 29): it counts
+        // consecutive empty full scans across every run it completes, including runs this side stopped reading,
+        // and drops its cache only after two in a row with nothing in between. The library is treated as empty
+        // only if it says it did.
         var emptyConfirmed = true
-        if isFull, reportedTotal == 0, hadItemsAtStart, emptyFullScans >= Self.emptyScansToConfirm {
+        if isFull, reportedTotal == 0, hadItemsAtStart {
             emptyConfirmed = await scanner.commitEmptyLibrary()
         }
         await pruneAfterScan(fullScanTotal: isFull ? reportedTotal : nil, emptyConfirmed: emptyConfirmed)
@@ -278,22 +271,16 @@ final class AppModel {
         }
     }
 
-    /// The consecutive-empty-full-scan count after a finished run: one more for a full scan that found nothing,
-    /// zero for anything else (a full scan that found items, or any reconcile, with or without changes).
-    nonisolated static func emptyFullScansAfterRun(_ count: Int, isFull: Bool, reportedTotal: Int?) -> Int {
-        isFull && reportedTotal == 0 ? count + 1 : 0
-    }
-
     /// Drops decisions, log entries and items for things the library no longer has. Only ever with a
     /// completed scan's ID set, and never an empty set unless a full scan reported a total of zero
-    /// (twice in a row when items were cached).
+    /// (and, when items were cached, the scanner committed the empty library).
     private func pruneAfterScan(fullScanTotal: Int?, emptyConfirmed: Bool) async {
         guard let existing = await scanner.existingIDs() else { return }
         if existing.isEmpty {
             guard fullScanTotal == 0 else { return }
-            // A single scan reporting nothing could be a glitch: with items cached it must be confirmed
-            // by a second completed full scan before anything is pruned.
-            guard emptyConfirmed, itemsByID.isEmpty || emptyFullScans >= Self.emptyScansToConfirm else { return }
+            // A single scan reporting nothing could be a glitch: with items cached, only the scanner's commit
+            // (two empty full scans in a row, by its own count) lets anything be pruned.
+            guard emptyConfirmed else { return }
         }
         decisions = decisions.pruned(existing: existing)
         log = log.current(now: now(), existingIDs: existing)

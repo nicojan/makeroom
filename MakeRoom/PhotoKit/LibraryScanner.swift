@@ -41,9 +41,9 @@ protocol LibraryScanning: Sendable {
     func existingIDs() async -> Set<String>?
     /// Whether the last completed scan or reconcile could tell the user's own shared items from others'.
     func contributorsKnown() async -> Bool
-    /// The app counted two consecutive empty full scans and asks the scanner to drop its saved cache. Returns
-    /// whether it did: false when a later run has filled the cache since the held-back scan, in which case
-    /// nothing changed and the app must not treat the library as empty.
+    /// After a full scan that reported nothing over a cache with items, the app asks the scanner to drop its saved
+    /// cache. Returns whether it did: true only when the scanner's own last completed runs were at least two
+    /// consecutive held-back empty full scans. False otherwise, and then the app must not treat the library as empty.
     func commitEmptyLibrary() async -> Bool
 }
 
@@ -65,6 +65,11 @@ actor LibraryScanner {
     /// Set when a full scan found nothing over a cache with items and left the cache alone. Any later completed
     /// run clears it, so a commit can only ever follow the scan it was asked about.
     private var heldBack: HeldBack?
+    /// Held-back empty full scans in a row. The scanner owns this count (Ruling 29) because it sees every completed
+    /// run, even one whose event stream the app stopped reading. Any other completed run resets it.
+    private var consecutiveEmptyFullScans = 0
+    /// One empty scan is never enough to wipe a cache.
+    static let emptyScansToConfirm = 2
 
     init(
         cacheURL: URL,
@@ -167,9 +172,11 @@ actor LibraryScanner {
                                saves: true, tokenToSave: startToken, heldBack: nil)
     }
 
-    /// What committing an empty library saves, or nil when nothing is held back (a later run has cleared it).
-    nonisolated static func emptyCommit(heldBack: HeldBack?) -> Data?? {
-        heldBack.map(\.token)
+    /// What committing an empty library saves, or nil when it must not commit: nothing is held back (a later run
+    /// has cleared it) or fewer than two empty full scans have run in a row.
+    nonisolated static func emptyCommit(heldBack: HeldBack?, consecutiveEmptyScans: Int) -> Data?? {
+        guard consecutiveEmptyScans >= emptyScansToConfirm else { return nil }
+        return heldBack.map(\.token)
     }
 
     /// Goes through the same one-run-at-a-time chain as scans, so it can never overlap one.
@@ -184,8 +191,10 @@ actor LibraryScanner {
     }
 
     private func applyEmptyCommit() async -> Bool {
-        guard let token = Self.emptyCommit(heldBack: heldBack) else { return false }
+        guard let token = Self.emptyCommit(heldBack: heldBack, consecutiveEmptyScans: consecutiveEmptyFullScans)
+        else { return false }
         heldBack = nil
+        consecutiveEmptyFullScans = 0
         items = [:]
         contributorsTrusted = false
         completed = true
@@ -253,6 +262,7 @@ actor LibraryScanner {
         let outcome = Self.fullScanOutcome(fresh: fresh, cached: items, startToken: startToken)
         items = outcome.items
         heldBack = outcome.heldBack
+        consecutiveEmptyFullScans = outcome.heldBack == nil ? 0 : consecutiveEmptyFullScans + 1
         if outcome.heldBack == nil { contributorsTrusted = trusted }
         completed = true
         if outcome.saves { await persist(token: outcome.tokenToSave) }
@@ -322,7 +332,7 @@ actor LibraryScanner {
     }
 
     /// Applies a finished reconcile to the cache. Any completed reconcile, even one with no changes, clears a
-    /// held-back empty scan: the commit may only follow the scan it was asked about. No PhotoKit.
+    /// held-back empty scan and starts the empty-scan count over. No PhotoKit.
     func applyReconcile(built: [LibraryItem], removed: [String], newToken: Data?, observedContributorsTrusted: Bool?) async {
         // A rebuild that consulted the set and found it untrusted flips this to false even if an earlier
         // scan trusted it: cautious on purpose. A rebuild that never consulted it keeps the old value.
@@ -331,6 +341,7 @@ actor LibraryScanner {
         for item in built { items[item.id] = item }
         completed = true
         heldBack = nil
+        consecutiveEmptyFullScans = 0
         await persist(token: newToken)
     }
 

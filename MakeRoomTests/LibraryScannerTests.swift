@@ -248,9 +248,13 @@ final class LibraryScannerTests: XCTestCase {
 
     func test_aCommitSavesTheHeldScansStartTokenAndNeedsAMarker() {
         let start = Data("start".utf8)
-        XCTAssertEqual(LibraryScanner.emptyCommit(heldBack: .init(token: start)), .some(start), "not the token at commit time")
-        XCTAssertEqual(LibraryScanner.emptyCommit(heldBack: .init(token: nil)), .some(nil), "a marker without a token still commits")
-        XCTAssertNil(LibraryScanner.emptyCommit(heldBack: nil), "a later run cleared the marker")
+        XCTAssertEqual(LibraryScanner.emptyCommit(heldBack: .init(token: start), consecutiveEmptyScans: 2), .some(start),
+                       "not the token at commit time")
+        XCTAssertEqual(LibraryScanner.emptyCommit(heldBack: .init(token: nil), consecutiveEmptyScans: 2), .some(nil),
+                       "a marker without a token still commits")
+        XCTAssertNil(LibraryScanner.emptyCommit(heldBack: nil, consecutiveEmptyScans: 2), "a later run cleared the marker")
+        XCTAssertNil(LibraryScanner.emptyCommit(heldBack: .init(token: start), consecutiveEmptyScans: 1),
+                     "one empty scan is never enough")
     }
 
     func test_theRealCommitDoesNothingWithoutAHeldBackScan() async throws {
@@ -293,9 +297,14 @@ final class LibraryScannerTests: XCTestCase {
         var saved = try await savedCache()
         XCTAssertEqual(saved?.items, [item], "the saved file is not overwritten")
         XCTAssertEqual(saved?.changeToken, Self.oldToken)
+        var committed = await scanner.commitEmptyLibrary()
+        XCTAssertFalse(committed, "one held-back scan is not enough")
+        let stillThere = await scanner.existingIDs()
+        XCTAssertEqual(stillThere, [item.id])
 
-        let committed = await scanner.commitEmptyLibrary()
-        XCTAssertTrue(committed, "the held-back scan can be committed")
+        _ = await scanner.applyFullScan(fresh: [:], startToken: Self.startToken, contributorsTrusted: false)
+        committed = await scanner.commitEmptyLibrary()
+        XCTAssertTrue(committed, "two held-back scans in a row can be committed")
         let after = await scanner.existingIDs()
         XCTAssertEqual(after, [])
         saved = try await savedCache()
@@ -323,13 +332,51 @@ final class LibraryScannerTests: XCTestCase {
         XCTAssertFalse(committed, "nothing was held back")
     }
 
-    func test_aCompletedReconcileWithNoChangesClearsAHeldBackScan() async throws {
+    /// Ruling 29: the scanner counts consecutive empty full scans; a completed run in between starts over.
+    func test_aReconcileBetweenTwoEmptyScansMeansTheSecondIsNotEnough() async throws {
         let item = Self.sampleItem()
         let scanner = try await seededScanner([item])
         _ = await scanner.applyFullScan(fresh: [:], startToken: Self.startToken, contributorsTrusted: true)
         await scanner.applyReconcile(built: [], removed: [], newToken: Self.oldToken, observedContributorsTrusted: nil)
+        _ = await scanner.applyFullScan(fresh: [:], startToken: Self.startToken, contributorsTrusted: true)
         let committed = await scanner.commitEmptyLibrary()
-        XCTAssertFalse(committed, "a later completed run means the empty scan is no longer the last word")
+        XCTAssertFalse(committed, "only one empty scan since the reconcile")
+        let existing = await scanner.existingIDs()
+        XCTAssertEqual(existing, [item.id])
+    }
+
+    func test_aFullScanWithItemsBetweenTwoEmptyScansMeansTheSecondIsNotEnough() async throws {
+        let item = Self.sampleItem()
+        let scanner = try await seededScanner([item])
+        _ = await scanner.applyFullScan(fresh: [:], startToken: Self.startToken, contributorsTrusted: true)
+        _ = await scanner.applyFullScan(fresh: [item.id: item], startToken: Self.startToken, contributorsTrusted: true)
+        _ = await scanner.applyFullScan(fresh: [:], startToken: Self.startToken, contributorsTrusted: true)
+        let committed = await scanner.commitEmptyLibrary()
+        XCTAssertFalse(committed, "only one empty scan since the scan that found items")
+        let existing = await scanner.existingIDs()
+        XCTAssertEqual(existing, [item.id])
+    }
+
+    func test_twoEmptyScansInARowLetTheCommitThrough() async throws {
+        let item = Self.sampleItem()
+        let scanner = try await seededScanner([item])
+        _ = await scanner.applyFullScan(fresh: [:], startToken: Self.oldToken, contributorsTrusted: true)
+        _ = await scanner.applyFullScan(fresh: [:], startToken: Self.startToken, contributorsTrusted: true)
+        let committed = await scanner.commitEmptyLibrary()
+        XCTAssertTrue(committed)
+        let saved = try await savedCache()
+        XCTAssertEqual(saved?.items, [])
+        XCTAssertEqual(saved?.changeToken, Self.startToken, "the latest held scan's start token")
+    }
+
+    func test_aCompletedReconcileWithNoChangesClearsAHeldBackScan() async throws {
+        let item = Self.sampleItem()
+        let scanner = try await seededScanner([item])
+        _ = await scanner.applyFullScan(fresh: [:], startToken: Self.startToken, contributorsTrusted: true)
+        _ = await scanner.applyFullScan(fresh: [:], startToken: Self.startToken, contributorsTrusted: true)
+        await scanner.applyReconcile(built: [], removed: [], newToken: Self.oldToken, observedContributorsTrusted: nil)
+        let committed = await scanner.commitEmptyLibrary()
+        XCTAssertFalse(committed, "a later completed run means the empty scans are no longer the last word")
         let existing = await scanner.existingIDs()
         XCTAssertEqual(existing, [item.id])
         let saved = try await savedCache()
