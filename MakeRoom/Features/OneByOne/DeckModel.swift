@@ -167,10 +167,7 @@ final class DeckModel {
     /// Whether Delete on this card must ask first, without raising the deck's own sheet. "See it bigger" asks inside
     /// the Preview, because a sheet cannot open under a cover that is closing.
     func needsWarning(for cardID: String) -> Bool {
-        guard let session, let card = session.current, stage == .playing, card.id == cardID, warning == nil,
-              leaving == nil, phase == .loaded
-        else { return false }
-        return session.needsSharedWarning(for: card)
+        outcome(for: .delete, cardID: cardID) == .needsWarning
     }
 
     /// The deck's own sheet was closed some other way than answering it (swiping it down, a system dismissal).

@@ -148,7 +148,9 @@ struct PreviewPager: View {
                 // Through the deck: it may ask about the Shared Library first, and it moves to the next card.
                 if deck.needsWarning() {
                     showingWarning = true
-                } else if deck.decide(.delete) != .refused {
+                } else if deck.decide(.delete) == .done {
+                    // Only a finished decision closes the Preview. A warning that was not asked for beforehand
+                    // must never close it, or the deck is left frozen under a sheet nobody can see.
                     onClose()
                 }
             } else if let item {

@@ -284,6 +284,21 @@ final class DeckModelTests: XCTestCase {
         XCTAssertEqual(app.deleteList.map(\.id), ["A"])
     }
 
+    func test_needsWarningIsExactlyTheOutcomeForDelete() async {
+        let app = await makeApp(sharedLibrary)
+        let deck = await makeDeck(app)
+        XCTAssertEqual(deck.outcome(for: .delete, cardID: "A"), .refused, "not loaded yet")
+        XCTAssertFalse(deck.needsWarning(for: "A"))
+        loaded(deck)
+        XCTAssertEqual(deck.outcome(for: .delete, cardID: "A"), .needsWarning)
+        XCTAssertTrue(deck.needsWarning(for: "A"))
+        XCTAssertFalse(deck.needsWarning(for: "B"), "a card that is not on screen never warns")
+        XCTAssertEqual(deck.outcome(for: .delete, cardID: "B"), .refused)
+        XCTAssertTrue(deck.beginLeaving("A"))
+        XCTAssertEqual(deck.needsWarning(for: "A"), deck.outcome(for: .delete, cardID: "A") == .needsWarning)
+        XCTAssertFalse(deck.needsWarning(for: "A"), "mid-swipe is refused, so it cannot warn")
+    }
+
     // MARK: From a Home row
 
     func test_aDeckFromAHomeRowIgnoresTheTabTogglesAndFollowsTheSetting() {
