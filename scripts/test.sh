@@ -55,7 +55,7 @@ only_args() {
 
 case "$mode" in
   core) run_core ;;
-  unit) run_xcode "$(only_args MakeRoomTests)" ;;
+  unit) python3 scripts/check-strings.py; run_xcode "$(only_args MakeRoomTests)" ;;
   strings) python3 scripts/check-strings.py ;;
   ui)   run_xcode "$(only_args MakeRoomUITests)" ;;
   all)  python3 scripts/check-strings.py; run_core; run_xcode ;;

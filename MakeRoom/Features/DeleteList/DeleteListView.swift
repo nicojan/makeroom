@@ -17,6 +17,15 @@ struct DeleteListView: View {
     }
 }
 
+/// The header line of the delete list, from the items actually on it.
+enum DeleteListHeader {
+    static func unknownSizes(in listed: [LibraryItem]) -> Int { listed.filter { !$0.sizeKnown }.count }
+
+    static func text(listed: [LibraryItem], tally: Tally) -> String {
+        MatchLine.text(count: tally.count, bytes: tally.bytes, unknownSize: unknownSizes(in: listed))
+    }
+}
+
 private struct DeleteListScreen: View {
     let flow: DeleteFlow
     @Environment(AppModel.self) private var app
@@ -116,7 +125,7 @@ private struct ListContent: View {
             } else {
                 List {
                     Section {
-                        top(tally: tally, unknownSizes: listed.filter { !$0.sizeKnown }.count, callouts: callouts,
+                        top(header: DeleteListHeader.text(listed: listed, tally: tally), callouts: callouts,
                             active: active, listedCount: listed.count)
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
@@ -136,9 +145,9 @@ private struct ListContent: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { if !listed.isEmpty { buttons(count: tally.count) } }
     }
 
-    private func top(tally: Tally, unknownSizes: Int, callouts: [Callout], active: CalloutKind?, listedCount: Int) -> some View {
+    private func top(header: String, callouts: [Callout], active: CalloutKind?, listedCount: Int) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(MatchLine.text(count: tally.count, bytes: tally.bytes, unknownSize: unknownSizes))
+            Text(header)
                 .font(.title3.bold())
                 .accessibilityIdentifier(AXID.deleteListHeader)
             ForEach(callouts) { callout in

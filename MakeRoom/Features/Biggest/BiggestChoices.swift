@@ -22,7 +22,7 @@ enum ShowChoice {
         case .everything: String(localized: "Everything")
         case .videos: String(localized: "Videos")
         case .photos: String(localized: "Photos")
-        case .livePhotos: String(localized: "Live photos")
+        case .livePhotos: String(localized: "Live Photos")
         case .screenRecordings: String(localized: "Screen recordings")
         case .screenshots: String(localized: "Screenshots")
         }

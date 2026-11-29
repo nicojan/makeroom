@@ -70,6 +70,9 @@ struct BiggestView: View {
             HStack(spacing: 12) { showMenu(binding); dateMenu(binding) }
             VStack(spacing: 8) { showMenu(binding); dateMenu(binding) }
         }
+        // The two dropdowns stay at the first accessibility size at most: at the very largest they would push the
+        // rows (and each row's Delete button) down to a sliver of the screen.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, 16)
     }
 

@@ -1,0 +1,124 @@
+import XCTest
+
+/// Reads Localizable.xcstrings straight from the source tree (located from this file) and checks the language rules.
+final class LocalizationTests: XCTestCase {
+    private struct Entry {
+        let key: String
+        let comment: String?
+        let en: [String: Any]?
+        let zh: [String: Any]?
+    }
+
+    private static let catalogURL = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("MakeRoom/Resources/Localizable.xcstrings")
+
+    private func entries() throws -> [Entry] {
+        let data = try Data(contentsOf: Self.catalogURL)
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let strings = try XCTUnwrap(root["strings"] as? [String: Any])
+        XCTAssertGreaterThan(strings.count, 100, "the catalog was not read")
+        return strings.map { key, value in
+            let body = value as? [String: Any] ?? [:]
+            let locs = body["localizations"] as? [String: Any] ?? [:]
+            return Entry(key: key, comment: body["comment"] as? String,
+                         en: locs["en"] as? [String: Any], zh: locs["zh-Hant"] as? [String: Any])
+        }.sorted { $0.key < $1.key }
+    }
+
+    /// Every string unit under a localization: the plain one, or each plural variant.
+    private func units(_ localization: [String: Any]?) -> [(state: String?, value: String)] {
+        guard let localization else { return [] }
+        func unit(_ dict: [String: Any]) -> (state: String?, value: String)? {
+            guard let u = dict["stringUnit"] as? [String: Any], let value = u["value"] as? String else { return nil }
+            return (u["state"] as? String, value)
+        }
+        if let single = unit(localization) { return [single] }
+        let plural = (localization["variations"] as? [String: Any])?["plural"] as? [String: Any] ?? [:]
+        return plural.values.compactMap { ($0 as? [String: Any]).flatMap(unit) }
+    }
+
+    func test_everyKeyHasZhHantTranslation() throws {
+        for entry in try entries() {
+            let zh = units(entry.zh)
+            XCTAssertFalse(zh.isEmpty, "no zh-Hant for \(entry.key)")
+            for unit in zh {
+                XCTAssertEqual(unit.state, "translated", "zh-Hant not translated: \(entry.key)")
+                XCTAssertFalse(unit.value.trimmingCharacters(in: .whitespaces).isEmpty, "empty zh-Hant: \(entry.key)")
+            }
+        }
+    }
+
+    func test_noMainlandTerms() throws {
+        let banned = ["視頻", "屏幕", "設置", "相冊", "存儲", "設備", "重置", "示例", "撤銷", "復原", "占用", "質量", "“", "”"]
+        for entry in try entries() {
+            for unit in units(entry.zh) {
+                for term in banned where unit.value.contains(term) {
+                    XCTFail("Mainland term \(term) in zh-Hant of \(entry.key): \(unit.value)")
+                }
+            }
+        }
+    }
+
+    func test_noEmDashesInEnglish() throws {
+        for entry in try entries() {
+            XCTAssertFalse(entry.key.contains("—"), "em-dash in key \(entry.key)")
+            for unit in units(entry.en) { XCTAssertFalse(unit.value.contains("—"), "em-dash in \(entry.key)") }
+        }
+    }
+
+    func test_bannedWordsAbsentFromEnglishUI() throws {
+        let banned = ["mark", "review", "scope", "organizer", "iCloud only", "RAW"]
+        for entry in try entries() {
+            let texts = [entry.key] + units(entry.en).map(\.value)
+            for text in texts {
+                for word in banned {
+                    let pattern = "\\b" + NSRegularExpression.escapedPattern(for: word) + "\\b"
+                    if text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil {
+                        XCTFail("banned word \(word) in English UI text: \(text)")
+                    }
+                }
+            }
+        }
+    }
+
+    func test_countStringsHavePluralVariants() throws {
+        // Numbers that are not a count of things: durations, a position, a size in pixels and a range. They read the
+        // same for 1 and for 2, so they have no plural forms to choose between.
+        let notCounts: Set<String> = [
+            "%lld min", "%lld sec", "Over %lld min", "%lld of %lld", "%@ · %lld of %lld", "%lld × %lld", "%lld to %lld",
+        ]
+        for entry in try entries() where entry.key.contains("%lld") && !notCounts.contains(entry.key) {
+            let plural = (entry.en?["variations"] as? [String: Any])?["plural"] as? [String: Any]
+            XCTAssertNotNil(plural?["one"], "no en plural one for \(entry.key)")
+            XCTAssertNotNil(plural?["other"], "no en plural other for \(entry.key)")
+        }
+    }
+
+    // MARK: Copy fixes from the audit
+
+    func test_appleProductAndPlainWordCopy() throws {
+        let all = try entries()
+        let english = all.flatMap { units($0.en).map(\.value) } + all.map(\.key)
+        XCTAssertFalse(english.contains { $0.contains("Live photo") }, "Apple writes Live Photo")
+        XCTAssertFalse(english.contains { $0.contains("&") }, "VoiceOver reads & awkwardly; write and")
+        XCTAssertFalse(english.contains { $0.contains("recoverable") }, "plain words: you can get them back")
+        XCTAssertTrue(english.contains("Check and delete"))
+        XCTAssertTrue(english.contains("Live Photo"))
+        XCTAssertTrue(english.contains("Live Photos"))
+    }
+
+    func test_voiceOverJoinKeyIsCommentedAndUsesChineseComma() throws {
+        let join = try XCTUnwrap(try entries().first { $0.key == "%@. %@" })
+        XCTAssertFalse((join.comment ?? "").isEmpty, "explain what the join is for")
+        XCTAssertEqual(units(join.zh).first?.value, "%1$@，%2$@")
+    }
+
+    func test_appleZhTwTermsAreUsedVerbatim() throws {
+        let all = try entries()
+        let zh = all.flatMap { units($0.zh).map(\.value) }.joined(separator: "\n")
+        for term in ["允許完整取用權", "最近刪除", "共享圖庫", "喜好項目", "原況照片", "行動數據", "打開「設定」", "不允許"] {
+            XCTAssertTrue(zh.contains(term), "zh-Hant never uses \(term)")
+        }
+    }
+}

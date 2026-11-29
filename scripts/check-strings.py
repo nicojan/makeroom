@@ -44,6 +44,7 @@ def main() -> int:
     catalog = json.loads(CATALOG.read_text())["strings"]
     keys = {normalise(k): k for k in catalog}
     problems = []
+    inspected = 0
     for path in sorted((ROOT / "MakeRoom").rglob("*.swift")):
         if "Debug" in path.parts:
             continue
@@ -56,6 +57,7 @@ def main() -> int:
                 # `case .x: "name"` also matches SF Symbol names; only sentences (spaces or interpolation) count there.
                 if pattern.pattern.startswith("^") and " " not in literal and "\\(" not in literal:
                     continue
+                inspected += 1
                 key = keys.get(normalise(literal))
                 line = source.count("\n", 0, match.start()) + 1
                 if key is None:
@@ -64,7 +66,10 @@ def main() -> int:
                     problems.append(f"{path.relative_to(ROOT)}:{line}: no zh-Hant value for {literal!r}")
     for problem in problems:
         print(problem)
-    print(f"check-strings: {len(problems)} problem(s)")
+    print(f"check-strings: inspected {inspected} literal(s), {len(problems)} problem(s)")
+    if inspected == 0:
+        print("check-strings: no literals inspected; the patterns match nothing, so this is a failure, not a pass")
+        return 1
     return 1 if problems else 0
 
 

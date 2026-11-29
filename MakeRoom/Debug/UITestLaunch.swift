@@ -6,6 +6,7 @@ import SwiftUI
 /// `-uitest-reset`, `-uitest-seed photos:videos`, `-uitest-scanner-harness reconcile|delete`,
 /// `-uitest-fail-loads` (every full-size load, card picture and player item fails),
 /// `-uitest-add-favourites` (once scanned, every favourite goes on the delete list),
+/// `-uitest-dark` (the whole app is drawn in dark mode; the Simulator's own appearance switch does not reach it),
 /// `-uitest-shared-others N` (the N largest items read as added by someone else in a Shared Library).
 struct UITestOptions: Equatable {
     var reset = false
@@ -16,6 +17,7 @@ struct UITestOptions: Equatable {
     var videoShortcut = false
     var failLoads = false
     var sharedOthers = 0
+    var dark = false
 
     static func parse(_ args: [String]) -> UITestOptions {
         var options = UITestOptions()
@@ -30,6 +32,7 @@ struct UITestOptions: Equatable {
         options.addFavourites = args.contains("-uitest-add-favourites")
         options.videoShortcut = args.contains("-uitest-video-shortcut")
         options.failLoads = args.contains("-uitest-fail-loads")
+        options.dark = args.contains("-uitest-dark")
         if let value = value(after: "-uitest-shared-others", in: args), let count = Int(value), count > 0 {
             options.sharedOthers = count
         }
@@ -41,7 +44,7 @@ struct UITestOptions: Equatable {
         lhs.reset == rhs.reset && lhs.harness == rhs.harness && lhs.addLargest == rhs.addLargest
             && lhs.addFavourites == rhs.addFavourites
             && lhs.videoShortcut == rhs.videoShortcut && lhs.failLoads == rhs.failLoads
-            && lhs.sharedOthers == rhs.sharedOthers
+            && lhs.sharedOthers == rhs.sharedOthers && lhs.dark == rhs.dark
             && lhs.seed?.photos == rhs.seed?.photos && lhs.seed?.videos == rhs.seed?.videos
     }
 
@@ -97,6 +100,7 @@ struct UITestBootstrap<Content: View>: View {
                 content
             }
         }
+        .preferredColorScheme(options.dark ? .dark : nil)
         .task { await prepare() }
     }
 

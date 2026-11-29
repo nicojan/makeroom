@@ -14,7 +14,7 @@ enum RowText {
         case .video:
             return item.traits.contains(.screenRecording) ? String(localized: "Screen recording") : String(localized: "Video")
         case .photo:
-            if item.traits.contains(.livePhoto) { return String(localized: "Live photo") }
+            if item.traits.contains(.livePhoto) { return String(localized: "Live Photo") }
             if item.traits.contains(.screenshot) { return String(localized: "Screenshot") }
             if item.traits.contains(.highQuality) { return String(localized: "Photo (high quality)") }
             return String(localized: "Photo")
@@ -63,7 +63,8 @@ enum RowText {
     static func spoken(_ item: LibraryItem, contributorsKnown: Bool) -> String {
         let parts = [size(item), description(item), dateLine(item, contributorsKnown: contributorsKnown)]
             + badges(item).map(\.label)
-        return parts.joined(separator: ". ")
+        // One catalog key joins the parts, so Chinese can use its own comma.
+        return parts.dropFirst().reduce(parts[0]) { String(localized: "\($0). \($1)") }
     }
 }
 
@@ -76,6 +77,8 @@ struct RowBadge: Identifiable, Equatable {
 enum MatchLine {
     /// "38 items · 74.0 GB", with how many sizes are unknown when any are.
     static func text(count: Int, bytes: Int64, unknownSize: Int) -> String {
+        // With no known size at all, "0 KB" would read as a real total, so the size is left out.
+        if bytes == 0 && unknownSize > 0 { return String(localized: "\(count) items · size unknown") }
         let base = String(localized: "\(count) items · \(ByteFormat.string(bytes))")
         guard unknownSize > 0 else { return base }
         return String(localized: "\(base) (\(unknownSize) size unknown)")

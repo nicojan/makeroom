@@ -83,7 +83,7 @@ final class CalloutTests: XCTestCase {
     func test_bodyNamesOthersItemsOnlyWhenThereAreSome() {
         let plain = ConfirmText.body(fromOthers: 0)
         let shared = ConfirmText.body(fromOthers: 2)
-        XCTAssertEqual(plain, "They stay recoverable in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied.")
-        XCTAssertEqual(shared, "They stay recoverable in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied (items others added: when they empty it, or after 30 days).")
+        XCTAssertEqual(plain, "You can get them back in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied.")
+        XCTAssertEqual(shared, "You can get them back in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied (items others added: when they empty it, or after 30 days).")
     }
 }

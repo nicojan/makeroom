@@ -32,8 +32,8 @@ enum ConfirmText {
     /// What happens to the items afterwards: two whole sentences, the second one naming items others added.
     static func body(fromOthers: Int) -> String {
         fromOthers > 0
-            ? String(localized: "They stay recoverable in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied (items others added: when they empty it, or after 30 days).")
-            : String(localized: "They stay recoverable in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied.")
+            ? String(localized: "You can get them back in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied (items others added: when they empty it, or after 30 days).")
+            : String(localized: "You can get them back in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied.")
     }
 
     /// Only when iOS will ask more than once.

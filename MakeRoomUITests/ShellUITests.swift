@@ -38,7 +38,7 @@ final class ShellUITests: XCTestCase {
         let summary = app.staticTexts["deleteBar.summary"]
         XCTAssertTrue(summary.waitForExistence(timeout: 60))
         XCTAssertTrue(summary.label.hasPrefix("Delete list: 1 item "), summary.label)
-        XCTAssertEqual(app.buttons["deleteBar.open"].label, "Check & delete")
+        XCTAssertEqual(app.buttons["deleteBar.open"].label, "Check and delete")
         XCTAssertGreaterThanOrEqual(app.buttons["deleteBar.open"].frame.height, 44)
     }
 }

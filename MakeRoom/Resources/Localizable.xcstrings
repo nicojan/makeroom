@@ -67,12 +67,12 @@
         }
       }
     },
-    "Check & delete" : {
+    "Check and delete" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check & delete"
+            "value" : "Check and delete"
           }
         },
         "zh-Hant" : {
@@ -1699,12 +1699,12 @@
         }
       }
     },
-    "Live photos" : {
+    "Live Photos" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Live photos"
+            "value" : "Live Photos"
           }
         },
         "zh-Hant" : {
@@ -2587,12 +2587,12 @@
         }
       }
     },
-    "Live photo" : {
+    "Live Photo" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Live photo"
+            "value" : "Live Photo"
           }
         },
         "zh-Hant" : {
@@ -2798,9 +2798,21 @@
     "%@ (%lld size unknown)" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ (%lld size unknown)"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%@ (%lld size unknown)"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%@ (%lld size unknown)"
+                }
+              }
+            }
           }
         },
         "zh-Hant" : {
@@ -2814,9 +2826,21 @@
     "Items above: %lld · %@" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Items above: %lld · %@"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Items above: %lld · %@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Items above: %lld · %@"
+                }
+              }
+            }
           }
         },
         "zh-Hant" : {
@@ -4088,9 +4112,21 @@
     "%lld left to look at" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld left to look at"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld left to look at"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld left to look at"
+                }
+              }
+            }
           }
         },
         "zh-Hant" : {
@@ -4274,10 +4310,11 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@。%2$@"
+            "value" : "%1$@，%2$@"
           }
         }
-      }
+      },
+      "comment" : "Joins two parts that are already translated (for example a card's position and its description) into one VoiceOver label. The Chinese version uses a comma because VoiceOver reads a full stop as a longer pause."
     },
     "Looked at %lld items" : {
       "localizations" : {
@@ -4316,9 +4353,21 @@
     "%lld on your delete list" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld on your delete list"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld on your delete list"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld on your delete list"
+                }
+              }
+            }
           }
         },
         "zh-Hant" : {
@@ -4652,9 +4701,21 @@
     "This deck: %lld on your delete list · %@" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This deck: %lld on your delete list · %@"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This deck: %lld on your delete list · %@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This deck: %lld on your delete list · %@"
+                }
+              }
+            }
           }
         },
         "zh-Hant" : {
@@ -5279,12 +5340,12 @@
         }
       }
     },
-    "They stay recoverable in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied (items others added: when they empty it, or after 30 days)." : {
+    "You can get them back in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied (items others added: when they empty it, or after 30 days)." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "They stay recoverable in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied (items others added: when they empty it, or after 30 days)."
+            "value" : "You can get them back in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied (items others added: when they empty it, or after 30 days)."
           }
         },
         "zh-Hant" : {
@@ -6291,18 +6352,52 @@
         }
       }
     },
-    "They stay recoverable in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied." : {
+    "You can get them back in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "They stay recoverable in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied."
+            "value" : "You can get them back in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "這些項目在「照片」裡 30 天內都能救回來。清空「最近刪除」之後，你的 iCloud 空間才會回來。"
+          }
+        }
+      }
+    },
+    "%lld items · size unknown" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item · size unknown"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items · size unknown"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 個項目 · 無法得知大小"
+                }
+              }
+            }
           }
         }
       }

@@ -1,0 +1,206 @@
+import XCTest
+
+/// Largest accessibility text size, English then Traditional Chinese: every button with an identifier can be tapped
+/// after scrolling to it, on Home, Biggest, a deck and the delete list. Dark mode renders the same screens.
+final class AccessibilityUITests: XCTestCase {
+    override func setUp() { continueAfterFailure = true }
+
+    private static let xxxl = "UICTContentSizeCategoryAccessibilityXXXL"
+    private enum Lang: String, CaseIterable {
+        case en, zhHant = "zh-Hant"
+        var arguments: [String] {
+            switch self {
+            case .en: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+            case .zhHant: ["-AppleLanguages", "(zh-Hant)", "-AppleLocale", "zh_TW"]
+            }
+        }
+        var biggestTab: String { self == .en ? "Biggest" : "最大項目" }
+        var oneByOneTab: String { self == .en ? "One by one" : "逐一查看" }
+    }
+
+    @MainActor
+    private func launch(_ lang: Lang, size: String? = AccessibilityUITests.xxxl, extra: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        var args = lang.arguments + ["-uitest-reset", "-uitest-seed", "12:3", "-uitest-add-largest", "2"] + extra
+        if let size { args += ["-UIPreferredContentSizeCategoryName", size] }
+        app.launchArguments = args
+        app.launch()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let bar = app.buttons["deleteBar.open"]
+        let deadline = Date().addingTimeInterval(180)
+        while Date() < deadline, !bar.exists {
+            let confirm = springboard.alerts.buttons["Delete"]
+            if confirm.exists { confirm.tap() }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return app
+    }
+
+    /// Scrolls each identified button of this screen into view, then checks it is tappable and, apart from the
+    /// system's own navigation-bar buttons, at least 44 pt tall. Only identifiers that belong to the screen are
+    /// checked: a screen under a full-screen cover stays in the accessibility tree, and is not the one being used.
+    @MainActor
+    private func assertButtonsHittable(_ app: XCUIApplication, screen: String, prefixes: [String], minimum: Int,
+                                       file: StaticString = #filePath, line: UInt = #line) {
+        let all = app.buttons.allElementsBoundByIndex.filter { button in
+            button.exists && prefixes.contains { button.identifier.hasPrefix($0) }
+        }
+        // Rows repeat one layout, so the first three of each identifier stand for all of them.
+        var seen: [String: Int] = [:]
+        let buttons = all.filter { button in
+            seen[button.identifier, default: 0] += 1
+            return seen[button.identifier, default: 0] <= 3
+        }
+        let ids = Set(buttons.map(\.identifier))
+        XCTAssertGreaterThanOrEqual(ids.count, minimum, "\(screen): expected buttons, found \(ids.sorted())", file: file, line: line)
+        attach(app, screen)
+        for button in buttons {
+            var tries = 0
+            reveal(button, in: app)
+            if !button.isHittable { attach(app, "\(screen) NOT TAPPABLE \(button.identifier)") }
+            XCTAssertTrue(button.isHittable, "\(screen): \(button.identifier) is not tappable", file: file, line: line)
+            if !Self.navigationBarButtons.contains(button.identifier) {
+                XCTAssertGreaterThanOrEqual(button.frame.height, 44, "\(screen): \(button.identifier) under 44 pt", file: file, line: line)
+            }
+        }
+    }
+
+    /// Drags the lower middle of the screen, where the list scrolls on every screen (above the delete list bar) until the
+    /// element can be tapped: down first, then back up to the top.
+    @MainActor
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
+        func drag(from: CGFloat, to: CGFloat) {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
+            start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)))
+        }
+        // Two grips: the upper part scrolls the pages, the lower part scrolls Biggest's rows (its header stays put).
+        var tries = 0
+        while !element.isHittable, tries < 25 {
+            drag(from: 0.4, to: 0.2)
+            if !element.isHittable { drag(from: 0.68, to: 0.54) }
+            tries += 1
+        }
+        tries = 0
+        while !element.isHittable, tries < 40 {
+            drag(from: 0.2, to: 0.4)
+            if !element.isHittable { drag(from: 0.54, to: 0.68) }
+            tries += 1
+        }
+    }
+
+    /// Taps the middle of the part of a tall button that is on screen above the delete list bar. At the largest sizes
+    /// a card can be taller than the room above the bars, and its centre may be under them.
+    @MainActor
+    private func tapVisiblePart(of element: XCUIElement, in app: XCUIApplication) {
+        let screen = app.windows.firstMatch.frame
+        // A tall card can count as tappable while only its top edge shows. Bring its top into the upper half.
+        var pulls = 0
+        while element.frame.minY > screen.height * 0.5, pulls < 15 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+            pulls += 1
+        }
+        let frame = element.frame
+        let top = max(frame.minY, screen.height * 0.25)
+        let bottom = min(frame.maxY, screen.height * 0.7)
+        guard bottom > top else { element.tap(); return }
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX, dy: (top + bottom) / 2)).tap()
+    }
+
+    /// Buttons in the system navigation bar: iOS sizes them, and the Simulator reports their frame at 36 pt.
+    private static let navigationBarButtons: Set<String> = ["home.settings", "biggest.more", "deleteCheck.close", "deck.close"]
+
+    @MainActor
+    private func visitScreens(_ lang: Lang, app: XCUIApplication, checkButtons: Bool) {
+        let home = app.tabBars.buttons.element(boundBy: 0)
+        XCTAssertTrue(home.waitForExistence(timeout: 30))
+        if checkButtons { assertButtonsHittable(app, screen: "Home (\(lang.rawValue))", prefixes: ["home."], minimum: 2) }
+
+        app.tabBars.buttons[lang.biggestTab].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["biggest.matchLine"].waitForExistence(timeout: 60))
+        if checkButtons { assertButtonsHittable(app, screen: "Biggest (\(lang.rawValue))", prefixes: ["biggest.", "row."], minimum: 3) }
+
+        app.tabBars.buttons[lang.oneByOneTab].tap()
+        let biggestFirst = app.buttons["oneByOne.biggestFirst"]
+        XCTAssertTrue(biggestFirst.waitForExistence(timeout: 10))
+        reveal(biggestFirst, in: app)
+        attach(app, "before opening the deck (\(lang.rawValue))")
+        tapVisiblePart(of: biggestFirst, in: app)
+        let opened = app.descendants(matching: .any)["deck.screen"].waitForExistence(timeout: 15)
+        if !opened { attach(app, "deck did not open (\(lang.rawValue)) frame \(biggestFirst.frame)") }
+        XCTAssertTrue(opened)
+        if checkButtons { assertButtonsHittable(app, screen: "Deck (\(lang.rawValue))", prefixes: ["deck."], minimum: 3) }
+        app.buttons["deck.close"].firstMatch.tap()
+
+        let open = app.buttons["deleteBar.open"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 20))
+        open.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["deleteCheck"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["deleteList.header"].waitForExistence(timeout: 10))
+        if checkButtons { assertButtonsHittable(app, screen: "Delete list (\(lang.rawValue))", prefixes: ["deleteList.", "deleteCheck."], minimum: 2) }
+    }
+
+    @MainActor
+    func testAccessibilityXXXLButtonsHittable() {
+        for lang in Lang.allCases {
+            let app = launch(lang)
+            visitScreens(lang, app: app, checkButtons: true)
+            app.terminate()
+        }
+    }
+
+    @MainActor
+    func testDarkModeLaunches() {
+        // The Simulator's own appearance switch does not reach the app on this runtime, so the debug flag
+        // draws the app in dark mode, and every screenshot is checked to really be dark.
+        let app = launch(.en, size: nil, extra: ["-uitest-dark"])
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 30))
+        attach(app, "dark-home")
+        app.tabBars.buttons["Biggest"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["biggest.matchLine"].waitForExistence(timeout: 60))
+        attach(app, "dark-biggest")
+        app.tabBars.buttons["One by one"].tap()
+        let biggestFirst = app.buttons["oneByOne.biggestFirst"]
+        XCTAssertTrue(biggestFirst.waitForExistence(timeout: 10))
+        biggestFirst.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["deck.screen"].waitForExistence(timeout: 15))
+        attach(app, "dark-deck")
+        app.buttons["deck.close"].firstMatch.tap()
+        let open = app.buttons["deleteBar.open"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 20))
+        open.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["deleteList.header"].waitForExistence(timeout: 10))
+        attach(app, "dark-delete-list")
+    }
+
+    /// Average brightness of a screenshot, 0 (black) to 1 (white), by drawing it down to one pixel.
+    private func brightness(of image: UIImage) -> CGFloat? {
+        guard let cgImage = image.cgImage else { return nil }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let space = CGColorSpaceCreateDeviceRGB()
+        let drawn = pixel.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(data: raw.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                          space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return true
+        }
+        guard drawn else { return nil }
+        return (0.299 * CGFloat(pixel[0]) + 0.587 * CGFloat(pixel[1]) + 0.114 * CGFloat(pixel[2])) / 255
+    }
+
+    @MainActor
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let screenshot = app.screenshot()
+        if name.hasPrefix("dark-") {
+            let value = brightness(of: screenshot.image)
+            XCTAssertNotNil(value, "\(name): could not measure the screenshot")
+            XCTAssertLessThan(value ?? 1, 0.45, "\(name) is not dark (brightness \(value ?? -1))")
+        }
+        let shot = XCTAttachment(screenshot: screenshot)
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+}

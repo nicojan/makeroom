@@ -67,6 +67,9 @@ private struct DeleteBar: View {
             HStack(spacing: 12) { summary(tally); open }
             VStack(alignment: .leading, spacing: 8) { summary(tally); open }
         }
+        // At the largest sizes the bar would fill a third of the screen above the tab bar. It stays at the first
+        // accessibility size, which is still far larger than the default, and the screens keep room to scroll.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
@@ -83,7 +86,7 @@ private struct DeleteBar: View {
 
     private var open: some View {
         Button(action: onOpen) {
-            Text("Check & delete").frame(minHeight: 44)
+            Text("Check and delete").frame(minHeight: 44)
         }
             .buttonStyle(.borderedProminent)
             .tint(.red)

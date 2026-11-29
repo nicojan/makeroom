@@ -32,6 +32,21 @@ final class BiggestLogicTests: XCTestCase {
         XCTAssertEqual(MatchLine.text(count: 38, bytes: 74_000_000_000, unknownSize: 4), "38 items · 74.0 GB (4 size unknown)")
     }
 
+    func test_matchLineDropsTheSizeWhenEveryOneIsUnknown() {
+        XCTAssertEqual(MatchLine.text(count: 61, bytes: 0, unknownSize: 61), "61 items · size unknown")
+        XCTAssertEqual(MatchLine.text(count: 1, bytes: 0, unknownSize: 1), "1 item · size unknown")
+    }
+
+    func test_deleteListHeaderGetsTheRealUnknownCount() {
+        let listed = [make("a", bytes: 300), make("b", known: false), make("c", known: false)]
+        XCTAssertEqual(DeleteListHeader.unknownSizes(in: listed), 2)
+        let tally = Tally(count: 3, bytes: 300)
+        XCTAssertEqual(DeleteListHeader.text(listed: listed, tally: tally),
+                       MatchLine.text(count: 3, bytes: 300, unknownSize: 2))
+        let allUnknown = [make("x", known: false), make("y", known: false)]
+        XCTAssertEqual(DeleteListHeader.text(listed: allUnknown, tally: Tally(count: 2, bytes: 0)), "2 items · size unknown")
+    }
+
     func test_snapshotCountsUnknownSizesOnlyWhenTheyAreListed() {
         let items = [make("a", bytes: 300), make("b", known: false), make("c", bytes: 100)]
         var bySize = ItemQuery()
@@ -52,7 +67,7 @@ final class BiggestLogicTests: XCTestCase {
         XCTAssertEqual(RowText.description(make("v", kind: .video, duration: 724)), "Video · 12 min")
         XCTAssertEqual(RowText.description(make("v", kind: .video, duration: 42)), "Video · 42 sec")
         XCTAssertEqual(RowText.description(make("r", kind: .video, traits: .screenRecording, duration: 1300)), "Screen recording · 22 min")
-        XCTAssertEqual(RowText.description(make("l", traits: .livePhoto)), "Live photo")
+        XCTAssertEqual(RowText.description(make("l", traits: .livePhoto)), "Live Photo")
         XCTAssertEqual(RowText.description(make("h", traits: .highQuality)), "Photo (high quality)")
         XCTAssertEqual(RowText.description(make("s", traits: .screenshot)), "Screenshot")
         XCTAssertEqual(RowText.description(make("p")), "Photo")
