@@ -108,6 +108,7 @@ final class AppModel {
         settings = await load(settingsStore, name: Self.settingsName, fallback: AppSettings())
         storesLoaded = true
         let cached = await scanner.cached()
+        contributorsKnown = await scanner.contributorsKnown()
         itemsByID = Dictionary(cached.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         refreshItems()
         await beginScanning(hasCache: !cached.isEmpty)

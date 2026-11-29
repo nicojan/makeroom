@@ -73,8 +73,13 @@ final class AssetMapperTests: XCTestCase {
         }
     }
 
-    func test_contributorsKnownFalseWhenSetImplausibleTrueWhenTrusted() {
-        XCTAssertNil(AssetMapper.trustedContributors(["A", "P"], knownPersonalIDs: ["P"]))
-        XCTAssertNotNil(AssetMapper.trustedContributors(["A"], knownPersonalIDs: ["P"]))
+    func test_mergedContributorsKnownKeepsPreviousWhenNotObserved() {
+        XCTAssertTrue(LibraryScanner.mergedContributorsKnown(previous: true, observed: nil))
+        XCTAssertFalse(LibraryScanner.mergedContributorsKnown(previous: false, observed: nil))
+    }
+
+    func test_mergedContributorsKnownFollowsAnObservation() {
+        XCTAssertTrue(LibraryScanner.mergedContributorsKnown(previous: false, observed: true))
+        XCTAssertFalse(LibraryScanner.mergedContributorsKnown(previous: true, observed: false))
     }
 }

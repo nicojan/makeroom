@@ -43,11 +43,6 @@ protocol LibraryScanning: Sendable {
     func contributorsKnown() async -> Bool
 }
 
-extension LibraryScanning {
-    /// Stand-ins that do not model contributors report false.
-    func contributorsKnown() async -> Bool { false }
-}
-
 extension LibraryScanner: LibraryScanning {}
 
 actor LibraryScanner {
@@ -243,8 +238,9 @@ actor LibraryScanner {
 
         let knownPersonal = Set(items.values.filter { $0.scope == .personal }.map(\.id))
         let (built, trusted) = rebuild(seeds: seeds, knownPersonal: knownPersonal)
-        // Only a rebuild that consulted the contributor set says anything new about it.
-        if let trusted { contributorsTrusted = trusted }
+        // A rebuild that consulted the set and found it untrusted flips this to false even if an earlier
+        // scan trusted it: cautious on purpose. A rebuild that never consulted it keeps the old value.
+        contributorsTrusted = Self.mergedContributorsKnown(previous: contributorsTrusted, observed: trusted)
         let builtIDs = Set(built.map(\.id))
         let removed = affected.map(\.id).filter { !builtIDs.contains($0) }.sorted()
         for id in removed { items[id] = nil }
@@ -256,6 +252,11 @@ actor LibraryScanner {
         completed = true
         await persist(token: newToken)
         out.yield(.finished)
+    }
+
+    /// `observed` is nil when the run never consulted the contributor set; then the previous value stands.
+    nonisolated static func mergedContributorsKnown(previous: Bool, observed: Bool?) -> Bool {
+        observed ?? previous
     }
 
     private func rebuild(seeds: [String], knownPersonal: Set<String>) -> (items: [LibraryItem], contributorsTrusted: Bool?) {

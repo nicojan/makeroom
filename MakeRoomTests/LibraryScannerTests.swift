@@ -167,9 +167,12 @@ final class LibraryScannerTests: XCTestCase {
         // A cache written by an older build has no contributorsKnown key: it decodes as false.
         try FileManager.default.createDirectory(
             at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let legacy = #"{"version":1,"items":[]}"#
-        try Data(legacy.utf8).write(to: cacheURL)
+        let item = Self.sampleItem()
+        let itemJSON = try String(decoding: JSONEncoder().encode(item), as: UTF8.self)
+        try Data(#"{"version":1,"items":[\#(itemJSON)]}"#.utf8).write(to: cacheURL)
         let scanner = LibraryScanner(cacheURL: cacheURL)
+        let cached = await scanner.cached()
+        XCTAssertEqual(cached, [item], "the legacy cache must still load")
         let known = await scanner.contributorsKnown()
         XCTAssertFalse(known)
     }

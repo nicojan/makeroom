@@ -20,7 +20,13 @@ private actor FakeLibrary: LibraryScanning {
 
     func setDeniesAccess(_ value: Bool) { deniesAccess = value }
     func setReconcileFallsBack(_ value: Bool) { reconcileFallsBack = value }
-    func contributorsKnown() async -> Bool { false }
+    private var known = false
+    private var knownAfterRun: Bool?
+    func setContributorsKnown(_ value: Bool) { known = value }
+    /// What `contributorsKnown()` reports once the next scan or reconcile has run.
+    func setContributorsKnownAfterRun(_ value: Bool?) { knownAfterRun = value }
+    func contributorsKnown() async -> Bool { known }
+    private func ran() { if let knownAfterRun { known = knownAfterRun } }
     func removeExternally(_ ids: Set<String>) { library.removeAll { ids.contains($0.id) } }
 
     func cached() async -> [LibraryItem] { cache }
@@ -28,6 +34,7 @@ private actor FakeLibrary: LibraryScanning {
     func fullScan() -> AsyncStream<ScanEvent> {
         if deniesAccess { return AsyncStream { $0.yield(.accessDenied); $0.finish() } }
         completed = true
+        ran()
         let snapshot = library
         return AsyncStream { c in
             c.yield(.fullScanBegan)
@@ -44,6 +51,7 @@ private actor FakeLibrary: LibraryScanning {
         let live = Set(library.map(\.id))
         let gone = cache.map(\.id).filter { !live.contains($0) }
         completed = true
+        ran()
         return AsyncStream { c in
             // Like the real reconcile, `started` carries a count of changes, not of library items.
             c.yield(.started(total: gone.count))
@@ -303,6 +311,27 @@ final class AppModelTests: XCTestCase {
         model.performUndo()
         XCTAssertEqual(model.deleteList.map(\.id), ["A"])
         XCTAssertNil(model.decisions.decision(for: "B"))
+    }
+
+    func test_contributorsKnownFollowsTheScannerAfterAScanAndAfterAReconcile() async {
+        let library = FakeLibrary(items)
+        await library.setContributorsKnownAfterRun(true)
+        let model = makeModel(library)
+        await model.start()
+        XCTAssertTrue(model.contributorsKnown, "after the first scan")
+
+        await library.setContributorsKnownAfterRun(false)
+        await model.reconcileNow()
+        XCTAssertFalse(model.contributorsKnown, "after a reconcile")
+    }
+
+    func test_contributorsKnownIsSeededFromTheCachedScannerState() async {
+        let library = FakeLibrary(items, cache: items)
+        await library.setContributorsKnown(true)
+        await library.setDeniesAccess(true)  // no scan finishes, so only the seed can set it
+        let model = makeModel(library)
+        await model.start()
+        XCTAssertTrue(model.contributorsKnown)
     }
 
     func test_voiceOverKeepsUndoLonger() async throws {
