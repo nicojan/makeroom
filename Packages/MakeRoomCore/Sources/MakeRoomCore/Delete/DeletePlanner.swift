@@ -29,6 +29,7 @@ public enum DeleteError: Error, Equatable, Sendable {
 }
 
 public protocol AssetDeleting: Sendable {
+    /// A throw means none of these IDs were moved. Callers re-check existence after a run rather than trusting it.
     func delete(ids: [String]) async throws(DeleteError)
 }
 
@@ -37,8 +38,11 @@ public struct DeleteOutcome: Equatable, Sendable {
     public let remaining: [LibraryItem]
     public let cancelled: Bool
     public let failure: String?
+    /// Number of delete calls actually made.
+    public let requestsMade: Int
 
-    public init(moved: [LibraryItem], remaining: [LibraryItem], cancelled: Bool, failure: String?) {
+    public init(moved: [LibraryItem], remaining: [LibraryItem], cancelled: Bool, failure: String?, requestsMade: Int) {
+        self.requestsMade = requestsMade
         self.moved = moved
         self.remaining = remaining
         self.cancelled = cancelled
@@ -74,7 +78,7 @@ public enum DeletePlanner {
         return DeleteSummary(
             total: listed.reduce(Tally.zero) { $0.adding($1) },
             videos: listed.filter { $0.kind == .video }.count,
-            photos: listed.filter { $0.kind == .photo }.count,
+            photos: listed.filter { $0.kind != .video }.count,
             favourites: listed.filter(\.isFavorite).count,
             fromOthers: listed.filter { $0.scope == .sharedOthers }.count,
             inAlbums: listed.filter { (albumCounts[$0.id] ?? 0) > 0 }.count,
@@ -104,35 +108,42 @@ public enum DeletePlanner {
         return result
     }
 
-    /// Runs the batches in order. A failed batch of several items is split in half and retried down to single
-    /// items; a failing single item stops the run. A cancel stops everything at once and is never retried.
+    /// Runs the batches in order and never retries. The first failure or cancel (including a cancelled
+    /// surrounding task, checked before each request) stops the run: the failed batch and everything after it
+    /// are `remaining`, in the original order. An empty list makes no requests; the UI must not offer Delete then.
     public static func run(_ batches: [[LibraryItem]], using deleter: some AssetDeleting) async -> DeleteOutcome {
-        var queue = batches.filter { !$0.isEmpty }
+        let queue = batches.filter { !$0.isEmpty }
         var moved: [LibraryItem] = []
+        var requestsMade = 0
 
-        while let batch = queue.first {
-            queue = Array(queue.dropFirst())
+        for (index, batch) in queue.enumerated() {
+            let pending = Array(queue[index...].joined())
+            if Task.isCancelled {
+                return DeleteOutcome(moved: moved, remaining: pending, cancelled: true, failure: nil,
+                                     requestsMade: requestsMade)
+            }
+            requestsMade += 1
             do {
                 try await deleter.delete(ids: batch.flatMap(\.memberIDs))
                 moved += batch
             } catch {
                 switch error {
                 case .cancelled:
-                    return outcome(moved: moved, pending: [batch] + queue, cancelled: true, failure: nil)
+                    return DeleteOutcome(moved: moved, remaining: pending, cancelled: true, failure: nil,
+                                         requestsMade: requestsMade)
                 case .failed(let message):
-                    guard batch.count > 1 else {
-                        return outcome(moved: moved, pending: [batch] + queue, cancelled: false, failure: message)
-                    }
-                    let mid = batch.count / 2
-                    queue = [Array(batch[..<mid]), Array(batch[mid...])] + queue
+                    return DeleteOutcome(moved: moved, remaining: pending, cancelled: false, failure: message,
+                                         requestsMade: requestsMade)
                 }
             }
         }
-        return DeleteOutcome(moved: moved, remaining: [], cancelled: false, failure: nil)
+        return DeleteOutcome(moved: moved, remaining: [], cancelled: false, failure: nil, requestsMade: requestsMade)
     }
 
-    private static func outcome(moved: [LibraryItem], pending: [[LibraryItem]],
-                                cancelled: Bool, failure: String?) -> DeleteOutcome {
-        DeleteOutcome(moved: moved, remaining: pending.flatMap { $0 }, cancelled: cancelled, failure: failure)
+    /// Re-batches what is left with half the previous limit, for "Try again in smaller groups" behind a fresh
+    /// confirmation that states the new request count. Bursts are never split.
+    public static func retryPlan(_ remaining: [LibraryItem], previousMax: Int) -> (batches: [[LibraryItem]], maxPerRequest: Int) {
+        let newMax = max(1, previousMax / 2)
+        return (batches(remaining, maxPerRequest: newMax), newMax)
     }
 }
