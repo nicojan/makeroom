@@ -5,3 +5,7 @@ DerivedData/
 *.xcworkspace/xcuserdata/
 spike/*.xcodeproj/
 .claude/HANDOFF.md
+*.xcodeproj/
+DerivedData/
+.build/
+.swiftpm/

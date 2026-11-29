@@ -1,0 +1,63 @@
+name: MakeRoom
+options:
+  bundleIdPrefix: com.nicojan
+  developmentLanguage: en
+  knownRegions: [en, zh-Hant]
+packages:
+  MakeRoomCore:
+    path: Packages/MakeRoomCore
+settings:
+  base:
+    DEVELOPMENT_TEAM: 3CY4DX3K45
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "6.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  MakeRoom:
+    type: application
+    platform: iOS
+    sources: [MakeRoom]
+    dependencies:
+      - package: MakeRoomCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nicojan.makeroom
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "Make Room"
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Make Room reads the size of each photo and video so you can see what uses the most space."
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        SWIFT_OBJC_BRIDGING_HEADER: MakeRoom/PhotoKit/MakeRoom-Bridging-Header.h
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  MakeRoomTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [MakeRoomTests]
+    dependencies:
+      - target: MakeRoom
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nicojan.makeroom.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/MakeRoom.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/MakeRoom"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+  MakeRoomUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [MakeRoomUITests]
+    dependencies:
+      - target: MakeRoom
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nicojan.makeroom.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: MakeRoom
+schemes:
+  MakeRoom:
+    build:
+      targets:
+        MakeRoom: all
+    test:
+      targets: [MakeRoomTests, MakeRoomUITests]

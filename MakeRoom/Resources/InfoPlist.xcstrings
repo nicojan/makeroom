@@ -1,0 +1,18 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "CFBundleDisplayName" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Make Room" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "照片空間" } }
+      }
+    },
+    "NSPhotoLibraryUsageDescription" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Make Room reads the size of each photo and video so you can see what uses the most space." } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "照片空間會讀取每張照片和每支影片的大小，讓你看到什麼最佔空間。" } }
+      }
+    }
+  },
+  "version" : "1.0"
+}
