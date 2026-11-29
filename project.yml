@@ -8,7 +8,7 @@ packages:
     path: Packages/MakeRoomCore
 configs:
   Debug: debug
-  SizesOnly: debug
+  SizesOnly: release
   Release: release
 settings:
   base:
@@ -21,7 +21,7 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
   configs:
     SizesOnly:
-      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DEBUG MAKEROOM_SIZES_ONLY"
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) MAKEROOM_SIZES_ONLY"
 targets:
   MakeRoom:
     type: application
@@ -51,6 +51,7 @@ targets:
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/MakeRoom.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/MakeRoom"
         BUNDLE_LOADER: "$(TEST_HOST)"
         SWIFT_OBJC_BRIDGING_HEADER: MakeRoomTests/Support/MakeRoomTests-Bridging-Header.h
+        HEADER_SEARCH_PATHS: "$(SRCROOT)/MakeRoom/PhotoKit"
   MakeRoomUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -75,9 +76,6 @@ schemes:
         MakeRoom: all
     run:
       config: SizesOnly
-    test:
-      config: SizesOnly
-      targets: [MakeRoomTests]
     profile:
       config: SizesOnly
     analyze:

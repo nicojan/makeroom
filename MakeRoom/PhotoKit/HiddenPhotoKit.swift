@@ -39,14 +39,20 @@ enum HiddenPhotoKit {
     // MARK: Typed accessors
 
     nonisolated static func fileSize(_ resource: PHAssetResource) -> Int64? {
-        (value(of: resource, key: fileSizeKey) as? NSNumber)?.int64Value
+        fileSize(from: value(of: resource, key: fileSizeKey))
+    }
+
+    /// Negative sizes (e.g. a UInt64 wrap) mean unknown, never a real size.
+    nonisolated static func fileSize(from raw: Any?) -> Int64? {
+        guard let size = (raw as? NSNumber)?.int64Value, size >= 0 else { return nil }
+        return size
     }
 
     nonisolated static func isLocallyAvailable(_ resource: PHAssetResource) -> Bool? {
         (value(of: resource, key: locallyAvailableKey) as? NSNumber)?.boolValue
     }
 
-    nonisolated static func participatesInLibraryScope(_ asset: PHAsset) -> Bool? {
+    nonisolated static func isInSharedLibrary(_ asset: PHAsset) -> Bool? {
         #if MAKEROOM_SIZES_ONLY
         return nil
         #else
@@ -54,14 +60,22 @@ enum HiddenPhotoKit {
         #endif
     }
 
-    nonisolated static func contributedByMeOptions(base: PHFetchOptions) -> PHFetchOptions? {
+    /// Local identifiers of assets the current user contributed. The private option, the fetch
+    /// and the enumeration all run inside `MRTry`; nil when unsupported or anything raises.
+    nonisolated static func contributedByMeIDs(base: PHFetchOptions) -> Set<String>? {
         #if MAKEROOM_SIZES_ONLY
         return nil
         #else
         guard supportsSetter(base, key: contributedByMeKey),
               let copy = base.copy() as? PHFetchOptions else { return nil }
-        let exception = MRTry { copy.setValue(true, forKey: contributedByMeKey) }
-        return exception == nil ? copy : nil
+        var ids = Set<String>()
+        let exception = MRTry {
+            copy.setValue(true, forKey: contributedByMeKey)
+            PHAsset.fetchAssets(with: copy).enumerateObjects { asset, _, _ in
+                ids.insert(asset.localIdentifier)
+            }
+        }
+        return exception == nil ? ids : nil
         #endif
     }
 
@@ -90,11 +104,11 @@ enum HiddenPhotoKit {
             || cls.instancesRespond(to: NSSelectorFromString(isKey))
     }
 
-    /// Setter or getter on the options object counts as support.
+    /// The `set<Key>:` selector must exist; a getter alone is not enough to write the key.
     private nonisolated static func supportsSetter(_ object: NSObject, key: String) -> Bool {
         guard let first = key.first else { return false }
         let setter = "set" + first.uppercased() + key.dropFirst() + ":"
-        return object.responds(to: NSSelectorFromString(setter)) || supports(object, key: key)
+        return object.responds(to: NSSelectorFromString(setter))
     }
 
     private nonisolated static func libraryScopeSupported() -> Bool {

@@ -36,14 +36,27 @@ final class HiddenPhotoKitTests: XCTestCase {
         XCTAssertNil(HiddenPhotoKit.value(of: ThrowingStub(), key: "fileSize"))
     }
 
-    func test_contributedByMeOptionsReturnsACopy() {
-        let base = PHFetchOptions()
-        base.fetchLimit = 7
-        let copy = HiddenPhotoKit.contributedByMeOptions(base: base)
-        if let copy {
-            XCTAssertFalse(copy === base)
-            XCTAssertEqual(copy.fetchLimit, 7)
+    func test_valueReadsIsOnlyGetter() {
+        XCTAssertEqual(HiddenPhotoKit.value(of: LocallyAvailableStub(), key: "locallyAvailable") as? Bool, true)
+    }
+
+    func test_negativeFileSizeIsUnknown() {
+        XCTAssertNil(HiddenPhotoKit.fileSize(from: NSNumber(value: UInt64.max)))
+        XCTAssertEqual(HiddenPhotoKit.fileSize(from: NSNumber(value: 42)), 42)
+        XCTAssertNil(HiddenPhotoKit.fileSize(from: nil))
+    }
+
+    func test_contributedByMeIDs() throws {
+        let ids = HiddenPhotoKit.contributedByMeIDs(base: PHFetchOptions())
+        #if MAKEROOM_SIZES_ONLY
+        XCTAssertNil(ids)
+        #else
+        if HiddenPhotoKit.capabilities().contributedByMe {
+            _ = try XCTUnwrap(ids)
+        } else {
+            XCTAssertNil(ids)
         }
+        #endif
     }
 
     func test_capabilitiesOnSimulatorReportFileSize() {
