@@ -246,9 +246,6 @@ final class AppModel {
                 if isFull { scan = (received, max(scan.total, received), true) }
                 refreshItems()
             case .removed(let ids):
-                // A full scan that found nothing over a cache that had items is held back until a second
-                // consecutive one agrees: one empty fetch must never empty the list.
-                if isFull, reportedTotal == 0, hadItemsAtStart, emptyFullScans < Self.emptyScansToConfirm - 1 { continue }
                 for id in ids { itemsByID[id] = nil }
                 refreshItems()
             case .finished:
@@ -263,12 +260,14 @@ final class AppModel {
         guard finished else { return }
         contributorsKnown = await scanner.contributorsKnown()
         if isFull { emptyFullScans = reportedTotal == 0 ? emptyFullScans + 1 : 0 }
-        // Two consecutive empty full scans over a cache that had items: now the library really is empty,
-        // and the scanner may drop its saved copy too. This is the only place the rule lives.
+        // Two consecutive empty full scans over a cache that had items: this side counts, and asks the scanner
+        // to drop its saved copy. The scanner agrees only if nothing has changed since the second scan; if it
+        // says no, the library is not treated as empty.
+        var emptyConfirmed = true
         if isFull, reportedTotal == 0, hadItemsAtStart, emptyFullScans >= Self.emptyScansToConfirm {
-            await scanner.commitEmptyLibrary()
+            emptyConfirmed = await scanner.commitEmptyLibrary()
         }
-        await pruneAfterScan(fullScanTotal: isFull ? reportedTotal : nil)
+        await pruneAfterScan(fullScanTotal: isFull ? reportedTotal : nil, emptyConfirmed: emptyConfirmed)
         hasCompletedScan = true
         if !firstScanDone {
             firstScanDone = true
@@ -279,13 +278,13 @@ final class AppModel {
     /// Drops decisions, log entries and items for things the library no longer has. Only ever with a
     /// completed scan's ID set, and never an empty set unless a full scan reported a total of zero
     /// (twice in a row when items were cached).
-    private func pruneAfterScan(fullScanTotal: Int?) async {
+    private func pruneAfterScan(fullScanTotal: Int?, emptyConfirmed: Bool) async {
         guard let existing = await scanner.existingIDs() else { return }
         if existing.isEmpty {
             guard fullScanTotal == 0 else { return }
             // A single scan reporting nothing could be a glitch: with items cached it must be confirmed
             // by a second completed full scan before anything is pruned.
-            guard itemsByID.isEmpty || emptyFullScans >= Self.emptyScansToConfirm else { return }
+            guard emptyConfirmed, itemsByID.isEmpty || emptyFullScans >= Self.emptyScansToConfirm else { return }
         }
         decisions = decisions.pruned(existing: existing)
         log = log.current(now: now(), existingIDs: existing)

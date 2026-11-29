@@ -14,11 +14,14 @@ private actor FakeLibrary: LibraryScanning {
     /// A reconcile that has no usable change token and scans everything instead, as the real one does.
     var reconcileFallsBack = false
 
-    /// What the real scanner's saved cache holds. A full scan that finds nothing leaves it alone until
-    /// `commitEmptyLibrary()`, exactly as `LibraryScanner` does.
+    /// What the real scanner's saved cache holds, and what `existingIDs()` reports. A full scan that finds nothing
+    /// leaves it alone and sets a marker; any later completed run clears the marker; `commitEmptyLibrary()` only
+    /// empties the cache while the marker is still set. Exactly as `LibraryScanner` does.
     private var cacheIDs: Set<String>
-    private var heldBack = false
+    private var marker = false
     private(set) var commitCalls = 0
+    /// A completed run that lands between an empty scan and the commit: the library is back with these items.
+    private var fillBeforeCommit: [LibraryItem]?
     private var reconcileBatch: [LibraryItem] = []
 
     init(_ items: [LibraryItem], cache: [LibraryItem] = []) {
@@ -29,10 +32,22 @@ private actor FakeLibrary: LibraryScanning {
 
     /// Items the next non-fallback reconcile delivers as a batch (a change Photos reported).
     func setReconcileBatch(_ items: [LibraryItem]) { reconcileBatch = items }
-    func commitEmptyLibrary() async {
+    func setFillBeforeCommit(_ items: [LibraryItem]?) { fillBeforeCommit = items }
+    /// A scanner that refuses the commit but reports no ids, to pin that a refusal is never read as "empty".
+    private var refusesWithEmptyCache = false
+    func setRefusesWithEmptyCache(_ value: Bool) { refusesWithEmptyCache = value }
+    func commitEmptyLibrary() async -> Bool {
         commitCalls += 1
+        if let refill = fillBeforeCommit {
+            library = refill
+            cacheIDs = Set(refill.map(\.id))
+            marker = false
+        }
+        if refusesWithEmptyCache { cacheIDs = []; return false }
+        guard marker else { return false }
+        marker = false
         cacheIDs = []
-        heldBack = false
+        return true
     }
 
     func setDeniesAccess(_ value: Bool) { deniesAccess = value }
@@ -57,7 +72,7 @@ private actor FakeLibrary: LibraryScanning {
         let snapshot = library
         if snapshot.isEmpty && !cacheIDs.isEmpty {
             // Held back: the cache keeps its items and nothing is reported as removed.
-            heldBack = true
+            marker = true
             return AsyncStream { c in
                 c.yield(.fullScanBegan)
                 c.yield(.started(total: 0))
@@ -65,7 +80,7 @@ private actor FakeLibrary: LibraryScanning {
                 c.finish()
             }
         }
-        heldBack = false
+        marker = false
         let live = Set(snapshot.map(\.id))
         let gone = cacheIDs.filter { !live.contains($0) }.sorted()
         cacheIDs = live
@@ -83,9 +98,11 @@ private actor FakeLibrary: LibraryScanning {
         if deniesAccess { return AsyncStream { $0.yield(.accessDenied); $0.finish() } }
         if reconcileFallsBack { return fullScan() }
         let live = Set(library.map(\.id))
-        let gone = cache.map(\.id).filter { !live.contains($0) }
+        let gone = cacheIDs.filter { !live.contains($0) }.sorted()
         let batch = reconcileBatch
+        cacheIDs.subtract(gone)
         cacheIDs.formUnion(batch.map(\.id))
+        marker = false
         completed = true
         ran()
         return AsyncStream { c in
@@ -98,10 +115,7 @@ private actor FakeLibrary: LibraryScanning {
         }
     }
 
-    func existingIDs() async -> Set<String>? {
-        guard completed else { return nil }
-        return heldBack ? cacheIDs : Set(library.flatMap(\.memberIDs))
-    }
+    func existingIDs() async -> Set<String>? { completed ? cacheIDs : nil }
 }
 
 private final class CallCounter: @unchecked Sendable {
@@ -657,6 +671,48 @@ final class AppModelTests: XCTestCase {
         commits = await library.commitCalls
         XCTAssertEqual(commits, 1, "the second one is")
         XCTAssertTrue(model.items.isEmpty)
+    }
+
+
+    /// The race: the second empty scan is on its way to being committed when a full run lands. The commit is
+    /// refused, so nothing is pruned and the library the later run found is kept.
+    func test_aFilledRunBetweenTheSecondEmptyScanAndTheCommitStopsTheCommit() async {
+        let first = makeModel(FakeLibrary(items))
+        await first.start()
+        first.addToList(["A"])
+        first.keep(["B"])
+        await first.flush()
+
+        let library = FakeLibrary([], cache: items)
+        await library.setReconcileFallsBack(true)
+        let model = makeModel(library)
+        await model.start()  // first empty scan: held back
+        await library.setFillBeforeCommit(items)
+        await model.reconcileNow()  // second empty scan; before its commit, Photos recovers and a run fills the cache
+        let commits = await library.commitCalls
+        XCTAssertEqual(commits, 1, "the app asked")
+        XCTAssertEqual(model.items.count, 3, "but the refused commit left the library alone")
+        guard case .onList? = model.decisions.decision(for: "A") else { return XCTFail("A left the list") }
+        guard case .kept? = model.decisions.decision(for: "B") else { return XCTFail("B was forgotten") }
+        let existing = await library.existingIDs()
+        XCTAssertEqual(existing, Set(items.map(\.id)))
+    }
+
+
+    func test_aRefusedCommitIsNeverTreatedAsAnEmptyLibrary() async {
+        let first = makeModel(FakeLibrary(items))
+        await first.start()
+        first.addToList(["A"])
+        await first.flush()
+
+        let library = FakeLibrary([], cache: items)
+        await library.setReconcileFallsBack(true)
+        await library.setRefusesWithEmptyCache(true)
+        let model = makeModel(library)
+        await model.start()
+        await model.reconcileNow()  // second empty scan; the scanner refuses the commit
+        XCTAssertEqual(model.items.count, 3)
+        guard case .onList? = model.decisions.decision(for: "A") else { return XCTFail("A left the list") }
     }
 
 }

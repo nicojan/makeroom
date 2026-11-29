@@ -120,7 +120,7 @@ private struct NoScanner: LibraryScanning {
     func reconcile() async -> AsyncStream<ScanEvent> { AsyncStream { $0.finish() } }
     func existingIDs() async -> Set<String>? { nil }
     func contributorsKnown() async -> Bool { false }
-    func commitEmptyLibrary() async {}
+    func commitEmptyLibrary() async -> Bool { false }
 }
 
 private struct NoDeleter: AssetDeleting {

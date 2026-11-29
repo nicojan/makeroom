@@ -41,9 +41,10 @@ protocol LibraryScanning: Sendable {
     func existingIDs() async -> Set<String>?
     /// Whether the last completed scan or reconcile could tell the user's own shared items from others'.
     func contributorsKnown() async -> Bool
-    /// The app has confirmed the library really is empty (two full scans agreed): drop the saved cache.
-    /// Until then a full scan that finds nothing never touches a cache that holds items.
-    func commitEmptyLibrary() async
+    /// The app counted two consecutive empty full scans and asks the scanner to drop its saved cache. Returns
+    /// whether it did: false when a later run has filled the cache since the held-back scan, in which case
+    /// nothing changed and the app must not treat the library as empty.
+    func commitEmptyLibrary() async -> Bool
 }
 
 extension LibraryScanner: LibraryScanning {}
@@ -61,6 +62,9 @@ actor LibraryScanner {
     private var loaded = false
     private var completed = false
     private var contributorsTrusted = false
+    /// Set when a full scan found nothing over a cache with items and left the cache alone. Any later completed
+    /// run clears it, so a commit can only ever follow the scan it was asked about.
+    private var heldBack: HeldBack?
 
     init(
         cacheURL: URL,
@@ -132,24 +136,61 @@ actor LibraryScanner {
         contributorsTrusted = file.contributorsKnown
     }
 
-    /// What a finished full scan does with the saved cache.
-    struct FullScanPlan: Equatable {
-        /// Keep the cache exactly as it was: emit nothing about removals and save nothing.
-        let holdsBack: Bool
-        let emitsRemoved: Bool
-        let savesCache: Bool
+    /// The scan-start token of a held-back scan: what a later commit saves, so changes made after that scan began
+    /// are still replayed by the next reconcile.
+    struct HeldBack: Equatable {
+        let token: Data?
     }
 
-    nonisolated static func fullScanPlan(fresh: Int, cached: Int) -> FullScanPlan {
-        if fresh == 0 && cached > 0 { return FullScanPlan(holdsBack: true, emitsRemoved: false, savesCache: false) }
-        return FullScanPlan(holdsBack: false, emitsRemoved: true, savesCache: true)
+    /// Everything a finished full scan does with the saved cache, decided in one place.
+    struct FullScanOutcome: Equatable {
+        /// The cache after the scan.
+        let items: [String: LibraryItem]
+        /// Ids to report as removed (never for a held-back scan).
+        let removed: [String]
+        /// Whether to write the cache file.
+        let saves: Bool
+        /// The token to write with it: the one taken when the scan started.
+        let tokenToSave: Data?
+        /// The empty fetch was not believed; the app decides later whether to commit it.
+        let heldBack: HeldBack?
     }
 
-    func commitEmptyLibrary() async {
+    nonisolated static func fullScanOutcome(
+        fresh: [String: LibraryItem], cached: [String: LibraryItem], startToken: Data?
+    ) -> FullScanOutcome {
+        if fresh.isEmpty && !cached.isEmpty {
+            return FullScanOutcome(items: cached, removed: [], saves: false, tokenToSave: nil,
+                                   heldBack: HeldBack(token: startToken))
+        }
+        return FullScanOutcome(items: fresh, removed: cached.keys.filter { fresh[$0] == nil }.sorted(),
+                               saves: true, tokenToSave: startToken, heldBack: nil)
+    }
+
+    /// What committing an empty library saves, or nil when nothing is held back (a later run has cleared it).
+    nonisolated static func emptyCommit(heldBack: HeldBack?) -> Data?? {
+        heldBack.map(\.token)
+    }
+
+    /// Goes through the same one-run-at-a-time chain as scans, so it can never overlap one.
+    func commitEmptyLibrary() async -> Bool {
+        let previous = running
+        let commit = Task<Bool, Never> { [self] in
+            await previous?.value
+            return await applyEmptyCommit()
+        }
+        running = Task { _ = await commit.value }
+        return await commit.value
+    }
+
+    private func applyEmptyCommit() async -> Bool {
+        guard let token = Self.emptyCommit(heldBack: heldBack) else { return false }
+        heldBack = nil
         items = [:]
         contributorsTrusted = false
         completed = true
-        await persist(token: Self.encode(PHPhotoLibrary.shared().currentChangeToken))
+        await persist(token: token)
+        return true
     }
 
     private func persist(token: Data?) async {
@@ -200,20 +241,15 @@ actor LibraryScanner {
             }
         }
         if !pending.isEmpty { out.yield(.batch(pending)) }
-        // An empty fetch over a saved cache is never believed here. The app counts consecutive empty scans and
-        // calls `commitEmptyLibrary()` when it is sure, so there is one owner of that rule.
-        let plan = Self.fullScanPlan(fresh: fresh.count, cached: items.count)
-        if plan.holdsBack {
-            completed = true
-            out.yield(.finished)
-            return
-        }
-        let gone = items.keys.filter { fresh[$0] == nil }.sorted()
-        if plan.emitsRemoved, !gone.isEmpty { out.yield(.removed(gone)) }
-        items = fresh
-        contributorsTrusted = trusted
+        // An empty fetch over a saved cache is never believed here: the app counts consecutive empty scans and
+        // asks for a commit, which only succeeds if nothing has changed since this scan.
+        let outcome = Self.fullScanOutcome(fresh: fresh, cached: items, startToken: token)
+        if !outcome.removed.isEmpty { out.yield(.removed(outcome.removed)) }
+        items = outcome.items
+        heldBack = outcome.heldBack
+        if outcome.heldBack == nil { contributorsTrusted = trusted }
         completed = true
-        if plan.savesCache { await persist(token: token) }
+        if outcome.saves { await persist(token: outcome.tokenToSave) }
         out.yield(.finished)
     }
 
@@ -281,6 +317,7 @@ actor LibraryScanner {
         }
         if !removed.isEmpty { out.yield(.removed(removed)) }
         completed = true
+        heldBack = nil
         await persist(token: newToken)
         out.yield(.finished)
     }

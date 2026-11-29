@@ -218,13 +218,49 @@ final class LibraryScannerTests: XCTestCase {
         XCTAssertEqual(cached, [item])
     }
 
-    func test_fullScanPlanNeverReplacesACacheWithNothing() {
-        XCTAssertEqual(LibraryScanner.fullScanPlan(fresh: 0, cached: 5),
-                       .init(holdsBack: true, emitsRemoved: false, savesCache: false))
-        XCTAssertEqual(LibraryScanner.fullScanPlan(fresh: 0, cached: 0),
-                       .init(holdsBack: false, emitsRemoved: true, savesCache: true), "nothing to protect")
-        XCTAssertEqual(LibraryScanner.fullScanPlan(fresh: 3, cached: 5),
-                       .init(holdsBack: false, emitsRemoved: true, savesCache: true))
+    func test_anEmptyFetchOverACacheIsHeldBackWithItsStartToken() {
+        let a = Self.sampleItem()
+        let start = Data("start".utf8)
+        let outcome = LibraryScanner.fullScanOutcome(fresh: [:], cached: [a.id: a], startToken: start)
+        XCTAssertEqual(outcome.items, [a.id: a], "the cache is untouched")
+        XCTAssertTrue(outcome.removed.isEmpty)
+        XCTAssertFalse(outcome.saves)
+        XCTAssertNil(outcome.tokenToSave)
+        XCTAssertEqual(outcome.heldBack, LibraryScanner.HeldBack(token: start), "the scan-start token is what a commit saves")
+    }
+
+    func test_aNormalFullScanReplacesTheCacheAndSavesItsStartToken() {
+        let a = Self.sampleItem()
+        let start = Data("start".utf8)
+        let b = LibraryItem(id: "other", memberIDs: ["other"], kind: .photo, traits: [], isFavorite: false, hasEdits: false,
+                            isHidden: false, created: nil, duration: 0, pixelWidth: 1, pixelHeight: 1, primaryBytes: 1,
+                            allResourcesBytes: 1, sizeKnown: true, scope: .personal, isLocal: true)
+        let outcome = LibraryScanner.fullScanOutcome(fresh: [b.id: b], cached: [a.id: a], startToken: start)
+        XCTAssertEqual(outcome.items, [b.id: b])
+        XCTAssertEqual(outcome.removed, [a.id])
+        XCTAssertTrue(outcome.saves)
+        XCTAssertEqual(outcome.tokenToSave, start)
+        XCTAssertNil(outcome.heldBack)
+        let empty = LibraryScanner.fullScanOutcome(fresh: [:], cached: [:], startToken: start)
+        XCTAssertTrue(empty.saves, "nothing cached, so nothing to protect")
+        XCTAssertNil(empty.heldBack)
+    }
+
+    func test_aCommitSavesTheHeldScansStartTokenAndNeedsAMarker() {
+        let start = Data("start".utf8)
+        XCTAssertEqual(LibraryScanner.emptyCommit(heldBack: .init(token: start)), .some(start), "not the token at commit time")
+        XCTAssertEqual(LibraryScanner.emptyCommit(heldBack: .init(token: nil)), .some(nil), "a marker without a token still commits")
+        XCTAssertNil(LibraryScanner.emptyCommit(heldBack: nil), "a later run cleared the marker")
+    }
+
+    func test_theRealCommitDoesNothingWithoutAHeldBackScan() async throws {
+        let item = Self.sampleItem()
+        try await JSONFileStore<CacheFile>(url: cacheURL).save(CacheFile(items: [item], changeToken: nil))
+        let scanner = LibraryScanner(cacheURL: cacheURL)
+        let committed = await scanner.commitEmptyLibrary()
+        XCTAssertFalse(committed)
+        let cached = await scanner.cached()
+        XCTAssertEqual(cached, [item], "the saved cache survives a refused commit")
     }
 }
 #endif
