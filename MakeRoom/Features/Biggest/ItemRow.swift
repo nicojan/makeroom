@@ -7,6 +7,8 @@ struct ItemRow: View {
     let item: LibraryItem
     let contributorsKnown: Bool
     let tracker: ScrollTracker
+    /// Opens Preview on this item.
+    var onOpen: () -> Void = {}
 
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -44,16 +46,21 @@ struct ItemRow: View {
     @ViewBuilder private func layout(onList: Bool) -> some View {
         if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top, spacing: 12) { Thumbnail(item: item); info(onList: onList) }
+                HStack(alignment: .top, spacing: 12) { opening(Thumbnail(item: item)); opening(info(onList: onList)) }
                 deleteButton(onList: onList).frame(maxWidth: .infinity)
             }
         } else {
             HStack(alignment: .center, spacing: 12) {
-                Thumbnail(item: item)
-                info(onList: onList)
+                opening(Thumbnail(item: item))
+                opening(info(onList: onList))
                 deleteButton(onList: onList)
             }
         }
+    }
+
+    /// A tap on the picture or the words looks closer. The Delete button keeps its own tap.
+    private func opening<Content: View>(_ content: Content) -> some View {
+        content.contentShape(Rectangle()).onTapGesture(perform: onOpen)
     }
 
     private func info(onList: Bool) -> some View {
@@ -70,6 +77,7 @@ struct ItemRow: View {
         .accessibilityIdentifier(AXID.rowInfo)
         .accessibilityAction(named: onList ? Text("Take off list") : Text("Delete")) { model.toggleOnList(item.id) }
         .accessibilityAction(named: Text("Keep")) { model.keep([item.id], undoable: true) }
+        .accessibilityAction(named: Text("Look closer"), onOpen)
     }
 
     @ViewBuilder private var badges: some View {

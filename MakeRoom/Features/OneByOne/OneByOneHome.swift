@@ -1,0 +1,161 @@
+import MakeRoomCore
+import SwiftUI
+
+/// One by one: pick a deck. By period, Biggest first or Surprise me, with Videos only and Skip favourites above.
+struct OneByOneHome: View {
+    @Environment(AppModel.self) private var app
+    @State private var videosOnly = false
+    @State private var skipFavourites: Bool?
+    @State private var launch: DeckLaunch?
+    @State private var years: [YearPeriod] = []
+    @State private var showingCheck = false
+    @State private var checkAfterDismiss = false
+
+    private var skip: Bool { skipFavourites ?? app.settings.skipFavouritesInDecks }
+
+    private var options: DeckOptions {
+        var options = DeckOptions()
+        options.videosOnly = videosOnly
+        options.skipFavourites = skip
+        options.library = BiggestDefaults.library(
+            role: app.settings.role, hasSharedLibrary: app.summary.hasSharedLibrary, preference: app.settings.defaultLibrary)
+        return options
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text("See one photo or video at a time, then pick Delete or Keep. Nothing is deleted until you check your list.")
+                        .font(.body)
+                    starts
+                    toggles
+                    periods
+                    keptLink
+                }
+                .padding(16)
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("One by one")
+            .navigationDestination(for: KeptRoute.self) { _ in KeptListView() }
+            .background(ScreenMarker(id: AXID.screenOneByOne))
+        }
+        .shellChrome()
+        .fullScreenCover(item: $launch, onDismiss: afterDeck) { launch in
+            DeckCover(launch: launch, onLeave: { check in
+                checkAfterDismiss = check
+                self.launch = nil
+            }, onRelaunch: { self.launch = $0 })
+        }
+        .sheet(isPresented: $showingCheck) { DeleteCheckPlaceholder() }
+        .onAppear(perform: takePending)
+        .onChange(of: app.pendingDeck) { _, _ in takePending() }
+        .task(id: PeriodsKey(items: app.itemsVersion, decisions: launch == nil ? app.decisionsVersion : -1, options: options)) {
+            await loadPeriods()
+        }
+    }
+
+    // MARK: Pieces
+
+    private var starts: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Best place to start").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            bigButton("Biggest first", "Start with the things that take up the most space.", id: AXID.oneByOneBiggestFirst) {
+                launch = DeckLaunch(kind: .biggestFirst, options: options)
+            }
+            bigButton("Surprise me", "A random mix from any year.", id: AXID.oneByOneSurprise) {
+                launch = DeckLaunch(kind: .surprise(seed: .random(in: .min ... .max)), options: options)
+            }
+        }
+    }
+
+    private func bigButton(_ title: LocalizedStringKey, _ detail: LocalizedStringKey, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.title3.bold())
+                Text(detail).font(.subheadline).multilineTextAlignment(.leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(minHeight: 56)
+        }
+        .buttonStyle(.borderedProminent)
+        .accessibilityIdentifier(id)
+    }
+
+    private var toggles: some View {
+        VStack(spacing: 0) {
+            Toggle("Videos only", isOn: $videosOnly)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier(AXID.oneByOneVideosOnly)
+            Divider()
+            Toggle("Skip favourites", isOn: Binding(get: { skip }, set: { skipFavourites = $0 }))
+                .frame(minHeight: 44)
+                .accessibilityIdentifier(AXID.oneByOneSkipFavourites)
+        }
+        .font(.body)
+        .padding(.horizontal, 16).padding(.vertical, 4)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    @ViewBuilder private var periods: some View {
+        if !years.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Or pick a time").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                PeriodList(years: years) { key in launch = DeckLaunch(kind: .period(key), options: options) }
+            }
+        }
+    }
+
+    private var keptLink: some View {
+        NavigationLink(value: KeptRoute()) {
+            HStack {
+                Text("Things you kept").font(.body)
+                Spacer()
+                Text(app.decisions.keptIDsNewestFirst.count.formatted()).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+            }
+            .frame(minHeight: 44)
+            .padding(.horizontal, 16)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(AXID.oneByOneKept)
+    }
+
+    // MARK: Behaviour
+
+    /// Home sends a deck once; it opens with the choices on screen.
+    private func takePending() {
+        guard let kind = app.takePendingDeck() else { return }
+        launch = DeckLaunch(kind: kind, options: options)
+    }
+
+    private func afterDeck() {
+        guard checkAfterDismiss else { return }
+        checkAfterDismiss = false
+        showingCheck = true
+    }
+
+    private struct PeriodsKey: Hashable {
+        let items: Int
+        let decisions: Int
+        let options: DeckOptions
+    }
+
+    /// Off the main actor: grouping 30,000 items by month is not work for the screen's own thread. While a deck is
+    /// open the list is left alone, and it is rebuilt when the deck closes.
+    private func loadPeriods() async {
+        guard launch == nil else { return }
+        let items = app.items
+        let decisions = app.decisions
+        let role = app.settings.role
+        let options = options
+        let built = await Task.detached(priority: .userInitiated) {
+            DeckBuilder.periods(items: items, decisions: decisions, options: options, calendar: .current, role: role)
+        }.value
+        guard !Task.isCancelled else { return }
+        years = built
+    }
+}
+
+struct KeptRoute: Hashable {}

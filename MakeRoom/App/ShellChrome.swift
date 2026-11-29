@@ -78,8 +78,8 @@ private struct DeleteBar: View {
     }
 }
 
-/// Stands in for the check-and-delete flow until its task lands.
-private struct DeleteCheckPlaceholder: View {
+/// Stands in for the check-and-delete flow until its task lands. Internal so One by one can open it from a deck summary.
+struct DeleteCheckPlaceholder: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {

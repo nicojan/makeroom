@@ -55,7 +55,8 @@ targets:
   MakeRoomUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [MakeRoomUITests]
+    # The accessibility ids are shared with the app so a rename cannot leave a test pointing at nothing.
+    sources: [MakeRoomUITests, MakeRoom/App/AXID.swift]
     dependencies:
       - target: MakeRoom
     settings:

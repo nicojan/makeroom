@@ -110,3 +110,43 @@ private func cardIDs(_ kind: DeckKind, _ items: [LibraryItem], _ decisions: Deci
     let items = (0..<5).map { item("i\($0)", bytes: Int64($0 + 1)) }
     #expect(cardIDs(.surprise(seed: 42), items) == ["i1", "i2", "i0", "i4", "i3"])
 }
+
+// MARK: Overview: why a deck can be smaller than the list that opened it
+
+private func overview(_ kind: DeckKind, _ items: [LibraryItem], _ decisions: DecisionStore = .empty,
+                      options: DeckOptions = DeckOptions()) -> DeckOverview {
+    DeckBuilder.overview(kind, options: options, items: items, decisions: decisions, calendar: edmonton, role: nil, now: queryNow)
+}
+
+@Test func test_overviewCountsFavouritesAndListedItemsAsHereButNotLeft() {
+    let key = PeriodKey(year: 2026, month: 1)
+    let items = [
+        item("a", bytes: 10 * mb), item("b", bytes: 20 * mb, favorite: true), item("c", bytes: 30 * mb),
+        item("k", bytes: 40 * mb), item("other", bytes: 50 * mb, created: day(2021, 3, 1)),
+    ]
+    let decisions = DecisionStore.empty.settingOnList(["c"], at: queryNow).settingKept(["k"], at: queryNow)
+    let result = overview(.period(key), items, decisions)
+    #expect(result.total == Tally(count: 3, bytes: 60 * mb), "kept items are out, favourites and listed items are in")
+    #expect(result.left == 1)
+    #expect(result.favouritesSkipped == 1)
+    #expect(result.alreadyListed == 1)
+}
+
+@Test func test_overviewWithFavouritesIncludedHasNothingSkipped() {
+    var opts = DeckOptions()
+    opts.skipFavourites = false
+    let result = overview(.biggestFirst, [item("a", bytes: 1), item("b", bytes: 2, favorite: true)], options: opts)
+    #expect(result.left == 2)
+    #expect(result.favouritesSkipped == 0)
+}
+
+@Test func test_favouritesOnlyQueryDeckIsEmptyWhileSkippingFavouritesAndOverviewSaysWhy() {
+    var query = ItemQuery()
+    query.favourites = .only
+    let items = [item("a", bytes: 5, favorite: true), item("b", bytes: 6, favorite: true), item("c", bytes: 7)]
+    #expect(cardIDs(.query(query), items).isEmpty)
+    let result = overview(.query(query), items)
+    #expect(result.left == 0)
+    #expect(result.total.count == 2)
+    #expect(result.favouritesSkipped == 2)
+}

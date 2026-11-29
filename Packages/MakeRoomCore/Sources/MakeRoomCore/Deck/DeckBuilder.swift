@@ -25,6 +25,19 @@ public struct YearPeriod: Hashable, Sendable {
     public let isHeavy: Bool
 }
 
+/// Why a deck can hold fewer cards than the list or win that opened it.
+public struct DeckOverview: Hashable, Sendable {
+    /// Everything this deck covers that is not kept: favourites and items already on the delete list included.
+    /// This is the number a Home row or a list shows.
+    public let total: Tally
+    /// Cards the deck will actually show with the options in force.
+    public let left: Int
+    /// Items left out only because favourites are skipped.
+    public let favouritesSkipped: Int
+    /// Items left out only because they are already on the delete list.
+    public let alreadyListed: Int
+}
+
 public enum DeckBuilder {
     private static let heavyYearCount = 3
 
@@ -53,7 +66,35 @@ public enum DeckBuilder {
         _ kind: DeckKind, options: DeckOptions, items: [LibraryItem], decisions: DecisionStore, calendar: Calendar,
         role: SharedRole?, now: Date
     ) -> [LibraryItem] {
-        let eligible = eligibleItems(items, decisions: decisions, options: options, role: role)
+        cards(kind, options: options, items: items, decisions: decisions, calendar: calendar, role: role, now: now,
+              includeListed: false)
+    }
+
+    /// How many items the deck covers against how many it will show, and what accounts for the difference.
+    public static func overview(
+        _ kind: DeckKind, options: DeckOptions, items: [LibraryItem], decisions: DecisionStore, calendar: Calendar,
+        role: SharedRole?, now: Date
+    ) -> DeckOverview {
+        func run(skipFavourites: Bool, includeListed: Bool) -> [LibraryItem] {
+            var adjusted = options
+            adjusted.skipFavourites = skipFavourites
+            return cards(kind, options: adjusted, items: items, decisions: decisions, calendar: calendar, role: role,
+                         now: now, includeListed: includeListed)
+        }
+        let left = run(skipFavourites: options.skipFavourites, includeListed: false).count
+        let withFavourites = run(skipFavourites: false, includeListed: false).count
+        let everything = run(skipFavourites: false, includeListed: true)
+        return DeckOverview(
+            total: tally(everything), left: left, favouritesSkipped: withFavourites - left,
+            alreadyListed: everything.count - withFavourites)
+    }
+
+    private static func cards(
+        _ kind: DeckKind, options: DeckOptions, items: [LibraryItem], decisions: DecisionStore, calendar: Calendar,
+        role: SharedRole?, now: Date, includeListed: Bool
+    ) -> [LibraryItem] {
+        let eligible = eligibleItems(
+            items, decisions: decisions, options: options, role: role, includeListed: includeListed)
         switch kind {
         case .biggestFirst:
             return eligible.sorted(by: biggestFirst)
@@ -69,14 +110,23 @@ public enum DeckBuilder {
     // MARK: Eligibility
 
     private static func eligibleItems(
-        _ items: [LibraryItem], decisions: DecisionStore, options: DeckOptions, role: SharedRole?
+        _ items: [LibraryItem], decisions: DecisionStore, options: DeckOptions, role: SharedRole?,
+        includeListed: Bool = false
     ) -> [LibraryItem] {
         items.filter { item in
-            !item.isHidden && item.sizeKnown && decisions.decision(for: item.id) == nil
+            !item.isHidden && item.sizeKnown && isOpen(decisions.decision(for: item.id), includeListed: includeListed)
                 && Counting.counts(item.scope, role: role)
                 && !(options.skipFavourites && item.isFavorite)
                 && !(options.videosOnly && item.kind != .video)
                 && inLibrary(item, options.library)
+        }
+    }
+
+    private static func isOpen(_ decision: Decision?, includeListed: Bool) -> Bool {
+        switch decision {
+        case nil: true
+        case .onList?: includeListed
+        case .kept?: false
         }
     }
 

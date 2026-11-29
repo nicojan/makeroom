@@ -62,6 +62,14 @@ public enum DeletePlanner {
             .sorted { $0.primaryBytes != $1.primaryBytes ? $0.primaryBytes > $1.primaryBytes : $0.id < $1.id }
     }
 
+    /// The same list as `listedItems(items:decisions:)`, found by looking up each listed id instead of scanning the
+    /// whole library, so a decision costs in proportion to the list and not to 30,000 items.
+    public static func listedItems(decisions: DecisionStore, lookup: (String) -> LibraryItem?) -> [LibraryItem] {
+        decisions.onListIDs
+            .compactMap(lookup)
+            .sorted { $0.primaryBytes != $1.primaryBytes ? $0.primaryBytes > $1.primaryBytes : $0.id < $1.id }
+    }
+
     public static func summary(
         _ listed: [LibraryItem],
         decisions: DecisionStore,

@@ -34,7 +34,9 @@ final class AppModel {
     private(set) var contributorsKnown = false
 
     /// The tab on screen. Home's Show and One by one buttons switch it.
-    var selectedTab: AppTab = .home
+    var selectedTab: AppTab = .home {
+        didSet { if selectedTab == .home, winsStale { computeWins() } }
+    }
     /// A query Home asked Biggest to show. Biggest takes it with `takePendingBiggestQuery()`.
     private(set) var pendingBiggestQuery: ItemQuery?
     /// A deck Home asked One by one to open. One by one takes it with `takePendingDeck()`.
@@ -60,7 +62,7 @@ final class AppModel {
 
     @ObservationIgnored private var itemsByID: [String: LibraryItem] = [:]
     /// Every id the library currently holds, burst members included.
-    @ObservationIgnored private var presentIDs: Set<String> = []
+    @ObservationIgnored private(set) var presentIDs: Set<String> = []
     @ObservationIgnored private var blockedStores: Set<String> = []
     @ObservationIgnored private var started = false
     @ObservationIgnored private var firstScanDone = false
@@ -77,6 +79,9 @@ final class AppModel {
     @ObservationIgnored private var undoTimer: Task<Void, Never>?
     @ObservationIgnored private var winsTask: Task<Void, Never>?
     @ObservationIgnored private var winsComputedAt: ContinuousClock.Instant?
+    @ObservationIgnored private var winsFlight: Task<Void, Never>?
+    /// The rows no longer match the library or the decisions; they are recomputed when Home is next on screen.
+    @ObservationIgnored private var winsStale = false
     @ObservationIgnored private var observer: LibraryChangeObserver?
 
     init(
@@ -269,7 +274,7 @@ final class AppModel {
             }
         }
         if isFull { scan = (scan.done, scan.total, false) }
-        computeWins()
+        requestWins()
         guard finished else { return }
         contributorsKnown = await scanner.contributorsKnown()
         // A full scan found nothing over a cache that had items. The scanner owns the rule (Ruling 29): it counts
@@ -312,19 +317,32 @@ final class AppModel {
         items = Array(itemsByID.values)
         presentIDs = Set(items.flatMap(\.memberIDs))
         itemsVersion += 1
-        refreshDerived()
+        summary = Counting.summarize(items, role: settings.role)
+        refreshList()
+        requestWins()
     }
 
-    private func refreshDerived() {
-        summary = Counting.summarize(items, role: settings.role)
-        deleteList = DeletePlanner.listedItems(items: items, decisions: decisions)
-        deleteListTally = deleteList.reduce(Tally.zero) { $0.adding($1) }
-        refreshWins()
+    /// A decision changed. It costs the size of the delete list, not of the library: the summary does not depend
+    /// on decisions, and the Home rows are recomputed off the main actor, and only while Home can be seen.
+    private func refreshDecisionsDerived() {
+        refreshList()
+        requestWins()
     }
+
+    private func refreshList() {
+        deleteList = DeletePlanner.listedItems(decisions: decisions) { [itemsByID] in itemsByID[$0] }
+        deleteListTally = deleteList.reduce(Tally.zero) { $0.adding($1) }
+    }
+
+    // MARK: Home rows
 
     private static let winsInterval: Duration = .milliseconds(500)
 
-    private func refreshWins() {
+    /// Marks the rows out of date and recomputes them when that is useful: not while Home is off screen (they are
+    /// recomputed when it returns), and not more than twice a second while a scan streams in.
+    private func requestWins() {
+        winsStale = true
+        guard selectedTab == .home else { return }
         if scan.running, let last = winsComputedAt {
             let wait = Self.winsInterval - (ContinuousClock.now - last)
             if wait > .zero {
@@ -332,6 +350,7 @@ final class AppModel {
                 winsTask = Task { [weak self] in
                     try? await Task.sleep(for: wait)
                     guard !Task.isCancelled else { return }
+                    self?.winsTask = nil
                     self?.computeWins()
                 }
                 return
@@ -340,13 +359,26 @@ final class AppModel {
         computeWins()
     }
 
+    /// Computes the rows on a background task from a snapshot, one run at a time; a change that arrives meanwhile
+    /// is picked up by one more run when it ends. (A decision on a 30,000 item library took 120 ms on the main
+    /// actor in a Debug Simulator build, which is why this is not done inline.)
     private func computeWins() {
         winsTask?.cancel()
         winsTask = nil
+        guard winsFlight == nil else { return }
+        winsStale = false
         winsComputedAt = ContinuousClock.now
-        wins = BiggestWins.rows(
-            items: items, decisions: decisions, role: settings.role, shortcuts: settings.savedShortcuts,
-            now: now(), calendar: .current)
+        let (items, decisions, role, shortcuts, now) = (items, decisions, settings.role, settings.savedShortcuts, now())
+        winsFlight = Task { [weak self] in
+            let rows = await Task.detached(priority: .utility) {
+                BiggestWins.rows(
+                    items: items, decisions: decisions, role: role, shortcuts: shortcuts, now: now, calendar: .current)
+            }.value
+            guard let self else { return }
+            wins = rows
+            winsFlight = nil
+            if winsStale, selectedTab == .home { computeWins() }
+        }
     }
 
     /// What Make Room moved to Recently Deleted that has not yet expired. It still uses iCloud space.
@@ -403,6 +435,38 @@ final class AppModel {
         }
     }
 
+    /// The item with this id as the library holds it now, or nil when it is gone (deleted in Photos since).
+    func item(id: String) -> LibraryItem? { itemsByID[id] }
+
+    /// The Delete button in Preview: adds the item with an Undo, or (when already on the list) takes it off with Undo.
+    /// The very first add ever says that nothing is deleted yet, in the same toast.
+    func toggleOnListFromViewer(_ id: String) {
+        if case .onList? = decisions.decision(for: id) {
+            takeOff([id], undoable: true)
+            return
+        }
+        let first = !settings.hasSeenFirstAddMessage
+        if first { update { var copy = $0; copy.hasSeenFirstAddMessage = true; return copy } }
+        change([id], undoable: true, message: {
+            first ? String(localized: "Added to your delete list. Nothing is deleted yet.")
+                : String(localized: "Added \($0) items to the delete list")
+        }) { $0.settingOnList([id], at: now()) }
+    }
+
+    /// Takes items off the kept list, with Undo.
+    func takeOffKept(_ ids: [String]) {
+        change(ids, undoable: true, message: { String(localized: "Took \($0) items off your kept list") }) {
+            $0.clearing(ids)
+        }
+    }
+
+    /// The first add to the delete list ever also explains that nothing is deleted yet (a notice, no Undo).
+    func noteFirstAddIfNeeded() {
+        guard !settings.hasSeenFirstAddMessage else { return }
+        update { var copy = $0; copy.hasSeenFirstAddMessage = true; return copy }
+        offerNotice(message: String(localized: "Added to your delete list. Nothing is deleted yet."))
+    }
+
     /// The Delete button on a row: adds the item, or (when it is already on the list) takes it off with Undo.
     /// The very first add ever also explains that nothing is deleted yet.
     func toggleOnList(_ id: String) {
@@ -411,9 +475,7 @@ final class AppModel {
             return
         }
         addToList([id])
-        guard !settings.hasSeenFirstAddMessage else { return }
-        update { var copy = $0; copy.hasSeenFirstAddMessage = true; return copy }
-        offerNotice(message: String(localized: "Added to your delete list. Nothing is deleted yet."))
+        noteFirstAddIfNeeded()
     }
 
     /// Saves the current Biggest choices as a Home shortcut, with an Undo that removes exactly that shortcut.
@@ -427,7 +489,7 @@ final class AppModel {
 
     func restore(_ snapshot: DecisionStore) {
         decisions = snapshot
-        refreshDerived()
+        refreshDecisionsDerived()
         scheduleSave()
     }
 
@@ -439,8 +501,11 @@ final class AppModel {
     }
 
     func update(_ change: (AppSettings) -> AppSettings) {
+        let before = settings
         settings = change(settings)
-        refreshDerived()
+        // Only a change of role alters what counts; the other settings never touch the summary.
+        if settings.role != before.role { summary = Counting.summarize(items, role: settings.role) }
+        requestWins()
         scheduleSave()
     }
 
@@ -472,7 +537,7 @@ final class AppModel {
         guard !ids.isEmpty else { return }
         let before = decisions
         decisions = apply(before)
-        refreshDerived()
+        refreshDecisionsDerived()
         scheduleSave()
         guard undoable else { return }
         // Remember what each item was and what this action made it, so Undo only puts back items that
@@ -493,7 +558,7 @@ final class AppModel {
             store = store.restoring(step.id, to: step.before)
         }
         decisions = store
-        refreshDerived()
+        refreshDecisionsDerived()
         scheduleSave()
     }
 
@@ -514,7 +579,7 @@ final class AppModel {
         if !outcome.moved.isEmpty {
             log = log.recording(outcome.moved, at: now())
             decisions = decisions.clearing(outcome.moved.map(\.id))
-            refreshDerived()
+            refreshDecisionsDerived()
         }
         await flush()
         // Do not trust the outcome alone: ask the library what is really still there.

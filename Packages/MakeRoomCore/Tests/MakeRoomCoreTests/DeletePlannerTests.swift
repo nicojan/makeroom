@@ -183,3 +183,12 @@ actor TaskCancellingDeleter: AssetDeleting {
         withUnsafeCurrentTask { $0?.cancel() }
     }
 }
+
+@Test func test_listedItemsByLookupMatchesTheScanAndSkipsMissingIDs() {
+    let items = [item("a", bytes: 5), item("b", bytes: 50), item("c", bytes: 50), item("d", bytes: 1)]
+    let decisions = DecisionStore.empty.settingOnList(["a", "b", "c", "gone"], at: queryNow).settingKept(["d"], at: queryNow)
+    let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+    let viaLookup = DeletePlanner.listedItems(decisions: decisions, lookup: { byID[$0] })
+    #expect(viaLookup == DeletePlanner.listedItems(items: items, decisions: decisions))
+    #expect(viaLookup.map(\.id) == ["b", "c", "a"])
+}

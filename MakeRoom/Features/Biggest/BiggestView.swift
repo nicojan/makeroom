@@ -1,5 +1,6 @@
 import MakeRoomCore
 import SwiftUI
+import struct MakeRoomCore.LibraryItem
 
 /// Biggest: the library's items largest first, with two plain dropdowns and everything else under More options.
 struct BiggestView: View {
@@ -9,6 +10,7 @@ struct BiggestView: View {
     @State private var tracker = ScrollTracker()
     @State private var showingMore = false
     @State private var showingYears = false
+    @State private var preview: PreviewRequest?
 
     private var query: ItemQuery {
         state.effective(defaultLibrary: BiggestDefaults.library(
@@ -45,6 +47,9 @@ struct BiggestView: View {
             .background(ScreenMarker(id: AXID.screenBiggest))
         }
         .shellChrome()
+        .fullScreenCover(item: $preview) { request in
+            PreviewPager(request: request) { preview = nil }
+        }
         .sheet(isPresented: $showingMore) { moreOptions(snapshot) }
         .sheet(isPresented: $showingYears) {
             YearRangeSheet(current: query.date) { var copy = query; copy.date = .years(from: $0.fromYear, to: $0.toYear); state.set(copy) }
@@ -91,7 +96,11 @@ struct BiggestView: View {
                 emptyState(query)
             } else {
                 BiggestList(snapshot: snapshot, grouped: query.grouping != .none,
-                            contributorsKnown: model.contributorsKnown, tracker: tracker)
+                            contributorsKnown: model.contributorsKnown, tracker: tracker,
+                            onOpen: { item in
+                                preview = PreviewRequest(
+                                    items: snapshot.result.items, indexByID: snapshot.indexByID, startID: item.id)
+                            })
                     .overlay(alignment: .top) { RunningTotalBar(snapshot: snapshot, tracker: tracker) }
             }
         } else {
@@ -162,6 +171,7 @@ private struct BiggestList: View {
     let grouped: Bool
     let contributorsKnown: Bool
     let tracker: ScrollTracker
+    let onOpen: (LibraryItem) -> Void
 
     var body: some View {
         List {
@@ -178,11 +188,12 @@ private struct BiggestList: View {
             }
         }
         .listStyle(.plain)
+        .background { ThumbnailWindow(snapshot: snapshot, tracker: tracker) }
     }
 
     private func rows(_ section: ItemSection) -> some View {
         ForEach(section.items) { item in
-            ItemRow(item: item, contributorsKnown: contributorsKnown, tracker: tracker)
+            ItemRow(item: item, contributorsKnown: contributorsKnown, tracker: tracker) { onOpen(item) }
         }
     }
 }

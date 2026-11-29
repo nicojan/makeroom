@@ -1,0 +1,244 @@
+import MakeRoomCore
+import Photos
+import struct MakeRoomCore.LibraryItem
+import XCTest
+@testable import MakeRoom
+
+/// A scanner that only holds a fixed library, so the model can be started on it.
+private struct StaticScanner: LibraryScanning {
+    let items: [LibraryItem]
+    func cached() async -> [LibraryItem] { items }
+    func fullScan() async -> AsyncStream<ScanEvent> { AsyncStream { $0.finish() } }
+    func reconcile() async -> AsyncStream<ScanEvent> { AsyncStream { $0.finish() } }
+    func existingIDs() async -> Set<String>? { nil }
+    func contributorsKnown() async -> Bool { true }
+    func commitEmptyLibrary() async -> Bool { false }
+}
+
+private struct NoDeleter: AssetDeleting {
+    func delete(ids: [String]) async throws(DeleteError) {}
+}
+
+private func entry(
+    _ id: String, bytes: Int64, scope: LibraryScope = .personal, favourite: Bool = false, kind: MediaKind = .photo,
+    created: Date = Date(timeIntervalSince1970: 1_700_000_000)
+) -> LibraryItem {
+    LibraryItem(id: id, memberIDs: [id], kind: kind, traits: [], isFavorite: favourite, hasEdits: false,
+                isHidden: false, created: created, duration: kind == .video ? 30 : 0, pixelWidth: 4, pixelHeight: 3,
+                primaryBytes: bytes, allResourcesBytes: bytes, sizeKnown: true, scope: scope, isLocal: true)
+}
+
+@MainActor
+final class DeckModelTests: XCTestCase {
+    private var directory: URL!
+
+    override func setUp() async throws {
+        directory = FileManager.default.temporaryDirectory
+            .appending(path: "deckmodel-\(UUID().uuidString)", directoryHint: .isDirectory)
+    }
+
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: directory) }
+
+    private func makeApp(_ items: [LibraryItem]) async -> AppModel {
+        let app = AppModel(
+            scanner: StaticScanner(items: items), deleter: NoDeleter(), storeDirectory: directory,
+            authorization: { .authorized }, requestAuthorization: { .authorized }, watchesLibrary: false)
+        await app.start()
+        return app
+    }
+
+    private func makeDeck(
+        _ app: AppModel, kind: DeckKind = .biggestFirst, skipFavourites: Bool = true
+    ) async -> DeckModel {
+        var options = DeckOptions()
+        options.skipFavourites = skipFavourites
+        let deck = DeckModel(launch: DeckLaunch(kind: kind, options: options), app: app)
+        await deck.prepare()
+        return deck
+    }
+
+    private func loaded(_ deck: DeckModel) { deck.mediaPhase(.loaded, for: deck.current?.id ?? "") }
+
+    private let library = [entry("A", bytes: 300), entry("B", bytes: 200), entry("C", bytes: 100)]
+
+    func test_deleteWaitsForThePictureButKeepAndSkipDoNot() async {
+        let app = await makeApp(library)
+        let deck = await makeDeck(app)
+        XCTAssertEqual(deck.current?.id, "A")
+        XCTAssertEqual(deck.outcome(for: .delete), .refused, "nothing has loaded yet")
+        XCTAssertEqual(deck.decide(.delete), .refused)
+        XCTAssertTrue(app.deleteList.isEmpty)
+        loaded(deck)
+        XCTAssertEqual(deck.decide(.delete), .done)
+        XCTAssertEqual(app.deleteList.map(\.id), ["A"])
+        XCTAssertEqual(deck.current?.id, "B")
+        XCTAssertEqual(deck.phase, .loading, "the next card starts unloaded")
+        XCTAssertEqual(deck.decide(.keep), .done)
+        XCTAssertEqual(deck.decide(.skip), .done)
+    }
+
+    func test_aLateReportFromAnEarlierCardIsIgnored() async {
+        let app = await makeApp(library)
+        let deck = await makeDeck(app)
+        loaded(deck)
+        deck.decide(.delete)
+        deck.mediaPhase(.loaded, for: "A")
+        XCTAssertEqual(deck.phase, .loading)
+    }
+
+    func test_undoPutsTheDecisionAndPositionBack() async {
+        let app = await makeApp(library)
+        let deck = await makeDeck(app)
+        loaded(deck)
+        deck.decide(.delete)
+        deck.decide(.keep)
+        deck.decide(.skip)
+        XCTAssertEqual(deck.position, 3)
+        deck.undo(); deck.undo(); deck.undo()
+        XCTAssertEqual(deck.position, 0)
+        XCTAssertTrue(app.deleteList.isEmpty)
+        XCTAssertTrue(app.decisions.keptIDsNewestFirst.isEmpty)
+        XCTAssertFalse(deck.canUndo)
+    }
+
+    func test_sharedWarningComesOncePerDeckAndMustBeAnswered() async {
+        let app = await makeApp([
+            entry("A", bytes: 300, scope: .sharedOthers), entry("B", bytes: 200, scope: .sharedOthers), entry("C", bytes: 100),
+        ])
+        let deck = await makeDeck(app)
+        loaded(deck)
+        XCTAssertEqual(deck.decide(.delete), .needsWarning)
+        XCTAssertEqual(deck.warning?.id, "A")
+        XCTAssertTrue(app.deleteList.isEmpty, "nothing happens until the sheet is answered")
+        deck.answerWarning(delete: true)
+        XCTAssertNil(deck.warning)
+        XCTAssertEqual(app.deleteList.map(\.id), ["A"])
+        loaded(deck)
+        XCTAssertEqual(deck.decide(.delete), .done, "the second shared item in the same deck does not ask again")
+    }
+
+    func test_answeringKeepOnTheWarningKeepsTheItem() async {
+        let app = await makeApp([entry("A", bytes: 300, scope: .sharedOthers), entry("B", bytes: 200)])
+        let deck = await makeDeck(app)
+        loaded(deck)
+        deck.decide(.delete)
+        deck.answerWarning(delete: false)
+        XCTAssertEqual(app.decisions.keptIDsNewestFirst, ["A"])
+        XCTAssertTrue(app.deleteList.isEmpty)
+    }
+
+    func test_aFavouritesOnlyDeckThatSkipsFavouritesExplainsItself() async {
+        var query = ItemQuery()
+        query.favourites = .only
+        let app = await makeApp([entry("A", bytes: 300, favourite: true), entry("B", bytes: 200, favourite: true), entry("C", bytes: 100)])
+        let deck = await makeDeck(app, kind: .query(query))
+        XCTAssertEqual(deck.count, 0)
+        XCTAssertEqual(deck.emptyReason, .onlyFavourites(2))
+        let open = await makeDeck(app, kind: .query(query), skipFavourites: false)
+        XCTAssertEqual(open.count, 2)
+        XCTAssertNil(open.emptyReason)
+    }
+
+    func test_aDeckSmallerThanTheListThatOpenedItSaysSo() async {
+        let app = await makeApp([entry("A", bytes: 300, favourite: true), entry("B", bytes: 200), entry("C", bytes: 100)])
+        app.addToList(["C"])
+        let deck = await makeDeck(app)
+        XCTAssertEqual(deck.overview?.total.count, 3)
+        XCTAssertEqual(deck.overview?.left, 1)
+        XCTAssertEqual(deck.note, .both)
+        deck.mediaPhase(.loaded, for: "B")
+        deck.decide(.keep)
+        XCTAssertNil(deck.note, "only over the first card")
+    }
+
+    func test_finishingTheLastCardShowsTheSummary() async {
+        let app = await makeApp([entry("A", bytes: 300)])
+        let deck = await makeDeck(app)
+        deck.decide(.keep)
+        XCTAssertEqual(deck.stage, .summary)
+        XCTAssertEqual(deck.looked, 1)
+    }
+
+    func test_firstAddFromADeckSaysNothingIsDeletedYet() async {
+        let app = await makeApp(library)
+        let deck = await makeDeck(app)
+        loaded(deck)
+        deck.decide(.delete)
+        XCTAssertEqual(app.undo?.message, "Added to your delete list. Nothing is deleted yet.")
+    }
+
+    // MARK: Autoplay
+
+    func test_autoplayNeedsTheSystemSettingAndAFreeConnectionOrTheCellularChoice() {
+        func allows(_ system: Bool, _ expensive: Bool, _ constrained: Bool, _ cellular: Bool) -> Bool {
+            AutoplayPolicy.allows(systemAllows: system, expensive: expensive, constrained: constrained, onCellularSetting: cellular)
+        }
+        XCTAssertTrue(allows(true, false, false, false))
+        XCTAssertFalse(allows(false, false, false, true), "the system setting always wins")
+        XCTAssertFalse(allows(true, true, false, false))
+        XCTAssertFalse(allows(true, false, true, false), "Low Data Mode counts as expensive")
+        XCTAssertTrue(allows(true, true, false, true))
+    }
+
+    // MARK: Viewer buttons
+
+    func test_deleteFromViewerAddsWithUndoAndTakesOffWithUndo() async {
+        let app = await makeApp(library)
+        app.toggleOnListFromViewer("A")
+        XCTAssertEqual(app.deleteList.map(\.id), ["A"])
+        XCTAssertNotNil(app.undo?.undoAction, "the first add explains itself and can still be undone")
+        XCTAssertEqual(app.undo?.message, "Added to your delete list. Nothing is deleted yet.")
+        app.performUndo()
+        XCTAssertTrue(app.deleteList.isEmpty)
+        app.toggleOnListFromViewer("A")
+        app.toggleOnListFromViewer("A")
+        XCTAssertTrue(app.deleteList.isEmpty)
+        XCTAssertNotNil(app.undo?.undoAction)
+    }
+
+    func test_takingOffKeptIsUndoable() async {
+        let app = await makeApp(library)
+        app.keep(["A"])
+        app.takeOffKept(["A"])
+        XCTAssertTrue(app.decisions.keptIDsNewestFirst.isEmpty)
+        app.performUndo()
+        XCTAssertEqual(app.decisions.keptIDsNewestFirst, ["A"])
+    }
+
+    // MARK: Cost of a decision
+
+    /// Carry 3: one decision recomputes the summary, the delete list and the Home wins on the main actor.
+    func test_timingOfOneDecisionOnA30kLibrary() async {
+        let calendar = Calendar.current
+        let base = Date(timeIntervalSince1970: 1_500_000_000)
+        let big = (0..<30_000).map { index -> LibraryItem in
+            let when = calendar.date(byAdding: .day, value: -(index % 1800), to: base) ?? base
+            return entry("I\(index)", bytes: Int64(1_000_000 + (index * 7919) % 900_000_000),
+                         favourite: index % 40 == 0, kind: index % 9 == 0 ? .video : .photo, created: when)
+        }
+        let app = await makeApp(big)
+        let clock = ContinuousClock()
+        func milliseconds(_ duration: Duration) -> Double {
+            Double(duration.components.attoseconds) / 1e15 + Double(duration.components.seconds) * 1000
+        }
+        let runs = 40
+        let keeping = milliseconds(clock.measure {
+            for index in 0..<runs { app.keep(["I\(index + 100)"]) }
+        }) / Double(runs)
+        let listing = milliseconds(clock.measure {
+            for index in 0..<runs { app.addToList(["I\(index + 500)"]) }
+        }) / Double(runs)
+        app.selectedTab = .oneByOne
+        let deckWins = milliseconds(clock.measure {
+            for index in 0..<runs { app.addToList(["I\(index + 900)"]) }
+        }) / Double(runs)
+        let rows = milliseconds(clock.measure {
+            _ = BiggestWins.rows(items: big, decisions: app.decisions, role: nil, shortcuts: [], now: .now, calendar: .current)
+        })
+        print("TIMING per decision on 30k items (main actor): keep \(keeping) ms, add to list \(listing) ms, add with Home off screen \(deckWins) ms; one wins pass (background) \(rows) ms")
+        XCTAssertLessThan(keeping, 16)
+        XCTAssertLessThan(listing, 16)
+        XCTAssertLessThan(deckWins, 16)
+        XCTAssertEqual(app.decisions.keptIDsNewestFirst.count, runs)
+    }
+}

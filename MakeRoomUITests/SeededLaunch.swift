@@ -1,0 +1,78 @@
+import XCTest
+
+/// Launches the app on the seeded Simulator library (12 photos, 3 videos; the first photo is a favourite) and
+/// waits for the scan to settle. Confirms the one system prompt a seeded run causes and nothing else.
+enum SeededLaunch {
+    struct Result {
+        let app: XCUIApplication
+        let total: Int
+    }
+
+    @MainActor
+    static func launch(extraArguments: [String] = [], testCase: XCTestCase) -> Result {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+                               "-uitest-reset", "-uitest-seed", "12:3"] + extraArguments
+        app.launch()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let tab = app.tabBars.buttons["Biggest"]
+        let deadline = Date().addingTimeInterval(180)
+        while Date() < deadline, !tab.exists {
+            let confirm = springboard.alerts.buttons["Delete"]
+            if confirm.exists { confirm.tap() }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        tab.tap()
+        return Result(app: app, total: settledCount(app, testCase: testCase))
+    }
+
+    /// Waits for the match count to reach the seeded 15 and then stop changing for a few seconds.
+    @MainActor
+    private static func settledCount(_ app: XCUIApplication, testCase: XCTestCase) -> Int {
+        var last = -1
+        var stableSince = Date()
+        let deadline = Date().addingTimeInterval(120)
+        while Date() < deadline {
+            let line = app.descendants(matching: .any)["biggest.matchLine"]
+            let now = line.exists
+                ? line.label.range(of: #"^\d+"#, options: .regularExpression).flatMap { Int(line.label[$0]) } ?? -1
+                : -1
+            if now != last { last = now; stableSince = Date() }
+            if last >= 15, Date().timeIntervalSince(stableSince) > 3 { return last }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        XCTFail("the list never settled at 15 or more items (last \(last))")
+        return max(last, 0)
+    }
+
+    /// The first element with this identifier. A screen under a full-screen cover can stay in the accessibility tree
+    /// with its own copy of the delete list bar, so a single match is never assumed.
+    static func any(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    /// The button with this identifier that can be tapped now (the one on top, not a copy under a cover).
+    static func button(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        let all = app.buttons.matching(identifier: id).allElementsBoundByIndex
+        return all.first(where: { $0.exists && $0.isHittable }) ?? app.buttons.matching(identifier: id).firstMatch
+    }
+
+    static func listSummary(_ app: XCUIApplication) -> XCUIElement { app.staticTexts.matching(identifier: "deleteBar.summary").firstMatch }
+
+    /// "3 of 14" -> (3, 14), from any label containing it.
+    static func position(_ label: String) -> (index: Int, count: Int)? {
+        guard let match = label.range(of: #"(\d+) of (\d+)"#, options: .regularExpression) else { return nil }
+        let numbers = label[match].components(separatedBy: " of ").compactMap { Int($0) }
+        return numbers.count == 2 ? (numbers[0], numbers[1]) : nil
+    }
+
+    @MainActor
+    static func waitEnabled(_ element: XCUIElement, timeout: TimeInterval = 30) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists, element.isEnabled { return true }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        return false
+    }
+}

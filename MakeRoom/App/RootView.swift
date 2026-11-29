@@ -31,35 +31,11 @@ struct RootView: View {
                 .accessibilityIdentifier(AXID.tabHome)
             Tab("Biggest", systemImage: "arrow.up.right.square", value: AppTab.biggest) { BiggestView() }
                 .accessibilityIdentifier(AXID.tabBiggest)
-            Tab("One by one", systemImage: "rectangle.stack", value: AppTab.oneByOne) { DeckPlaceholder() }
+            Tab("One by one", systemImage: "rectangle.stack", value: AppTab.oneByOne) { OneByOneHome() }
                 .accessibilityIdentifier(AXID.tabOneByOne)
         }
     }
 }
-
-/// Stands in for the One by one deck until its task lands.
-private struct DeckPlaceholder: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading) {
-                Text("One by one is coming soon.")
-                    .font(.body)
-                    .padding()
-                    .accessibilityIdentifier(AXID.deckPlaceholder)
-                Spacer()
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .navigationTitle("One by one")
-            .background(ScreenMarker(id: AXID.screenOneByOne))
-        }
-        .shellChrome()
-        .onAppear { _ = model.takePendingDeck() }
-        .onChange(of: model.pendingDeck) { _, _ in _ = model.takePendingDeck() }
-    }
-}
-
 
 /// Names a screen for UI tests without overriding the identifiers of the views inside it.
 struct ScreenMarker: View {

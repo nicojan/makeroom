@@ -3,13 +3,15 @@ import MakeRoomCore
 import SwiftUI
 
 /// Launch flags for UI tests. Compiled only into Debug Simulator builds.
-/// `-uitest-reset`, `-uitest-seed photos:videos`, `-uitest-scanner-harness reconcile|delete`.
+/// `-uitest-reset`, `-uitest-seed photos:videos`, `-uitest-scanner-harness reconcile|delete`,
+/// `-uitest-fail-loads` (every full-size load, card picture and player item fails).
 struct UITestOptions: Equatable {
     var reset = false
     var seed: (photos: Int, videos: Int)?
     var harness: String?
     var addLargest: Int?
     var videoShortcut = false
+    var failLoads = false
 
     static func parse(_ args: [String]) -> UITestOptions {
         var options = UITestOptions()
@@ -22,13 +24,14 @@ struct UITestOptions: Equatable {
             options.addLargest = count
         }
         options.videoShortcut = args.contains("-uitest-video-shortcut")
+        options.failLoads = args.contains("-uitest-fail-loads")
         options.harness = value(after: "-uitest-scanner-harness", in: args)
         return options
     }
 
     static func == (lhs: UITestOptions, rhs: UITestOptions) -> Bool {
         lhs.reset == rhs.reset && lhs.harness == rhs.harness && lhs.addLargest == rhs.addLargest
-            && lhs.videoShortcut == rhs.videoShortcut
+            && lhs.videoShortcut == rhs.videoShortcut && lhs.failLoads == rhs.failLoads
             && lhs.seed?.photos == rhs.seed?.photos && lhs.seed?.videos == rhs.seed?.videos
     }
 

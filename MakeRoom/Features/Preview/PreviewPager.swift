@@ -1,0 +1,171 @@
+import MakeRoomCore
+import SwiftUI
+import struct MakeRoomCore.LibraryItem
+
+/// What Preview was opened on: the items in the order the list showed them, and which one was tapped.
+/// Compared by identity, so SwiftUI never walks a 30,000 item array to tell two requests apart.
+struct PreviewRequest: Identifiable, Equatable {
+    let id = UUID()
+    let items: [LibraryItem]
+    let indexByID: [String: Int]
+    let startID: String
+
+    /// A single item, for "See it bigger" in a deck.
+    static func single(_ item: LibraryItem) -> PreviewRequest {
+        PreviewRequest(items: [item], indexByID: [item.id: 0], startID: item.id)
+    }
+
+    static func == (lhs: PreviewRequest, rhs: PreviewRequest) -> Bool { lhs.id == rhs.id }
+}
+
+/// Look closer: one item full screen, paging sideways through the list. Keep and Delete are buttons here, never
+/// swipes, and Delete only puts the item on the delete list.
+struct PreviewPager: View {
+    let request: PreviewRequest
+    let onClose: () -> Void
+
+    @Environment(AppModel.self) private var model
+    @State private var currentID: String?
+    @State private var showingInfo = false
+
+    private var items: [LibraryItem] { request.items }
+    private var current: LibraryItem? {
+        let id = currentID ?? request.startID
+        return request.indexByID[id].map { items[$0] }
+    }
+
+    var body: some View {
+        NavigationStack {
+            pager
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { toolbar }
+                .safeAreaInset(edge: .bottom, spacing: 0) { buttons }
+        }
+        .shellChrome()
+        .accessibilityIdentifier(AXID.previewScreen)
+        .sheet(isPresented: $showingInfo) {
+            if let current { ItemInfo(item: current, contributorsKnown: model.contributorsKnown).presentationDetents([.medium, .large]) }
+        }
+        .onAppear { if currentID == nil { currentID = request.startID } }
+    }
+
+    // MARK: Pieces
+
+    private var pager: some View {
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                ForEach(items) { item in
+                    PreviewPage(item: item)
+                        .containerRelativeFrame(.horizontal)
+                        .id(item.id)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $currentID)
+        .scrollIndicators(.hidden)
+        .accessibilityIdentifier(AXID.previewPager)
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button(action: onClose) {
+                Label("Close", systemImage: "xmark").labelStyle(.titleAndIcon).frame(minHeight: 44)
+            }
+            .accessibilityIdentifier(AXID.previewClose)
+        }
+        ToolbarItem(placement: .principal) {
+            Text(positionText)
+                .font(.headline)
+                .accessibilityIdentifier(AXID.previewPosition)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button { showingInfo = true } label: {
+                Label("Details", systemImage: "info.circle").labelStyle(.titleAndIcon).frame(minHeight: 44)
+            }
+            .accessibilityIdentifier(AXID.previewInfoButton)
+        }
+    }
+
+    private var positionText: String {
+        let index = (current.flatMap { request.indexByID[$0.id] } ?? 0) + 1
+        return String(localized: "\(index) of \(items.count)")
+    }
+
+    private var buttons: some View {
+        let item = current
+        let gone = item.map { model.item(id: $0.id) == nil } ?? true
+        let onList: Bool = item.map { if case .onList? = model.decisions.decision(for: $0.id) { true } else { false } } ?? false
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { keepButton(item, gone: gone); deleteButton(item, onList: onList, gone: gone) }
+            VStack(spacing: 12) { deleteButton(item, onList: onList, gone: gone); keepButton(item, gone: gone) }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.bar)
+    }
+
+    private func keepButton(_ item: LibraryItem?, gone: Bool) -> some View {
+        Button {
+            guard let item else { return }
+            model.keep([item.id], undoable: true)
+            advance(from: item)
+        } label: {
+            Label("Keep", systemImage: "checkmark.circle").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
+        }
+        .buttonStyle(.bordered)
+        .disabled(gone)
+        .accessibilityIdentifier(AXID.previewKeep)
+    }
+
+    private func deleteButton(_ item: LibraryItem?, onList: Bool, gone: Bool) -> some View {
+        Button {
+            if let item { model.toggleOnListFromViewer(item.id) }
+        } label: {
+            Group {
+                if onList {
+                    Label("On list", systemImage: "checkmark")
+                } else {
+                    Label("Delete", systemImage: "trash")
+                }
+            }
+            .font(.title3.bold())
+            .frame(maxWidth: .infinity, minHeight: 56)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(onList ? Color(red: 0.84, green: 0, blue: 0.08) : .red)
+        .disabled(gone)
+        .accessibilityHint(onList ? Text("Takes it off your delete list") : Text("Adds it to your delete list. Nothing is deleted yet."))
+        .accessibilityAddTraits(onList ? .isSelected : [])
+        .accessibilityIdentifier(AXID.previewDelete)
+    }
+
+    /// After Keep the viewer moves on to the next item, or closes when that was the last one.
+    private func advance(from item: LibraryItem) {
+        guard let index = request.indexByID[item.id], index + 1 < items.count else {
+            onClose()
+            return
+        }
+        withAnimation { currentID = items[index + 1].id }
+    }
+}
+
+/// One page: the item's media, or a plain note when it has left the library since the list was made.
+private struct PreviewPage: View {
+    let item: LibraryItem
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.item(id: item.id) == nil {
+            Text("This one is no longer in your photos.")
+                .font(.title3)
+                .multilineTextAlignment(.center)
+                .padding(24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityIdentifier(AXID.previewGone)
+        } else {
+            MediaView(item: item, mode: .preview)
+        }
+    }
+}
