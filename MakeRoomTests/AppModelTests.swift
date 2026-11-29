@@ -20,6 +20,7 @@ private actor FakeLibrary: LibraryScanning {
     }
 
     func setDeniesAccess(_ value: Bool) { deniesAccess = value }
+    func setLibrary(_ items: [LibraryItem]) { library = items }
     func setReconcileFallsBack(_ value: Bool) { reconcileFallsBack = value }
     private var known = false
     private var knownAfterRun: Bool?
@@ -454,6 +455,120 @@ final class AppModelTests: XCTestCase {
         _ = await model.moveToRecentlyDeleted(model.deleteList)
         XCTAssertEqual(model.recentlyDeleted, Tally(count: 2, bytes: 500))
         XCTAssertEqual(model.summary.counted, Tally(count: 1, bytes: 100))
+    }
+
+
+    // MARK: Undo is compare-and-swap
+
+    func test_undoLeavesAnItemAloneWhenItsDecisionChangedSince() async {
+        let model = makeModel(FakeLibrary(items))
+        await model.start()
+        model.keep(["A", "B"], undoable: true)
+        model.takeOff(["A"])
+        model.addToList(["A"])  // A was changed by someone else since the Keep
+        model.performUndo()
+        guard case .onList? = model.decisions.decision(for: "A") else { return XCTFail("A was overwritten") }
+        XCTAssertNil(model.decisions.decision(for: "B"), "B was untouched, so it goes back")
+    }
+
+    func test_everyOfferedToastIsANewToast() async {
+        let model = makeModel(FakeLibrary(items))
+        await model.start()
+        model.keep(["A"], undoable: true)
+        let first = model.undo?.id
+        model.keep(["B"], undoable: true)
+        XCTAssertNotNil(first)
+        XCTAssertNotEqual(first, model.undo?.id)
+    }
+
+    func test_bulkAndHidingActionsAllOfferUndo() async {
+        let model = makeModel(FakeLibrary(items))
+        await model.start()
+        model.addToList(["A", "B"], undoable: true)
+        XCTAssertNotNil(model.undo, "add all")
+        model.performUndo()
+        XCTAssertTrue(model.deleteList.isEmpty)
+        model.addToList(["A"])
+        model.takeOff(["A"], undoable: true)
+        XCTAssertNotNil(model.undo, "take off")
+        model.performUndo()
+        XCTAssertEqual(model.deleteList.map(\.id), ["A"])
+        model.keep(["C"], undoable: true)
+        XCTAssertNotNil(model.undo, "keep")
+        model.performUndo()
+        XCTAssertNil(model.decisions.decision(for: "C"))
+    }
+
+    // MARK: The row button and saving
+
+    func test_firstAddExplainsOnceWithNoUndoButton() async {
+        let model = makeModel(FakeLibrary(items))
+        await model.start()
+        model.toggleOnList("A")
+        XCTAssertEqual(model.deleteList.map(\.id), ["A"])
+        XCTAssertEqual(model.undo?.message, "Added to your delete list. Nothing is deleted yet.")
+        XCTAssertNil(model.undo?.undoAction)
+        XCTAssertTrue(model.settings.hasSeenFirstAddMessage)
+        model.performUndo()  // dismisses the notice; there is nothing to take back
+        XCTAssertEqual(model.deleteList.count, 1)
+        model.toggleOnList("B")
+        XCTAssertNil(model.undo, "the explanation is shown once, ever")
+    }
+
+    func test_tappingAnOnListRowTakesItOffWithUndo() async {
+        let model = makeModel(FakeLibrary(items))
+        await model.start()
+        model.toggleOnList("A")
+        model.performUndo()
+        model.toggleOnList("A")
+        XCTAssertTrue(model.deleteList.isEmpty)
+        XCTAssertNotNil(model.undo?.undoAction)
+        model.performUndo()
+        XCTAssertEqual(model.deleteList.map(\.id), ["A"])
+    }
+
+    func test_savingAShortcutOffersUndoThatRemovesOnlyIt() async {
+        let model = makeModel(FakeLibrary(items))
+        await model.start()
+        var query = ItemQuery()
+        query.show = .videos
+        model.saveShortcut(name: "One", query: query)
+        model.saveShortcut(name: "Two", query: query)
+        XCTAssertEqual(model.settings.savedShortcuts.map(\.name), ["One", "Two"])
+        XCTAssertEqual(model.undo?.message, "Saved to Home")
+        model.performUndo()
+        XCTAssertEqual(model.settings.savedShortcuts.map(\.name), ["One"])
+    }
+
+    // MARK: Emptiness needs two scans
+
+    func test_oneEmptyFullScanNeverWipesACacheButTwoDo() async {
+        let first = makeModel(FakeLibrary(items))
+        await first.start()
+        first.addToList(["A"])
+        await first.flush()
+
+        let library = FakeLibrary([], cache: items)
+        await library.setReconcileFallsBack(true)
+        let model = makeModel(library)
+        await model.start()  // cached items, so this reconciles, falls back to a full scan and finds nothing
+        XCTAssertEqual(model.items.count, 3, "one empty scan changes nothing")
+        XCTAssertNotNil(model.decisions.decision(for: "A"))
+        await model.reconcileNow()  // the second completed full scan also finds nothing
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertNil(model.decisions.decision(for: "A"))
+    }
+
+    func test_aScanThatFindsItemsResetsTheEmptyScanCount() async {
+        let library = FakeLibrary([], cache: items)
+        await library.setReconcileFallsBack(true)
+        let model = makeModel(library)
+        await model.start()
+        await library.setLibrary(items)
+        await model.reconcileNow()  // finds items: the count starts over
+        await library.setLibrary([])
+        await model.reconcileNow()  // one empty scan again
+        XCTAssertEqual(model.items.count, 3)
     }
 
 }

@@ -17,7 +17,9 @@ final class AppModel {
     private(set) var itemsVersion = 0
     /// True once a scan or reconcile has finished. Before that, an empty library only means "not loaded yet".
     private(set) var hasCompletedScan = false
-    private(set) var decisions: DecisionStore = .empty
+    private(set) var decisions: DecisionStore = .empty { didSet { decisionsVersion += 1 } }
+    /// Bumps on every change to `decisions`, for the same reason as `itemsVersion`.
+    private(set) var decisionsVersion = 0
     private(set) var log: DeletionLog = .empty
     private(set) var settings = AppSettings()
     private(set) var access: AccessState
@@ -60,6 +62,8 @@ final class AppModel {
     /// Every id the library currently holds, burst members included.
     @ObservationIgnored private var presentIDs: Set<String> = []
     @ObservationIgnored private var blockedStores: Set<String> = []
+    /// Completed full scans in a row that reported an empty library. One is never enough to wipe a cache.
+    @ObservationIgnored private var emptyFullScans = 0
     @ObservationIgnored private var started = false
     @ObservationIgnored private var firstScanDone = false
     @ObservationIgnored private var storesLoaded = false
@@ -259,10 +263,19 @@ final class AppModel {
     }
 
     /// Drops decisions, log entries and items for things the library no longer has. Only ever with a
-    /// completed scan's ID set, and never an empty set unless a full scan reported a total of zero.
+    /// completed scan's ID set, and never an empty set unless a full scan reported a total of zero
+    /// (twice in a row when items were cached).
     private func pruneAfterScan(fullScanTotal: Int?) async {
         guard let existing = await scanner.existingIDs() else { return }
-        guard !existing.isEmpty || fullScanTotal == 0 else { return }
+        if existing.isEmpty {
+            guard fullScanTotal == 0 else { return }
+            // A single scan reporting nothing could be a glitch: with items cached it must be confirmed
+            // by a second completed full scan before anything is pruned.
+            emptyFullScans += 1
+            guard itemsByID.isEmpty || emptyFullScans >= 2 else { return }
+        } else {
+            emptyFullScans = 0
+        }
         decisions = decisions.pruned(existing: existing)
         log = log.current(now: now(), existingIDs: existing)
         for id in itemsByID.keys where !existing.contains(id) { itemsByID[id] = nil }
@@ -367,6 +380,28 @@ final class AppModel {
         }
     }
 
+    /// The Delete button on a row: adds the item, or (when it is already on the list) takes it off with Undo.
+    /// The very first add ever also explains that nothing is deleted yet.
+    func toggleOnList(_ id: String) {
+        if case .onList? = decisions.decision(for: id) {
+            takeOff([id], undoable: true)
+            return
+        }
+        addToList([id])
+        guard !settings.hasSeenFirstAddMessage else { return }
+        update { var copy = $0; copy.hasSeenFirstAddMessage = true; return copy }
+        offerNotice(message: String(localized: "Added to your delete list. Nothing is deleted yet."))
+    }
+
+    /// Saves the current Biggest choices as a Home shortcut, with an Undo that removes exactly that shortcut.
+    func saveShortcut(name: String, query: ItemQuery) {
+        let shortcut = SavedShortcut(name: name, query: query)
+        update { var copy = $0; copy.savedShortcuts = $0.savedShortcuts + [shortcut]; return copy }
+        offerUndo(message: String(localized: "Saved to Home")) { [weak self] in
+            self?.update { var copy = $0; copy.savedShortcuts = $0.savedShortcuts.filter { $0.id != shortcut.id }; return copy }
+        }
+    }
+
     func restore(_ snapshot: DecisionStore) {
         decisions = snapshot
         refreshDerived()
@@ -377,7 +412,7 @@ final class AppModel {
     func performUndo() {
         guard let toast = undo else { return }
         clearUndo()
-        toast.undoAction()
+        toast.undoAction?()
     }
 
     func update(_ change: (AppSettings) -> AppSettings) {
@@ -389,7 +424,15 @@ final class AppModel {
     /// Shows the Undo toast for any reversible action (saving a shortcut, hiding, and so on). The toast stays
     /// 10 seconds, or 20 while VoiceOver is running.
     func offerUndo(message: String, undo action: @escaping @MainActor () -> Void) {
-        let toast = UndoToast.Model(message: message, undoAction: action)
+        show(UndoToast.Model(message: message, undoAction: action))
+    }
+
+    /// A message with no Undo button, for reassurance that nothing needs taking back.
+    func offerNotice(message: String) {
+        show(UndoToast.Model(message: message, undoAction: nil))
+    }
+
+    private func show(_ toast: UndoToast.Model) {
         undo = toast
         undoTimer?.cancel()
         let duration = voiceOverRunning() ? max(undoDuration, voiceOverDuration) : undoDuration
@@ -409,15 +452,22 @@ final class AppModel {
         refreshDerived()
         scheduleSave()
         guard undoable else { return }
-        // Remember each affected item's own previous decision, so Undo never touches later changes.
-        let previous = ids.map { ($0, before.decision(for: $0)) }
-        offerUndo(message: message(ids.count)) { [weak self] in self?.revert(previous) }
+        // Remember what each item was and what this action made it, so Undo only puts back items that
+        // still hold the decision this action gave them. Anything changed since is left alone.
+        let steps = ids.map { UndoStep(id: $0, before: before.decision(for: $0), after: decisions.decision(for: $0)) }
+        offerUndo(message: message(ids.count)) { [weak self] in self?.revert(steps) }
     }
 
-    private func revert(_ previous: [(String, Decision?)]) {
+    private struct UndoStep {
+        let id: String
+        let before: Decision?
+        let after: Decision?
+    }
+
+    private func revert(_ steps: [UndoStep]) {
         var store = decisions
-        for (id, decision) in previous where itemsByID[id] != nil {
-            store = store.restoring(id, to: decision)
+        for step in steps where itemsByID[step.id] != nil && decisions.decision(for: step.id) == step.after {
+            store = store.restoring(step.id, to: step.before)
         }
         decisions = store
         refreshDerived()

@@ -18,6 +18,7 @@ private struct ShellChrome: ViewModifier {
                 VStack(spacing: 8) {
                     if let toast = model.undo {
                         UndoToast(model: toast, onUndo: model.performUndo)
+                            .id(toast.id)  // a new toast is a new view, so it is announced again
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                     if !model.deleteList.isEmpty { DeleteBar() }

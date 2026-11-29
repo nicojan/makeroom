@@ -1,0 +1,200 @@
+import MakeRoomCore
+import SwiftUI
+
+/// Biggest: the library's items largest first, with two plain dropdowns and everything else under More options.
+struct BiggestView: View {
+    @Environment(AppModel.self) private var model
+    @State private var state = BiggestQueryState()
+    @State private var results = BiggestResults()
+    @State private var tracker = ScrollTracker()
+    @State private var showingMore = false
+    @State private var showingYears = false
+
+    private var query: ItemQuery {
+        state.effective(defaultLibrary: BiggestDefaults.library(
+            role: model.settings.role, hasSharedLibrary: model.summary.hasSharedLibrary,
+            preference: model.settings.defaultLibrary))
+    }
+
+    private var queryBinding: Binding<ItemQuery> {
+        Binding(get: { query }, set: { state.set($0) })
+    }
+
+    var body: some View {
+        let query = query
+        let snapshot = results.snapshot
+        NavigationStack {
+            VStack(spacing: 8) {
+                controls(query)
+                if let snapshot { matchLine(snapshot) }
+                FilterChipsBar(
+                    chips: FilterChips.make(query),
+                    onRemove: { kind in state.set(FilterChips.removing(kind, from: query)) },
+                    onClearAll: { state.set(FilterChips.clearingAll(query)) })
+                content(snapshot, query: query)
+            }
+            .navigationTitle("Biggest")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showingMore = true } label: {
+                        Text("More options").frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier(AXID.biggestMore)
+                }
+            }
+            .background(ScreenMarker(id: AXID.screenBiggest))
+        }
+        .shellChrome()
+        .sheet(isPresented: $showingMore) { moreOptions(snapshot) }
+        .sheet(isPresented: $showingYears) {
+            YearRangeSheet(current: query.date) { var copy = query; copy.date = .years(from: $0.fromYear, to: $0.toYear); state.set(copy) }
+        }
+        .onAppear(perform: take)
+        .onChange(of: model.pendingBiggestQuery) { _, _ in take() }
+        .onChange(of: ResultKey(query: query, itemsVersion: model.itemsVersion, decisionsVersion: model.decisionsVersion),
+                  initial: true) { _, _ in
+            results.refresh(query: query, model: model)
+        }
+        .onChange(of: query) { _, _ in tracker.reset() }
+    }
+
+    // MARK: Pieces
+
+    private func controls(_ query: ItemQuery) -> some View {
+        let binding = queryBinding
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { showMenu(binding); dateMenu(binding) }
+            VStack(spacing: 8) { showMenu(binding); dateMenu(binding) }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func showMenu(_ binding: Binding<ItemQuery>) -> some View { ShowMenu(show: binding.show) }
+
+    private func dateMenu(_ binding: Binding<ItemQuery>) -> some View {
+        DateMenu(date: binding.date) { showingYears = true }
+    }
+
+    private func matchLine(_ snapshot: BiggestSnapshot) -> some View {
+        let total = snapshot.result.total
+        return Text(MatchLine.text(count: total.count, bytes: total.bytes, unknownSize: snapshot.unknownSizeCount))
+            .font(.body)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .accessibilityIdentifier(AXID.biggestMatchLine)
+    }
+
+    @ViewBuilder private func content(_ snapshot: BiggestSnapshot?, query: ItemQuery) -> some View {
+        if let snapshot {
+            if snapshot.isEmpty {
+                emptyState(query)
+            } else {
+                BiggestList(snapshot: snapshot, grouped: query.grouping != .none,
+                            contributorsKnown: model.contributorsKnown, tracker: tracker)
+                    .overlay(alignment: .top) { RunningTotalBar(result: snapshot.result, tracker: tracker) }
+            }
+        } else {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func emptyState(_ query: ItemQuery) -> some View {
+        VStack(spacing: 16) {
+            Text("Nothing matches these choices.").font(.title3).multilineTextAlignment(.center)
+            if !FilterChips.make(query).isEmpty {
+                Button { state.set(FilterChips.clearingAll(query)) } label: {
+                    Text("Clear filters").font(.title3.bold()).frame(minHeight: 56).padding(.horizontal, 24)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier(AXID.biggestClearFilters)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(24)
+        .accessibilityIdentifier(AXID.biggestEmpty)
+    }
+
+    private func moreOptions(_ snapshot: BiggestSnapshot?) -> some View {
+        MoreOptionsSheet(
+            query: queryBinding,
+            shownCount: snapshot?.result.items.count ?? 0,
+            hasSharedLibrary: model.summary.hasSharedLibrary,
+            contributorsKnown: model.contributorsKnown,
+            onAddAll: {
+                // Exactly the items shown: `result.items` already honours the limit.
+                if let snapshot { model.addToList(snapshot.result.items.map(\.id), undoable: true) }
+                showingMore = false
+            },
+            onSave: { name in
+                let query = query
+                model.saveShortcut(name: name.isEmpty ? ShortcutNaming.suggestedName(for: query) : name, query: query)
+                showingMore = false
+            })
+    }
+
+    /// Home sends the query behind a row once; Biggest takes it and starts from it, limit included.
+    private func take() {
+        if let pending = model.takePendingBiggestQuery() { state.adopt(pending) }
+    }
+}
+
+private extension DateFilter {
+    var fromYear: Int { if case .years(let from, _) = self { from } else { 0 } }
+    var toYear: Int { if case .years(_, let to) = self { to } else { 0 } }
+}
+
+/// The rows. Takes the snapshot by reference, so scrolling and toggling a button never rebuild the 30,000 ids.
+private struct BiggestList: View {
+    let snapshot: BiggestSnapshot
+    let grouped: Bool
+    let contributorsKnown: Bool
+    let tracker: ScrollTracker
+
+    var body: some View {
+        List {
+            ForEach(snapshot.result.sections, id: \.period) { section in
+                if grouped {
+                    Section {
+                        rows(section)
+                    } header: {
+                        SectionHeader(section: section)
+                    }
+                } else {
+                    rows(section)
+                }
+            }
+        }
+        .listStyle(.plain)
+    }
+
+    private func rows(_ section: ItemSection) -> some View {
+        ForEach(section.items) { item in
+            ItemRow(item: item, index: snapshot.indexByID[item.id] ?? 0, contributorsKnown: contributorsKnown,
+                    tracker: tracker)
+        }
+    }
+}
+
+private struct SectionHeader: View {
+    let section: ItemSection
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.headline)
+            Text("\(section.tally.count) items · \(ByteFormat.string(section.tally.bytes))")
+                .font(.subheadline).foregroundStyle(.secondary)
+        }
+        .textCase(nil)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var title: String {
+        guard let period = section.period else { return String(localized: "No date") }
+        let calendar = Calendar.current
+        guard let date = calendar.date(from: DateComponents(year: period.year, month: period.month ?? 1)) else {
+            return String(period.year)
+        }
+        return period.month == nil ? date.formatted(.dateTime.year()) : date.formatted(.dateTime.month(.wide).year())
+    }
+}

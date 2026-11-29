@@ -1,0 +1,223 @@
+import XCTest
+
+/// Seeded library: 12 photos and 3 videos, no Shared Library. The first photo is a favourite and the first
+/// video is three years old. A seeded run asks the system to delete earlier seeded assets, so the helper
+/// confirms that one prompt and nothing else.
+final class BiggestUITests: XCTestCase {
+    @MainActor private var springboard: XCUIApplication { XCUIApplication(bundleIdentifier: "com.apple.springboard") }
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    /// The Simulator may hold a few photos of its own besides the seeded 15, so tests compare against the count
+    /// the list settles on rather than a fixed number.
+    private struct Launched {
+        let app: XCUIApplication
+        let total: Int
+    }
+
+    @MainActor
+    private func launchBiggest() -> Launched {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+                               "-uitest-reset", "-uitest-seed", "12:3"]
+        app.launch()
+        let tab = app.tabBars.buttons["Biggest"]
+        let deadline = Date().addingTimeInterval(180)
+        while Date() < deadline, !tab.exists {
+            let confirm = springboard.alerts.buttons["Delete"]
+            if confirm.exists { confirm.tap() }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        tab.tap()
+        return Launched(app: app, total: settledCount(app))
+    }
+
+    /// Waits for the match count to reach at least the seeded 15 and then stop changing for a few seconds.
+    @MainActor
+    private func settledCount(_ app: XCUIApplication) -> Int {
+        var last = -1
+        var stableSince = Date()
+        let deadline = Date().addingTimeInterval(120)
+        while Date() < deadline {
+            let now = matchCount(app) ?? -1
+            if now != last { last = now; stableSince = Date() }
+            if last >= 15, Date().timeIntervalSince(stableSince) > 3 { return last }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        XCTFail("the list never settled at 15 or more items (last \(last))")
+        return max(last, 0)
+    }
+
+    private func matchLine(_ app: XCUIApplication) -> XCUIElement { app.descendants(matching: .any)["biggest.matchLine"] }
+
+    private func matchCount(_ app: XCUIApplication) -> Int? {
+        let line = matchLine(app)
+        guard line.exists else { return nil }
+        return line.label.range(of: #"^\d+"#, options: .regularExpression).flatMap { Int(line.label[$0]) }
+    }
+
+    @MainActor
+    private func waitForMatchCount(_ app: XCUIApplication, _ count: Int, timeout: TimeInterval = 30) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline, matchCount(app) != count { Thread.sleep(forTimeInterval: 0.3) }
+        XCTAssertEqual(matchCount(app), count, matchLine(app).exists ? matchLine(app).label : "no match line")
+    }
+
+    /// The sheet is a lazy list, so a control far down does not exist until it has been scrolled near.
+    @MainActor
+    private func scrollSheet(to element: XCUIElement, in app: XCUIApplication) {
+        let sheet = app.descendants(matching: .any)["biggest.moreSheet"]
+        var tries = 0
+        while !(element.exists && element.isHittable), tries < 8 {
+            sheet.swipeUp()
+            tries += 1
+        }
+    }
+
+    private func rowInfos(_ app: XCUIApplication) -> [XCUIElement] {
+        app.descendants(matching: .any).matching(identifier: "row.info").allElementsBoundByIndex
+    }
+
+    /// "4.2 GB", "812 KB" at the start of a row label, in bytes.
+    private func bytes(fromRowLabel label: String) -> Double? {
+        guard let match = label.range(of: #"^[\d.]+ (KB|MB|GB|TB)"#, options: .regularExpression) else { return nil }
+        let pieces = label[match].split(separator: " ")
+        guard let value = Double(pieces[0]) else { return nil }
+        let scale: [String: Double] = ["KB": 1e3, "MB": 1e6, "GB": 1e9, "TB": 1e12]
+        return value * (scale[String(pieces[1])] ?? 0)
+    }
+
+    private func onListCount(_ app: XCUIApplication) -> Int? {
+        let summary = app.staticTexts["deleteBar.summary"]
+        guard summary.exists else { return nil }
+        return summary.label.range(of: #"\d+(?= items?)"#, options: .regularExpression).flatMap { Int(summary.label[$0]) }
+    }
+
+    @MainActor
+    func testRowsSortedBySizeDescending() {
+        let launched = launchBiggest()
+        let app = launched.app
+        let infos = rowInfos(app)
+        XCTAssertGreaterThanOrEqual(infos.count, 3)
+        let sizes = infos.prefix(3).compactMap { bytes(fromRowLabel: $0.label) }
+        XCTAssertEqual(sizes.count, 3, infos.prefix(3).map(\.label).joined(separator: " | "))
+        XCTAssertGreaterThanOrEqual(sizes[0], sizes[1])
+        XCTAssertGreaterThanOrEqual(sizes[1], sizes[2])
+    }
+
+    @MainActor
+    func testDeleteButtonTogglesToOnListAndBarAppears() {
+        let launched = launchBiggest()
+        let app = launched.app
+        XCTAssertFalse(app.buttons["deleteBar.open"].exists)
+        let button = app.buttons.matching(identifier: "row.delete").firstMatch
+        XCTAssertEqual(button.label, "Delete")
+        XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+        button.tap()
+        XCTAssertTrue(app.staticTexts["deleteBar.summary"].waitForExistence(timeout: 5))
+        XCTAssertEqual(onListCount(app), 1)
+        let after = app.buttons.matching(identifier: "row.delete").firstMatch
+        XCTAssertEqual(after.label, "On list")
+        after.tap()  // tapping again takes it off, with Undo
+        XCTAssertTrue(app.buttons["undo.button"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["deleteBar.summary"].waitForExistence(timeout: 2))
+        XCTAssertEqual(app.buttons.matching(identifier: "row.delete").firstMatch.label, "Delete")
+    }
+
+    @MainActor
+    func testFirstAddShowsReassurance() {
+        let launched = launchBiggest()
+        let app = launched.app
+        app.buttons.matching(identifier: "row.delete").firstMatch.tap()
+        let toast = app.descendants(matching: .any)["undo.toast"]
+        XCTAssertTrue(toast.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Added to your delete list. Nothing is deleted yet."].exists)
+        XCTAssertFalse(app.buttons["undo.button"].exists, "a notice has nothing to undo")
+    }
+
+    @MainActor
+    func testShowVideosFilterLimitsRows() {
+        let launched = launchBiggest()
+        let app = launched.app
+        app.buttons["biggest.show"].tap()
+        app.buttons["Videos"].firstMatch.tap()
+        waitForMatchCount(app, 3)
+        let infos = rowInfos(app)
+        XCTAssertEqual(infos.count, 3)
+        XCTAssertTrue(infos.allSatisfy { $0.label.contains("Video") }, infos.map(\.label).joined(separator: " | "))
+        XCTAssertTrue(app.buttons["Remove Videos"].exists, "the choice shows as a removable chip")
+        app.buttons["Remove Videos"].tap()
+        waitForMatchCount(app, launched.total)
+    }
+
+    @MainActor
+    func testAddAllShownThenUndo() {
+        let launched = launchBiggest()
+        let app = launched.app
+        app.buttons["biggest.more"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["biggest.moreSheet"].waitForExistence(timeout: 10))
+        let addAll = app.buttons["biggest.addAll"]
+        scrollSheet(to: addAll, in: app)
+        XCTAssertTrue(addAll.exists)
+        XCTAssertTrue(addAll.label.contains("\(launched.total)"), addAll.label)
+        addAll.tap()
+        XCTAssertTrue(app.staticTexts["deleteBar.summary"].waitForExistence(timeout: 10))
+        XCTAssertEqual(onListCount(app), matchCount(app))
+        XCTAssertEqual(onListCount(app), launched.total)
+        XCTAssertTrue(app.staticTexts["Added \(launched.total) items to the delete list"].exists)
+        app.buttons["undo.button"].tap()
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: app.staticTexts["deleteBar.summary"])
+        waitForExpectations(timeout: 10)
+    }
+
+    @MainActor
+    func testKeepSwipeHidesRowWithUndo() {
+        let launched = launchBiggest()
+        let app = launched.app
+        let first = app.cells.firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        first.swipeRight()
+        let keep = app.buttons["Keep"].firstMatch
+        if keep.waitForExistence(timeout: 2) { keep.tap() }
+        waitForMatchCount(app, launched.total - 1)
+        XCTAssertTrue(app.staticTexts["Kept 1 item"].exists)
+        app.buttons["undo.button"].tap()
+        waitForMatchCount(app, launched.total)
+    }
+
+    @MainActor
+    func testMoreOptionsOpensWithLiveCountAndSaveNeedsAChoice() {
+        let launched = launchBiggest()
+        let app = launched.app
+        app.buttons["biggest.more"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["biggest.moreSheet"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["biggest.showResults"].exists)
+        scrollSheet(to: app.buttons["biggest.save"], in: app)
+        XCTAssertFalse(app.buttons["biggest.save"].isEnabled, "nothing to save yet")
+        XCTAssertEqual(app.buttons["biggest.showResults"].label, "Show \(launched.total) items")
+        app.buttons["biggest.showResults"].tap()
+        XCTAssertFalse(app.descendants(matching: .any)["biggest.moreSheet"].waitForExistence(timeout: 2))
+    }
+
+    @MainActor
+    func testSaveToHomeAfterAFilterOffersUndo() {
+        let launched = launchBiggest()
+        let app = launched.app
+        app.buttons["biggest.show"].tap()
+        app.buttons["Videos"].firstMatch.tap()
+        waitForMatchCount(app, 3)
+        app.buttons["biggest.more"].tap()
+        let save = app.buttons["biggest.save"]
+        scrollSheet(to: save, in: app)
+        XCTAssertTrue(save.isEnabled)
+        save.tap()
+        let alert = app.alerts["Name this list"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Saved to Home"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["undo.button"].exists)
+    }
+}

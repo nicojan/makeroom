@@ -99,3 +99,22 @@ private func ten() -> [LibraryItem] { (0..<10).map { item("i\($0)", bytes: Int64
     let late = queryNow.addingTimeInterval(31 * 86_400)
     #expect(log.unexpired(now: late, excludingPresent: []).entries.isEmpty)
 }
+
+@Test func test_applyIsFastOn30000Items() {
+    var items: [LibraryItem] = []
+    items.reserveCapacity(30_000)
+    for index in 0..<30_000 {
+        let bytes = Int64((index * 7_919) % 1_000_000) * 1_000
+        let age = TimeInterval(index % 3_000) * 86_400
+        let kind: MediaKind = index % 3 == 0 ? .video : .photo
+        items.append(item("n\(index)", kind: kind, bytes: bytes, created: queryNow.addingTimeInterval(-age)))
+    }
+    var query = ItemQuery()
+    query.grouping = .year(heaviestFirst: true)
+    let clock = ContinuousClock()
+    let elapsed = clock.measure {
+        _ = query.apply(items, decisions: .empty, now: queryNow, calendar: edmonton)
+    }
+    print("ItemQuery.apply on 30000 items (all items, grouped by year): \(elapsed)")
+    #expect(elapsed < .seconds(2))
+}

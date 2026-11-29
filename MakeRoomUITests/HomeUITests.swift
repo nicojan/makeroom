@@ -54,7 +54,7 @@ final class HomeUITests: XCTestCase {
         waitForExpectations(timeout: 10)
         let line = app.descendants(matching: .any)["biggest.matchLine"]
         XCTAssertTrue(line.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(line.label.contains("match"), line.label)
+        XCTAssertTrue(line.label.contains(" · "), line.label)  // "3 items · 12.0 MB"
         XCTAssertEqual(leadingNumber(line.label), rowCount, line.label)
     }
 

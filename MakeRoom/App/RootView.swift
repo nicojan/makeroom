@@ -29,42 +29,11 @@ struct RootView: View {
         return TabView(selection: $model.selectedTab) {
             Tab("Home", systemImage: "house", value: AppTab.home) { HomeView() }
                 .accessibilityIdentifier(AXID.tabHome)
-            Tab("Biggest", systemImage: "arrow.up.right.square", value: AppTab.biggest) { BiggestPlaceholder() }
+            Tab("Biggest", systemImage: "arrow.up.right.square", value: AppTab.biggest) { BiggestView() }
                 .accessibilityIdentifier(AXID.tabBiggest)
             Tab("One by one", systemImage: "rectangle.stack", value: AppTab.oneByOne) { DeckPlaceholder() }
                 .accessibilityIdentifier(AXID.tabOneByOne)
         }
-    }
-}
-
-/// Stands in for Biggest until its task lands. It takes the query Home sent and shows the match line for it,
-/// so the hand-off from Home can be seen and tested.
-private struct BiggestPlaceholder: View {
-    @Environment(AppModel.self) private var model
-    @State private var query = ItemQuery()
-
-    var body: some View {
-        let eligible = model.items.filter { Counting.counts($0.scope, role: model.settings.role) }
-        let total = query.apply(eligible, decisions: model.decisions, now: .now, calendar: .current).total
-        NavigationStack {
-            VStack(alignment: .leading) {
-                Text("\(total.count) items match · \(ByteFormat.string(total.bytes))")
-                    .font(.body)
-                    .padding()
-                    .accessibilityIdentifier(AXID.biggestMatchLine)
-                Spacer()
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .navigationTitle("Biggest")
-            .background(ScreenMarker(id: AXID.screenBiggest))
-        }
-        .shellChrome()
-        .onAppear(perform: take)
-        .onChange(of: model.pendingBiggestQuery) { _, _ in take() }
-    }
-
-    private func take() {
-        if let pending = model.takePendingBiggestQuery() { query = pending }
     }
 }
 
@@ -93,7 +62,7 @@ private struct DeckPlaceholder: View {
 
 
 /// Names a screen for UI tests without overriding the identifiers of the views inside it.
-private struct ScreenMarker: View {
+struct ScreenMarker: View {
     let id: String
     var body: some View { Color.clear.accessibilityIdentifier(id) }
 }
