@@ -58,9 +58,33 @@ import Testing
         #expect(s.counted == Tally(count: 4, bytes: 121))
     }
 
-    @Test func noSharedLibraryRole() {
+    @Test func noSharedLibraryRoleStillReportsSharedItems() {
         let s = Counting.summarize(three, role: .noSharedLibrary)
-        #expect(s.counted.count == 3)
-        #expect(!s.hasSharedLibrary)
+        #expect(s.counted == Counting.summarize(three, role: .organizer).counted)
+        #expect(s.hasSharedLibrary)
+    }
+
+    @Test func hasSharedLibraryComesFromItemScopesOnly() {
+        let personalOnly = [item("a", bytes: 1), item("u", bytes: 1, scope: .unknown)]
+        for role in [nil, SharedRole.organizer, .participant, .noSharedLibrary] {
+            #expect(!Counting.summarize(personalOnly, role: role).hasSharedLibrary)
+            #expect(Counting.summarize(three, role: role).hasSharedLibrary)
+        }
+    }
+
+    @Test func sharedItemsWithUnknownSizeStillMeanSharedLibrary() {
+        let items = [item("a", bytes: 0, scope: .sharedOthers, sizeKnown: false)]
+        let s = Counting.summarize(items, role: .organizer)
+        #expect(s.hasSharedLibrary)
+        #expect(s.shared == .zero)
+    }
+
+    @Test func participantUnknownSizeSharedItemIsNotCounted() {
+        let items = [
+            item("a", bytes: 0, sizeKnown: false),
+            item("b", bytes: 0, scope: .sharedOthers, sizeKnown: false),
+        ]
+        #expect(Counting.summarize(items, role: .participant).unknownSizeCount == 1)
+        #expect(Counting.summarize(items, role: .organizer).unknownSizeCount == 2)
     }
 }

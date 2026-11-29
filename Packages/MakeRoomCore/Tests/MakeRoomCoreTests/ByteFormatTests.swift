@@ -15,6 +15,18 @@ import Testing
 
     @Test func belowOneMegabyteUsesWholeKilobytes() {
         #expect(ByteFormat.string(512_000, locale: en) == "512 KB")
-        #expect(ByteFormat.string(999_999, locale: en) == "1000 KB")
+        #expect(ByteFormat.string(999_499, locale: en) == "999 KB")
+        #expect(ByteFormat.string(999_500, locale: en) == "1.0 MB")
+    }
+
+    @Test func promotesUnitWhenRoundedValueReaches1000() {
+        #expect(ByteFormat.string(999_949_999, locale: en) == "999.9 MB")
+        #expect(ByteFormat.string(999_950_000, locale: en) == "1.0 GB")
+        #expect(ByteFormat.string(999_999_999, locale: en) == "1.0 GB")
+        #expect(ByteFormat.string(999_950_000_000, locale: en) == "1.0 TB")
+    }
+
+    @Test func usesLocaleDecimalSeparator() {
+        #expect(ByteFormat.string(4_210_000_000, locale: Locale(identifier: "de_DE")) == "4,2 GB")
     }
 }

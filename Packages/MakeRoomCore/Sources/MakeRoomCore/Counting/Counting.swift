@@ -29,17 +29,16 @@ public enum Counting {
         var personal = Tally.zero, sharedMine = Tally.zero, sharedOthers = Tally.zero
         var hidden = Tally.zero
         var unknownSizeCount = 0
-        var sawShared = false
 
         for item in items {
             guard item.sizeKnown else {
-                unknownSizeCount += 1
+                if counts(item.scope, role: role) { unknownSizeCount += 1 }
                 continue
             }
             switch item.scope {
             case .personal: personal = personal.adding(item)
-            case .sharedMine: sharedMine = sharedMine.adding(item); sawShared = true
-            case .sharedOthers: sharedOthers = sharedOthers.adding(item); sawShared = true
+            case .sharedMine: sharedMine = sharedMine.adding(item)
+            case .sharedOthers: sharedOthers = sharedOthers.adding(item)
             case .unknown: break
             }
             guard counts(item.scope, role: role) else { continue }
@@ -57,7 +56,7 @@ public enum Counting {
             personal: personal, shared: sharedMine + sharedOthers,
             sharedMine: sharedMine, sharedOthers: sharedOthers,
             hidden: hidden, unknownSizeCount: unknownSizeCount,
-            hasSharedLibrary: role.map { $0 != .noSharedLibrary } ?? sawShared
+            hasSharedLibrary: items.contains { $0.scope == .sharedMine || $0.scope == .sharedOthers }
         )
     }
 }
