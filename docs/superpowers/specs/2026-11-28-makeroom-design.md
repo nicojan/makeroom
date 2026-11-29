@@ -283,7 +283,7 @@ Privacy label: Data Not Collected. No analytics or crash SDKs. Free, no in-app p
 
 ## Milestone 0 — hidden surface verified on device
 
-Run 2026-11-28 on iPhone 16 Pro Max and macOS 27.2 (results in the constraints table): iCloud-Photos-on ✅, local availability ✅, bursts ✅ (designed as one unit), organizer detection ❌ → ask once, Recently Deleted ❌ → track own deletions. **Still open:** the practical maximum assets per delete request (needs a simulator or test device; must not run on a real library), to be tested at the start of the build.
+Run 2026-11-28 on iPhone 16 Pro Max and macOS 27.2 (results in the constraints table): iCloud-Photos-on ✅, local availability ✅, bursts ✅ (designed as one unit), organizer detection ❌ → ask once, Recently Deleted ❌ → track own deletions. **Delete-request limit (resolved 2026-11-29):** one `deleteAssets` request with 10,000 assets succeeded in the iOS 27.2 Simulator, so `maxPerRequest` is 10,000 (the test cap; the true limit may be higher). Details: `docs/superpowers/notes/2026-11-29-delete-limit.md`.
 
 ## Testing
 
