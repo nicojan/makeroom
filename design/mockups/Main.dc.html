@@ -1,0 +1,910 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reclaim prototype</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div lang="{{ htmlLang }}" style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F2F2F7; color: #1C1C1E; font-family: -apple-system, system-ui, 'SF Pro Text', 'PingFang TC', 'Noto Sans TC', 'Helvetica Neue', Arial, sans-serif; font-size: 17px; -webkit-font-smoothing: antialiased; {{ rootStyle }}">
+
+<!-- ============ WELCOME ============ -->
+<sc-if value="{{ isWelcome }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; display: flex; flex-direction: column; padding: 96px 24px 40px; box-sizing: border-box">
+  <div style="width: 72px; height: 72px; border-radius: 18px; background: #0060DF; display: flex; align-items: center; justify-content: center"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="9" cy="10" r="1.5"></circle><path d="M21 16l-5-5-8 8"></path></svg></div>
+  <h1 style="margin: 20px 0 10px; font-size: 34px; line-height: 1.2; font-weight: 700">{{ t.welcome }}</h1>
+  <p style="margin: 0; font-size: 19px">{{ t.welcomeBody }}</p>
+  <div style="display: flex; gap: 12px; align-items: flex-start; margin-top: 20px">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1F7A3A" stroke-width="2" aria-hidden="true" style="flex: none"><rect x="5" y="10" width="14" height="10" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg>
+    <p style="margin: 0; font-size: 17px; color: #3A3A3C">{{ t.welcomePrivacy }}</p>
+  </div>
+  <div style="background: #FFFFFF; border-radius: 18px; padding: 16px; margin-top: 24px">
+    <p style="margin: 0 0 12px; font-size: 17px">{{ t.welcomeAccess }}</p>
+    <div style="border-radius: 12px; background: #F2F2F7; overflow: hidden; font-size: 15px; text-align: center">
+      <div style="padding: 10px; color: #8E8E93; border-bottom: 1px solid #D1D1D6">{{ t.limitAccess }}</div>
+      <div style="padding: 10px; font-weight: 700; color: #0060DF; background: #E8F0FC; outline: 3px solid #0060DF; outline-offset: -3px; border-radius: 0 0 12px 12px">{{ t.allowFull }} ←</div>
+    </div>
+  </div>
+  <div style="flex: 1"></div>
+  <button onClick="{{ goOverview }}" style="width: 100%; border: 0; background: #0060DF; color: #FFFFFF; border-radius: 14px; min-height: 56px; font: inherit; font-size: 19px; font-weight: 700">{{ t.continue }}</button>
+</div>
+</sc-if>
+
+<!-- ============ HOME ============ -->
+<sc-if value="{{ isOverview }}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; inset: 0; overflow-y: auto; padding: 56px 16px 190px; box-sizing: border-box">
+  <h1 style="margin: 0 0 14px; font-size: 34px; line-height: 41px; font-weight: 700">{{ t.home }}</h1>
+
+  <sc-if value="{{ scanning }}" hint-placeholder-val="{{ false }}">
+    <div style="background: #E8F0FC; color: #0B3F8C; border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-size: 15px">
+      <div style="font-weight: 700">{{ t.scanTitle }}</div>
+      <div style="height: 6px; border-radius: 3px; background: #C4D8F5; margin: 8px 0; overflow: hidden"><div style="width: 39%; height: 6px; background: #0060DF"></div></div>
+      <div>{{ t.scanBody }}</div>
+    </div>
+  </sc-if>
+
+  <div style="background: #FFFFFF; border-radius: 18px; padding: 18px">
+    <div style="font-size: 17px; color: #48484A">{{ t.useLead }}</div>
+    <div style="font-size: 44px; line-height: 52px; font-weight: 700; letter-spacing: -0.5px">{{ headline }}</div>
+    <div style="font-size: 17px; color: #48484A">{{ t.useTail }}</div>
+    <sc-if value="{{ hasPlan }}" hint-placeholder-val="{{ false }}">
+      <div style="height: 12px; border-radius: 6px; background: #E5E5EA; margin-top: 12px; overflow: hidden"><div style="height: 12px; background: #0060DF; {{ planBarStyle }}"></div></div>
+      <div style="font-size: 15px; color: #48484A; margin-top: 6px">{{ planLine }}</div>
+    </sc-if>
+    <button onClick="{{ openPlan }}" style="margin-top: 10px; border: 0; background: none; padding: 8px 0; min-height: 44px; font: inherit; font-size: 17px; color: #0060DF; text-align: left">{{ planButton }}</button>
+    <div style="border-top: 1px solid #E5E5EA; margin-top: 4px; padding-top: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 15px">
+      <div style="display: flex; justify-content: space-between; gap: 8px"><span>{{ t.ownLabel }}</span><span style="font-weight: 600; white-space: nowrap">196.1 GB</span></div>
+      <div style="display: flex; justify-content: space-between; gap: 8px"><span>{{ t.sharedLabel }} <span style="color: #48484A">{{ t.sharedNote }}</span></span><span style="font-weight: 600; white-space: nowrap">93.6 GB</span></div>
+    </div>
+  </div>
+
+  <sc-if value="{{ hasDeleted }}" hint-placeholder-val="{{ false }}">
+    <div style="background: #FFF8EC; border-radius: 18px; padding: 16px; margin-top: 14px">
+      <div style="font-weight: 700">{{ deletedLine }}</div>
+      <div style="font-size: 15px; color: #5C4310; margin-top: 4px">{{ t.deletedBody }}</div>
+      <button onClick="{{ goDone }}" style="margin-top: 8px; border: 0; background: none; padding: 8px 0; min-height: 44px; font: inherit; color: #0060DF">{{ t.freeNow }} ›</button>
+    </div>
+  </sc-if>
+
+  <div style="background: #0060DF; color: #FFFFFF; border-radius: 18px; padding: 18px; margin-top: 18px">
+    <div style="font-size: 15px; font-weight: 600; opacity: 0.9">{{ t.startKicker }}</div>
+    <div style="font-size: 22px; line-height: 1.3; font-weight: 700; margin-top: 4px">{{ t.startTitle }}</div>
+    <div style="font-size: 17px; margin-top: 4px">{{ t.startBody }}</div>
+    <button onClick="{{ startHere }}" style="margin-top: 14px; width: 100%; border: 0; background: #FFFFFF; color: #0050BA; border-radius: 14px; min-height: 52px; font: inherit; font-size: 17px; font-weight: 700">{{ t.showMe }}</button>
+  </div>
+
+  <h2 style="margin: 24px 4px 8px; font-size: 22px; font-weight: 700">{{ t.moreIdeas }}</h2>
+  <div style="background: #FFFFFF; border-radius: 18px; overflow: hidden">
+    <sc-for list="{{ wins }}" as="w" hint-placeholder-count="3">
+      <button onClick="{{ w.go }}" style="width: 100%; border: 0; border-bottom: 1px solid #E5E5EA; background: none; display: flex; align-items: center; gap: 12px; padding: 14px 16px; font: inherit; color: inherit; text-align: left; min-height: 64px">
+        <span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 600">{{ w.title }}</span><span style="display: block; font-size: 15px; color: #48484A">{{ w.sub }}</span></span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8E8E93" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+      </button>
+    </sc-for>
+  </div>
+  <p style="margin: 14px 4px 0; font-size: 15px; color: #48484A">{{ t.homeFoot }}</p>
+</div>
+</sc-if>
+
+<!-- ============ BIGGEST ============ -->
+<sc-if value="{{ isLargest }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; display: flex; flex-direction: column; padding-top: 56px; box-sizing: border-box">
+  <div style="padding: 0 16px">
+    <div style="display: flex; justify-content: space-between; align-items: center">
+      <h1 style="margin: 0; font-size: 34px; line-height: 41px; font-weight: 700">{{ t.biggest }}</h1>
+      <button onClick="{{ openMore }}" style="border: 0; background: none; font: inherit; font-size: 17px; color: #0060DF; padding: 8px 0; min-height: 44px">{{ t.moreOptions }}</button>
+    </div>
+    <div style="display: flex; gap: 8px; margin-top: 10px">
+      <label style="flex: 1; position: relative; display: flex; align-items: center; border: 1px solid #C7C7CC; border-radius: 12px; min-height: 52px; {{ typeBtnStyle }}">
+        <span style="position: absolute; left: 12px; right: 28px; pointer-events: none; line-height: 1.25"><span style="display: block; font-size: 13px; opacity: 0.85">{{ t.show }}</span><span style="display: block; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ typeLabel }}</span></span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true" style="position: absolute; right: 10px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
+        <select aria-label="{{ t.show }}" onChange="{{ pickType }}" value="{{ typeValue }}" style="position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 16px">
+          <sc-for list="{{ typeOpts }}" as="o" hint-placeholder-count="5"><option value="{{ o.v }}">{{ o.label }}</option></sc-for>
+        </select>
+      </label>
+      <label style="flex: 1; position: relative; display: flex; align-items: center; border: 1px solid #C7C7CC; border-radius: 12px; min-height: 52px; {{ dateBtnStyle }}">
+        <span style="position: absolute; left: 12px; right: 28px; pointer-events: none; line-height: 1.25"><span style="display: block; font-size: 13px; opacity: 0.85">{{ t.date }}</span><span style="display: block; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ dateLabel }}</span></span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true" style="position: absolute; right: 10px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
+        <select aria-label="{{ t.date }}" onChange="{{ pickDate }}" value="{{ dateValue }}" style="position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 16px">
+          <option value="any">{{ t.anyTime }}</option>
+          <optgroup label="{{ t.inLast }}">
+            <option value="l7">{{ t.d7 }}</option>
+            <option value="l30">{{ t.d30 }}</option>
+            <option value="l1y">{{ t.d1y }}</option>
+          </optgroup>
+          <optgroup label="{{ t.olderThan }}">
+            <option value="1y">{{ t.o1 }}</option>
+            <option value="2y">{{ t.o2 }}</option>
+            <option value="5y">{{ t.o5 }}</option>
+          </optgroup>
+          <option value="custom">{{ t.pickYears }}</option>
+        </select>
+      </label>
+    </div>
+    <div style="display: flex; justify-content: space-between; align-items: center; margin: 12px 2px 8px; font-size: 15px; color: #48484A; gap: 8px">
+      <span>{{ matchLabel }}</span>
+      <sc-if value="{{ hasExtra }}" hint-placeholder-val="{{ false }}"><button onClick="{{ clearFilters }}" style="border: 0; background: none; color: #0060DF; font: inherit; font-size: 15px; min-height: 44px; padding: 0">{{ t.reset }}</button></sc-if>
+    </div>
+    <sc-if value="{{ hasExtra }}" hint-placeholder-val="{{ false }}"><div style="font-size: 15px; color: #48484A; margin: -4px 2px 8px">{{ extraLabel }}</div></sc-if>
+  </div>
+  <div style="flex: 1; overflow-y: auto; padding: 0 16px 180px">
+    <sc-if value="{{ hasRows }}" hint-placeholder-val="{{ true }}">
+    <div style="background: #FFFFFF; border-radius: 18px; overflow: hidden">
+      <sc-for list="{{ blocks }}" as="r" hint-placeholder-count="8">
+        <sc-if value="{{ r.isHeader }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; justify-content: space-between; padding: 12px 14px 8px; background: #F7F7FA; border-bottom: 1px solid #E5E5EA; font-size: 15px"><span style="font-weight: 700">{{ r.label }}</span><span style="color: #48484A">{{ r.total }}</span></div>
+        </sc-if>
+        <sc-if value="{{ r.isRow }}" hint-placeholder-val="{{ true }}">
+        <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid #E5E5EA; {{ r.rowBg }}">
+          <button onClick="{{ r.open }}" aria-label="{{ t.closer }}" style="border: 0; padding: 0; width: 64px; height: 64px; border-radius: 10px; flex: none; display: flex; align-items: center; justify-content: center; color: #FFFFFF; background: {{ r.tone }}">
+            <sc-if value="{{ r.isVideo }}" hint-placeholder-val="{{ true }}"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"></path></svg></sc-if>
+            <sc-if value="{{ r.isPhoto }}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="9" cy="10" r="1.5"></circle><path d="M21 16l-5-5-8 8"></path></svg></sc-if>
+          </button>
+          <button onClick="{{ r.open }}" style="flex: 1; min-width: 0; border: 0; background: none; padding: 0; text-align: left; font: inherit; color: inherit">
+            <span style="display: flex; align-items: center; gap: 6px"><span style="font-size: 19px; font-weight: 700">{{ r.size }}</span>
+              <sc-if value="{{ r.fav }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="#D70015" role="img" aria-label="{{ t.favWord }}"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"></path></svg></sc-if>
+            </span>
+            <span style="display: block; font-size: 15px; color: #48484A">{{ r.what }}</span>
+            <span style="display: block; font-size: 15px; color: #48484A">{{ r.when }}</span>
+          </button>
+          <button onClick="{{ r.toggle }}" aria-label="{{ r.markAria }}" style="flex: none; min-height: 44px; min-width: 92px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 700; padding: 0 10px; display: flex; align-items: center; justify-content: center; gap: 5px; {{ r.btnStyle }}">
+            <sc-if value="{{ r.notOn }}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg></sc-if>{{ r.btnLabel }}
+          </button>
+        </div>
+        </sc-if>
+      </sc-for>
+    </div>
+    <p style="font-size: 15px; color: #48484A; margin: 12px 4px">{{ t.tapHint }}</p>
+    </sc-if>
+    <sc-if value="{{ noRows }}" hint-placeholder-val="{{ false }}">
+      <div style="text-align: center; padding: 48px 20px; color: #48484A">
+        <div style="font-weight: 600; color: #1C1C1E">{{ t.noMatch }}</div>
+        <button onClick="{{ clearFilters }}" style="margin-top: 12px; border: 0; background: #E8F0FC; color: #0050BA; border-radius: 12px; padding: 0 18px; min-height: 48px; font: inherit; font-weight: 600">{{ t.showAll }}</button>
+      </div>
+    </sc-if>
+  </div>
+</div>
+</sc-if>
+
+<!-- ============ SEE IT BIGGER ============ -->
+<sc-if value="{{ isPreview }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: #000000; color: #FFFFFF; display: flex; flex-direction: column">
+  <div style="height: 100px; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 8px 8px">
+    <button onClick="{{ backFromPreview }}" style="border: 0; background: none; color: #FFFFFF; font: inherit; font-size: 17px; display: flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>{{ t.back }}</button>
+    <span style="font-size: 15px; color: #C7C7CC; padding-bottom: 12px">{{ pvPos }}</span>
+    <span style="width: 70px"></span>
+  </div>
+  <div style="height: 360px; position: relative; display: flex; align-items: center; justify-content: center; background: {{ pv.tone }}">
+    <sc-if value="{{ pv.isVideo }}" hint-placeholder-val="{{ true }}"><span style="width: 76px; height: 76px; border-radius: 38px; background: rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center"><svg width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="#FFFFFF"></path></svg></span></sc-if>
+    <sc-if value="{{ pv.isPhoto }}" hint-placeholder-val="{{ false }}"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.8)" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="9" cy="10" r="1.5"></circle><path d="M21 16l-5-5-8 8"></path></svg></sc-if>
+    <sc-if value="{{ pvHasPrev }}" hint-placeholder-val="{{ false }}"><button onClick="{{ pvPrev }}" aria-label="{{ t.prev }}" style="position: absolute; left: 6px; top: 50%; margin-top: -24px; width: 48px; height: 48px; border: 0; border-radius: 24px; background: rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.5" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button></sc-if>
+    <sc-if value="{{ pvHasNext }}" hint-placeholder-val="{{ false }}"><button onClick="{{ pvNext }}" aria-label="{{ t.next }}" style="position: absolute; right: 6px; top: 50%; margin-top: -24px; width: 48px; height: 48px; border: 0; border-radius: 24px; background: rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button></sc-if>
+  </div>
+  <div style="padding: 16px; flex: 1; overflow-y: auto">
+    <div style="font-size: 30px; font-weight: 700">{{ pv.size }}</div>
+    <div style="font-size: 17px; margin-top: 4px">{{ pv.what }}</div>
+    <div style="font-size: 17px; color: #C7C7CC">{{ pv.when }}</div>
+    <sc-if value="{{ pv.hasNote }}" hint-placeholder-val="{{ false }}"><div style="font-size: 15px; color: #C7C7CC; margin-top: 8px">{{ pv.note }}</div></sc-if>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 12px 16px 40px">
+    <button onClick="{{ pvKeep }}" style="border: 0; background: #1F7A3A; color: #FFFFFF; border-radius: 14px; min-height: 56px; font: inherit; font-size: 19px; font-weight: 700">{{ t.keep }}</button>
+    <button onClick="{{ pvMark }}" style="border: 0; background: #D70015; color: #FFFFFF; border-radius: 14px; min-height: 56px; font: inherit; font-size: 19px; font-weight: 700">{{ pvMarkLabel }}</button>
+  </div>
+</div>
+</sc-if>
+
+<!-- ============ ONE BY ONE: CHOOSE ============ -->
+<sc-if value="{{ isSwipeHome }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; overflow-y: auto; padding: 56px 16px 190px; box-sizing: border-box">
+  <h1 style="margin: 0 0 6px; font-size: 34px; line-height: 41px; font-weight: 700">{{ t.obo }}</h1>
+  <p style="margin: 0 0 16px; color: #48484A">{{ t.oboIntro }}</p>
+  <button onClick="{{ startLargest }}" style="width: 100%; border: 0; background: #0060DF; color: #FFFFFF; border-radius: 18px; padding: 18px; text-align: left; font: inherit">
+    <span style="display: block; font-size: 15px; font-weight: 600; opacity: 0.9">{{ t.bestStart }}</span>
+    <span style="display: block; font-size: 22px; font-weight: 700; margin-top: 2px">{{ t.biggestFirst }}</span>
+    <span style="display: block; font-size: 15px; margin-top: 4px">{{ t.biggestFirstSub }}</span>
+  </button>
+  <button onClick="{{ startRandom }}" style="width: 100%; margin-top: 12px; border: 0; background: #FFFFFF; border-radius: 18px; padding: 16px 18px; text-align: left; font: inherit; color: inherit; display: flex; justify-content: space-between; align-items: center; min-height: 64px">
+    <span><span style="display: block; font-weight: 700">{{ t.surprise }}</span><span style="display: block; font-size: 15px; color: #48484A">{{ t.surpriseSub }}</span></span>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8E8E93" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+  </button>
+  <h2 style="margin: 24px 4px 8px; font-size: 22px; font-weight: 700">{{ t.pickYear }}</h2>
+  <div style="background: #FFFFFF; border-radius: 18px; overflow: hidden">
+    <sc-for list="{{ years }}" as="y" hint-placeholder-count="6">
+      <button onClick="{{ y.go }}" style="width: 100%; border: 0; border-bottom: 1px solid #E5E5EA; background: #FFFFFF; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; font: inherit; color: inherit; text-align: left; min-height: 56px">
+        <span style="font-weight: 700">{{ y.label }}</span><span style="color: #48484A; font-size: 15px">{{ y.sub }} ›</span>
+      </button>
+      <sc-if value="{{ y.hasHighlight }}" hint-placeholder-val="{{ false }}">
+        <button onClick="{{ startNov }}" style="width: 100%; border: 0; border-bottom: 1px solid #E5E5EA; background: #FFF4E5; padding: 10px 16px 10px 32px; display: flex; justify-content: space-between; align-items: center; font: inherit; color: inherit; text-align: left; min-height: 56px">
+          <span><span style="display: block; font-weight: 700">{{ t.nov }}</span><span style="display: block; font-size: 15px; color: #7A4300">{{ t.biggestMonth }}</span></span><span style="color: #48484A; font-size: 15px">19.7 GB ›</span>
+        </button>
+      </sc-if>
+    </sc-for>
+  </div>
+  <div style="background: #FFFFFF; border-radius: 18px; margin-top: 16px; overflow: hidden">
+    <label style="display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid #E5E5EA; min-height: 52px; box-sizing: border-box"><span>{{ t.videosOnly }}</span><input type="checkbox" checked="{{ videoOnlyDeck }}" onChange="{{ toggleVideoDeck }}" style="width: 26px; height: 26px; accent-color: #1F7A3A"></label>
+    <label style="display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; min-height: 52px; box-sizing: border-box"><span>{{ t.skipFav }}</span><input type="checkbox" checked="{{ skipFav }}" onChange="{{ toggleSkipFav }}" style="width: 26px; height: 26px; accent-color: #1F7A3A"></label>
+  </div>
+</div>
+</sc-if>
+
+<!-- ============ ONE BY ONE: CARDS ============ -->
+<sc-if value="{{ isDeck }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: #F2F2F7; display: flex; flex-direction: column">
+  <div style="height: 104px; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 8px 8px">
+    <button onClick="{{ closeDeck }}" style="border: 0; background: none; color: #0060DF; font: inherit; font-size: 17px; min-height: 44px; padding: 0 10px">{{ t.close }}</button>
+    <div style="text-align: center; padding-bottom: 4px"><div style="font-weight: 700">{{ deckTitle }}</div><div style="font-size: 15px; color: #48484A">{{ deckProgress }}</div></div>
+    <button onClick="{{ undo }}" disabled="{{ undoDisabled }}" style="border: 0; background: none; font: inherit; font-size: 17px; color: {{ undoColor }}; min-height: 44px; padding: 0 10px; display: flex; align-items: center; gap: 4px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"></path></svg>{{ t.undo }}</button>
+  </div>
+  <div style="height: 6px; margin: 0 20px; border-radius: 3px; background: #E3E3E8; overflow: hidden"><div style="height: 6px; background: #48484A; {{ deckBarStyle }}"></div></div>
+
+  <sc-if value="{{ hasCard }}" hint-placeholder-val="{{ true }}">
+    <div style="flex: 1; position: relative; margin: 14px 20px 0">
+      <div onPointerDown="{{ down }}" onPointerMove="{{ move }}" onPointerUp="{{ up }}" onPointerCancel="{{ up }}" style="position: absolute; inset: 0; border-radius: 22px; overflow: hidden; background: {{ card.tone }}; touch-action: none; cursor: grab; user-select: none; box-shadow: 0 6px 20px rgba(0,0,0,0.18); {{ cardStyle }}">
+        <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center">
+          <sc-if value="{{ card.isVideo }}" hint-placeholder-val="{{ true }}"><span style="width: 76px; height: 76px; border-radius: 38px; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center"><svg width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="#FFFFFF"></path></svg></span></sc-if>
+          <sc-if value="{{ card.isPhoto }}" hint-placeholder-val="{{ false }}"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.8)" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="9" cy="10" r="1.5"></circle><path d="M21 16l-5-5-8 8"></path></svg></sc-if>
+        </div>
+        <div style="position: absolute; top: 28px; right: 22px; transform: rotate(12deg); border: 4px solid #FFFFFF; background: #D70015; color: #FFFFFF; font-weight: 800; font-size: 28px; padding: 2px 12px; border-radius: 8px; opacity: {{ markOpacity }}">{{ t.stampDelete }}</div>
+        <div style="position: absolute; top: 28px; left: 22px; transform: rotate(-12deg); border: 4px solid #FFFFFF; background: #1F7A3A; color: #FFFFFF; font-weight: 800; font-size: 28px; padding: 2px 12px; border-radius: 8px; opacity: {{ keepOpacity }}">{{ t.stampKeep }}</div>
+        <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 40px 18px 16px; background: linear-gradient(to top, rgba(0,0,0,0.75), rgba(0,0,0,0)); color: #FFFFFF">
+          <div style="display: flex; align-items: center; gap: 8px"><span style="font-size: 30px; font-weight: 800">{{ card.size }}</span>
+            <sc-if value="{{ card.fav }}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="#FFFFFF" role="img" aria-label="{{ t.favWord }}"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"></path></svg></sc-if>
+          </div>
+          <div style="font-size: 17px">{{ card.what }}</div>
+          <div style="font-size: 15px">{{ card.when }}</div>
+        </div>
+      </div>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 18px 20px 4px">
+      <button onClick="{{ doMark }}" style="border: 0; background: #D70015; color: #FFFFFF; border-radius: 16px; min-height: 60px; font: inherit; font-size: 20px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg>{{ t.delete }}</button>
+      <button onClick="{{ doKeep }}" style="border: 0; background: #1F7A3A; color: #FFFFFF; border-radius: 16px; min-height: 60px; font: inherit; font-size: 20px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>{{ t.keep }}</button>
+    </div>
+    <div style="display: flex; justify-content: center; gap: 8px">
+      <button onClick="{{ doSkip }}" style="border: 0; background: none; color: #0060DF; font: inherit; min-height: 44px; padding: 0 12px">{{ t.skip }}</button>
+      <button onClick="{{ openCard }}" style="border: 0; background: none; color: #0060DF; font: inherit; min-height: 44px; padding: 0 12px">{{ t.closer }}</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ deckDone }}" hint-placeholder-val="{{ false }}">
+    <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center">
+      <div style="font-size: 26px; font-weight: 700">{{ deckDoneTitle }}</div>
+      <div style="color: #48484A; margin-top: 8px">{{ deckSummary }}</div>
+      <button onClick="{{ goReview }}" style="margin-top: 24px; width: 100%; border: 0; background: #0060DF; color: #FFFFFF; border-radius: 14px; min-height: 56px; font: inherit; font-size: 19px; font-weight: 700">{{ t.checkList }}</button>
+      <button onClick="{{ closeDeck }}" style="margin-top: 8px; border: 0; background: none; color: #0060DF; min-height: 48px; font: inherit">{{ t.pickElse }}</button>
+    </div>
+  </sc-if>
+  <div style="text-align: center; font-size: 15px; color: #48484A; padding: 8px 0 34px">{{ deckMarkedLabel }}</div>
+</div>
+</sc-if>
+
+<!-- ============ DELETE LIST ============ -->
+<sc-if value="{{ isReview }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; display: flex; flex-direction: column">
+  <div style="padding: 52px 8px 0">
+    <button onClick="{{ backFromReview }}" style="border: 0; background: none; color: #0060DF; font: inherit; font-size: 17px; display: flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>{{ t.back }}</button>
+  </div>
+  <div style="padding: 0 16px">
+    <h1 style="margin: 0; font-size: 34px; line-height: 41px; font-weight: 700">{{ t.deleteList }}</h1>
+    <div style="font-size: 17px; color: #48484A; margin-top: 4px">{{ reviewTotal }}</div>
+    <sc-for list="{{ notes }}" as="n" hint-placeholder-count="2">
+      <div style="display: flex; gap: 10px; align-items: flex-start; background: #FFF8EC; border-radius: 12px; padding: 10px 12px; margin-top: 10px; font-size: 15px; color: #5C4310">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8A5A00" stroke-width="2.2" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16.5v.5"></path></svg><span>{{ n.text }}</span>
+      </div>
+    </sc-for>
+  </div>
+  <div style="flex: 1; overflow-y: auto; padding: 12px 16px 150px">
+    <sc-if value="{{ hasMarked }}" hint-placeholder-val="{{ true }}">
+      <div style="background: #FFFFFF; border-radius: 18px; overflow: hidden">
+        <sc-for list="{{ markedTiles }}" as="m" hint-placeholder-count="5">
+          <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid #E5E5EA">
+            <button onClick="{{ m.open }}" aria-label="{{ t.closer }}" style="border: 0; padding: 0; width: 56px; height: 56px; border-radius: 10px; flex: none; background: {{ m.tone }}"></button>
+            <div style="flex: 1; min-width: 0"><div style="font-weight: 700">{{ m.size }}</div><div style="font-size: 15px; color: #48484A">{{ m.what }}</div></div>
+            <button onClick="{{ m.unmark }}" style="border: 1px solid #C7C7CC; background: #FFFFFF; color: #1C1C1E; border-radius: 12px; min-height: 44px; padding: 0 12px; font: inherit; font-size: 15px; font-weight: 600">{{ t.keepIt }}</button>
+          </div>
+        </sc-for>
+      </div>
+    </sc-if>
+    <sc-if value="{{ noMarked }}" hint-placeholder-val="{{ false }}">
+      <div style="text-align: center; padding: 60px 20px; color: #48484A">{{ t.emptyList }}</div>
+    </sc-if>
+  </div>
+  <sc-if value="{{ hasMarked }}" hint-placeholder-val="{{ true }}">
+    <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 16px 36px; background: rgba(242,242,247,0.97); border-top: 1px solid #E5E5EA">
+      <button onClick="{{ askConfirm }}" style="width: 100%; border: 0; background: #D70015; color: #FFFFFF; border-radius: 14px; min-height: 56px; font: inherit; font-size: 19px; font-weight: 700">{{ deleteLabel }}</button>
+    </div>
+  </sc-if>
+</div>
+</sc-if>
+
+<!-- ============ DONE ============ -->
+<sc-if value="{{ isDone }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; overflow-y: auto; padding: 84px 20px 40px; box-sizing: border-box">
+  <div style="width: 64px; height: 64px; border-radius: 32px; background: #1F7A3A; display: flex; align-items: center; justify-content: center"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></div>
+  <h1 style="margin: 16px 0 8px; font-size: 30px; line-height: 1.2; font-weight: 700">{{ doneTitle }}</h1>
+  <p style="margin: 0; font-size: 17px">{{ t.doneBody }}</p>
+  <div style="background: #FFFFFF; border-radius: 18px; padding: 16px; margin-top: 20px">
+    <div style="font-weight: 700; font-size: 19px">{{ t.needNow }}</div>
+    <p style="margin: 6px 0 10px; font-size: 15px; color: #48484A">{{ doneSpace }}</p>
+    <ol style="margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px">
+      <li>{{ t.step1 }}</li>
+      <li>{{ t.step2 }}</li>
+      <li>{{ t.step3 }}</li>
+      <li>{{ t.step4 }}</li>
+    </ol>
+    <p style="margin: 12px 0 0; font-size: 15px; color: #48484A">{{ t.deleteAllWarn }}</p>
+  </div>
+  <button style="width: 100%; margin-top: 20px; border: 0; background: #0060DF; color: #FFFFFF; border-radius: 14px; min-height: 56px; font: inherit; font-size: 19px; font-weight: 700">{{ t.openPhotos }}</button>
+  <button onClick="{{ goOverview }}" style="width: 100%; margin-top: 8px; border: 0; background: none; color: #0060DF; min-height: 48px; font: inherit">{{ t.later }}</button>
+</div>
+</sc-if>
+
+<!-- ============ DELETE LIST BAR + TAB BAR ============ -->
+<sc-if value="{{ showTabs }}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; left: 0; right: 0; bottom: 0">
+  <sc-if value="{{ showMarkedBar }}" hint-placeholder-val="{{ false }}">
+    <div style="margin: 0 12px 8px; background: #1C1C1E; color: #FFFFFF; border-radius: 16px; display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 16px; box-shadow: 0 4px 14px rgba(0,0,0,0.2); gap: 8px">
+      <span style="line-height: 1.25"><span style="display: block; font-size: 13px; opacity: 0.85">{{ t.deleteListShort }}</span><span style="display: block; font-weight: 700">{{ markedBarLabel }}</span></span>
+      <button onClick="{{ goReview }}" style="border: 0; background: #FFFFFF; color: #1C1C1E; border-radius: 12px; min-height: 44px; padding: 0 14px; font: inherit; font-size: 16px; font-weight: 700">{{ t.checkDelete }}</button>
+    </div>
+  </sc-if>
+  <nav style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: rgba(249,249,251,0.97); border-top: 1px solid #D1D1D6; padding: 6px 0 30px">
+    <sc-for list="{{ tabs }}" as="tb" hint-placeholder-count="3">
+      <button onClick="{{ tb.go }}" style="border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; color: {{ tb.color }}">
+        <sc-if value="{{ tb.isOverview }}" hint-placeholder-val="{{ true }}"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"></path><path d="M10 20v-6h4v6"></path></svg></sc-if>
+        <sc-if value="{{ tb.isLargest }}" hint-placeholder-val="{{ false }}"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h6"></path></svg></sc-if>
+        <sc-if value="{{ tb.isSwipe }}" hint-placeholder-val="{{ false }}"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="4" width="12" height="16" rx="2"></rect><path d="M3 7v10M21 7v10"></path></svg></sc-if>
+        <span>{{ tb.label }}</span>
+      </button>
+    </sc-for>
+  </nav>
+</div>
+</sc-if>
+
+<sc-if value="{{ showToast }}" hint-placeholder-val="{{ false }}">
+  <div role="status" style="position: absolute; left: 12px; right: 12px; background: #3A3A3C; color: #FFFFFF; border-radius: 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 16px; font-size: 16px; box-shadow: 0 4px 14px rgba(0,0,0,0.25); {{ toastPos }}">
+    <span>{{ toastText }}</span>
+    <sc-if value="{{ toastHasUndo }}" hint-placeholder-val="{{ true }}"><button onClick="{{ toastUndo }}" style="border: 0; background: none; color: #8EC2FF; font: inherit; font-weight: 700; min-height: 44px; padding: 0 14px; flex: none">{{ t.undo }}</button></sc-if>
+  </div>
+</sc-if>
+
+<!-- ============ SHEETS ============ -->
+<sc-if value="{{ sheetMore }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(0,0,0,0.4); display: flex; flex-direction: column; justify-content: flex-end">
+  <div style="background: #F2F2F7; border-radius: 22px 22px 0 0; height: 770px; display: flex; flex-direction: column">
+    <div style="padding: 10px 16px 0">
+      <div style="width: 36px; height: 5px; border-radius: 3px; background: #C7C7CC; margin: 0 auto 8px"></div>
+      <div style="display: flex; justify-content: space-between; align-items: center"><button onClick="{{ clearFilters }}" style="border: 0; background: none; color: #0060DF; font: inherit; min-height: 44px">{{ t.reset }}</button><span style="font-weight: 700">{{ t.moreOptions }}</span><button onClick="{{ closeSheet }}" style="border: 0; background: none; color: #0060DF; font: inherit; font-weight: 700; min-height: 44px">{{ t.done }}</button></div>
+    </div>
+    <div style="flex: 1; overflow-y: auto; padding: 4px 16px 12px">
+      <div style="font-size: 15px; color: #48484A; margin: 12px 4px 6px">{{ t.order }}</div>
+      <div style="background: #FFFFFF; border-radius: 14px; overflow: hidden">
+        <sc-for list="{{ sortOptions }}" as="o" hint-placeholder-count="4">
+          <button onClick="{{ o.pick }}" style="width: 100%; border: 0; border-bottom: 1px solid #E5E5EA; background: none; display: flex; justify-content: space-between; align-items: center; padding: 0 14px; min-height: 48px; font: inherit; color: inherit; text-align: left"><span>{{ o.label }}</span><sc-if value="{{ o.on }}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0060DF" stroke-width="2.8" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></button>
+        </sc-for>
+      </div>
+      <div style="font-size: 15px; color: #48484A; margin: 16px 4px 6px">{{ t.groupTitle }}</div>
+      <div style="background: #FFFFFF; border-radius: 14px; overflow: hidden">
+        <sc-for list="{{ groupOptions }}" as="o" hint-placeholder-count="5">
+          <button onClick="{{ o.pick }}" style="width: 100%; border: 0; border-bottom: 1px solid #E5E5EA; background: none; display: flex; justify-content: space-between; align-items: center; padding: 0 14px; min-height: 48px; font: inherit; color: inherit; text-align: left"><span>{{ o.label }}</span><sc-if value="{{ o.on }}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0060DF" stroke-width="2.8" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></button>
+        </sc-for>
+      </div>
+      <sc-for list="{{ filterGroups }}" as="g" hint-placeholder-count="5">
+        <div style="font-size: 15px; color: #48484A; margin: 16px 4px 6px">{{ g.title }}</div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap">
+          <sc-for list="{{ g.options }}" as="o" hint-placeholder-count="3">
+            <button onClick="{{ o.pick }}" style="border: 1px solid #C7C7CC; border-radius: 12px; padding: 0 14px; min-height: 44px; font: inherit; font-size: 15px; {{ o.style }}">{{ o.label }}</button>
+          </sc-for>
+        </div>
+        <sc-if value="{{ g.isAgeCustom }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; gap: 10px; margin-top: 10px; background: #FFFFFF; border-radius: 14px; padding: 10px 12px">
+            <label style="display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: #48484A; flex: 1">{{ t.from }}<select onChange="{{ setFromYear }}" value="{{ fromYear }}" style="font: inherit; font-size: 17px; padding: 8px; border-radius: 10px; border: 1px solid #C7C7CC; background: #FFFFFF; color: #1C1C1E"><sc-for list="{{ yearOpts }}" as="yo" hint-placeholder-count="6"><option value="{{ yo }}">{{ yo }}</option></sc-for></select></label>
+            <label style="display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: #48484A; flex: 1">{{ t.to }}<select onChange="{{ setToYear }}" value="{{ toYear }}" style="font: inherit; font-size: 17px; padding: 8px; border-radius: 10px; border: 1px solid #C7C7CC; background: #FFFFFF; color: #1C1C1E"><sc-for list="{{ yearOpts }}" as="yo" hint-placeholder-count="6"><option value="{{ yo }}">{{ yo }}</option></sc-for></select></label>
+          </div>
+        </sc-if>
+      </sc-for>
+      <div style="font-size: 15px; color: #48484A; margin: 16px 4px 6px">{{ t.extras }}</div>
+      <div style="background: #FFFFFF; border-radius: 14px; overflow: hidden">
+        <button onClick="{{ markAllShown }}" style="width: 100%; border: 0; border-bottom: 1px solid #E5E5EA; background: none; padding: 0 14px; min-height: 48px; font: inherit; color: #B00012; text-align: left">{{ markAllLabel }}</button>
+        <button onClick="{{ saveShortcut }}" disabled="{{ cantSave }}" style="width: 100%; border: 0; background: none; padding: 0 14px; min-height: 48px; font: inherit; color: #0060DF; text-align: left; {{ saveStyle }}">{{ t.saveHome }}</button>
+      </div>
+    </div>
+    <div style="padding: 12px 16px 34px; border-top: 1px solid #E5E5EA">
+      <button onClick="{{ closeSheet }}" style="width: 100%; border: 0; background: #0060DF; color: #FFFFFF; border-radius: 14px; min-height: 54px; font: inherit; font-size: 18px; font-weight: 700">{{ showResultsLabel }}</button>
+    </div>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ sheetPlan }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(0,0,0,0.4); display: flex; flex-direction: column; justify-content: flex-end">
+  <div style="background: #F2F2F7; border-radius: 22px 22px 0 0; padding: 10px 16px 36px">
+    <div style="width: 36px; height: 5px; border-radius: 3px; background: #C7C7CC; margin: 0 auto 12px"></div>
+    <div style="font-size: 22px; font-weight: 700">{{ t.planTitle }}</div>
+    <p style="margin: 6px 0 12px; color: #48484A; font-size: 15px">{{ t.planBody }}</p>
+    <div style="background: #FFFFFF; border-radius: 14px; overflow: hidden">
+      <sc-for list="{{ planOptions }}" as="o" hint-placeholder-count="5">
+        <button onClick="{{ o.pick }}" style="width: 100%; border: 0; border-bottom: 1px solid #E5E5EA; background: none; display: flex; justify-content: space-between; align-items: center; padding: 0 14px; min-height: 50px; font: inherit; color: inherit; text-align: left"><span>{{ o.label }}</span><sc-if value="{{ o.on }}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0060DF" stroke-width="2.8" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></button>
+      </sc-for>
+    </div>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ sheetConfirm }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(0,0,0,0.4); display: flex; flex-direction: column; justify-content: flex-end">
+  <div style="background: #FFFFFF; border-radius: 22px 22px 0 0; padding: 10px 20px 36px">
+    <div style="width: 36px; height: 5px; border-radius: 3px; background: #C7C7CC; margin: 0 auto 16px"></div>
+    <div style="font-size: 26px; line-height: 1.25; font-weight: 700">{{ confirmTitle }}</div>
+    <div style="margin-top: 6px; color: #48484A">{{ confirmBreakdown }}</div>
+    <p style="margin: 14px 0 0">{{ t.confirmBody }}</p>
+    <sc-if value="{{ confirmHasOthers }}" hint-placeholder-val="{{ false }}">
+      <p style="margin: 10px 0 0; color: #48484A; font-size: 15px">{{ t.confirmOthers }}</p>
+    </sc-if>
+    <button onClick="{{ toAlert }}" style="width: 100%; margin-top: 20px; border: 0; background: #D70015; color: #FFFFFF; border-radius: 14px; min-height: 56px; font: inherit; font-size: 19px; font-weight: 700">{{ confirmButton }}</button>
+    <button onClick="{{ closeSheet }}" style="width: 100%; margin-top: 8px; border: 0; background: #F2F2F7; color: #1C1C1E; border-radius: 14px; min-height: 56px; font: inherit; font-size: 19px; font-weight: 600">{{ t.cancel }}</button>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ sheetAlert }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(0,0,0,0.45); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px">
+  <div style="color: #FFFFFF; font-size: 13px; font-weight: 600; text-align: center; padding: 0 30px">{{ t.secondCheck }}</div>
+  <div style="width: 270px; background: #F2F2F2; border-radius: 14px; overflow: hidden; text-align: center">
+    <div style="padding: 18px 16px 16px">
+      <div style="font-size: 17px; font-weight: 600">{{ alertTitle }}</div>
+      <div style="font-size: 13px; margin-top: 4px">{{ t.alertBody }}</div>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid #C8C8CC">
+      <button onClick="{{ closeSheet }}" style="border: 0; border-right: 1px solid #C8C8CC; background: none; min-height: 44px; font: inherit; font-size: 17px; color: #0060DF">{{ t.dontAllow }}</button>
+      <button onClick="{{ doDelete }}" style="border: 0; background: none; min-height: 44px; font: inherit; font-size: 17px; font-weight: 600; color: #D70015">{{ t.delete }}</button>
+    </div>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ sheetWarn }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(0,0,0,0.4); display: flex; flex-direction: column; justify-content: flex-end">
+  <div style="background: #FFFFFF; border-radius: 22px 22px 0 0; padding: 10px 20px 36px">
+    <div style="width: 36px; height: 5px; border-radius: 3px; background: #C7C7CC; margin: 0 auto 16px"></div>
+    <div style="font-size: 22px; font-weight: 700">{{ t.warnTitle }}</div>
+    <p style="margin: 8px 0 0">{{ t.warnBody }}</p>
+    <button onClick="{{ warnMark }}" style="width: 100%; margin-top: 20px; border: 0; background: #D70015; color: #FFFFFF; border-radius: 14px; min-height: 56px; font: inherit; font-size: 19px; font-weight: 700">{{ t.warnMark }}</button>
+    <button onClick="{{ warnKeep }}" style="width: 100%; margin-top: 8px; border: 0; background: #F2F2F7; color: #1C1C1E; border-radius: 14px; min-height: 56px; font: inherit; font-size: 19px; font-weight: 600">{{ t.keepIt }}</button>
+  </div>
+</div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["welcome","overview","largest","deck","review","confirm"],"default":"overview"},"locale":{"editor":"enum","options":["en","zh"],"default":"en"},"scanning":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const start = (props && props.start) || 'overview';
+    const pre = {};
+    const preOld = {};
+    if (start === 'largest') { pre.a2 = true; pre.a6 = true; }
+    if (start === 'review' || start === 'confirm') { pre.a1 = true; pre.a2 = true; pre.a3 = true; pre.a6 = true; pre.a10 = true; preOld.a2 = true; }
+    this.state = {
+      screen: start === 'confirm' ? 'review' : start,
+      sheet: start === 'confirm' ? 'confirm' : null,
+      lib: 'all', sort: 'sizeDesc', group: 'none', f: this.emptyFilters(),
+      marked: pre, markedOld: preOld, kept: {}, tippedAdd: start === 'largest' || start === 'review' || start === 'confirm',
+      previewId: null, previewList: [], prevScreen: 'largest', reviewFrom: 'overview',
+      deckIds: [], deckIdx: 0, deckHist: [], deckKey: null, warned: false,
+      videoOnlyDeck: false, skipFav: true, dx: 0, dragging: false,
+      deletedGB: 0, deletedN: 0, lastN: 0, lastGB: 0, plan: null, shortcuts: [], toast: null
+    };
+    if (start === 'deck') { this.state.deckIds = this.buildDeck('nov', this.state); this.state.deckKey = 'nov'; }
+  }
+
+  zh() { return this.props.locale === 'zh'; }
+
+  strings() {
+    const EN = {
+      welcome: 'Welcome', welcomeBody: 'See which photos and videos take up the most iCloud space, and choose what to delete.',
+      welcomePrivacy: 'Your photos stay on your iPhone. Nothing is sent anywhere.',
+      welcomeAccess: 'Next, your iPhone will ask about access to your photos. Tap Allow Full Access so the app can see your whole library.',
+      limitAccess: 'Limit Access…', allowFull: 'Allow Full Access', continue: 'Continue',
+      home: 'Home', scanTitle: 'Looking through your photos…', scanBody: 'This takes about a minute. You can start now, because the biggest items are already here.',
+      useLead: 'Your photos and videos use', useTail: 'of your iCloud storage.',
+      ownLabel: 'Your own photos and videos', sharedLabel: 'Shared Library', sharedNote: '(you set it up, so it counts for you)',
+      deletedBody: "They still take up space until they're gone. That happens on its own after 30 days.", freeNow: 'Free up the space now',
+      startKicker: 'Start here', startTitle: 'Look at your 100 biggest items', startBody: 'Together they use 37.2 GB. Most of them are videos.', showMe: 'Show me',
+      moreIdeas: 'More ideas', homeFoot: 'Nothing gets deleted until you check your delete list and say yes. Even then, you can get things back from Recently Deleted for 30 days.',
+      biggest: 'Biggest', moreOptions: 'More options', show: 'Show', date: 'Date',
+      anyTime: 'Any time', inLast: 'In the last…', d7: '7 days', d30: '30 days', d1y: 'Year', olderThan: 'Older than…', o1: '1 year', o2: '2 years', o5: '5 years', pickYears: 'Pick years…',
+      reset: 'Reset', tapHint: 'Sample items. Tap a picture to see it bigger.', noMatch: 'Nothing matches these choices.', showAll: 'Show everything',
+      back: 'Back', prev: 'Previous', next: 'Next', keep: 'Keep', delete: 'Delete', favWord: 'Favourite',
+      obo: 'One by one', oboIntro: 'See one photo or video at a time, then pick Delete or Keep. Nothing is deleted until you check your list.',
+      bestStart: 'Best place to start', biggestFirst: 'Biggest first', biggestFirstSub: 'Start with the things that take up the most space.',
+      surprise: 'Surprise me', surpriseSub: 'A random mix from any year.', pickYear: 'Or pick a year', nov: 'November 2026', biggestMonth: 'Your biggest month',
+      videosOnly: 'Videos only', skipFav: 'Skip my favourites',
+      close: 'Close', undo: 'Undo', skip: 'Not sure, skip', closer: 'See it bigger', stampDelete: 'DELETE', stampKeep: 'KEEP',
+      checkList: 'Check my delete list', pickElse: 'Pick something else',
+      deleteList: 'Your delete list', deleteListShort: 'Delete list', keepIt: 'Keep it', checkDelete: 'Check & delete',
+      emptyList: 'Your delete list is empty. Tap Delete on anything in Biggest or One by one and it will show up here.',
+      confirmBody: 'Changed your mind later? You can get them back from Recently Deleted in the Photos app for 30 days.',
+      confirmOthers: "Some were added by other people in your Shared Library. They'll disappear for everyone, and those people will get a notice.",
+      cancel: 'Cancel', secondCheck: 'Second check, shown by iPhone itself (wording approximate)',
+      alertBody: "They'll be moved to Recently Deleted on all your devices for 30 days.", dontAllow: "Don't Allow",
+      doneBody: "They're in Recently Deleted in the Photos app. If you change your mind, you can get them back there for 30 days. After that, they're removed for good.",
+      needNow: 'Need the space right now?', step1: 'Open the Photos app.', step2: 'Scroll to the bottom and tap Recently Deleted.', step3: 'Open it with Face ID or your passcode.', step4: 'Tap Select, tap the items you just deleted, then tap Delete.',
+      deleteAllWarn: "Only use Delete All if you're sure nothing else in there matters.", openPhotos: 'Open Photos', later: "I'll do it later",
+      planTitle: 'How much iCloud storage do you pay for?', planBody: 'You can find this in Settings. Tap your name, then iCloud. You can skip this.',
+      warnTitle: 'Sam added this one', warnBody: "It's in the Shared Library. Deleting it removes it for everyone, and Sam gets a notice. Only Sam can bring it back.", warnMark: 'Put it on the list anyway',
+      done: 'Done', order: 'Order', groupTitle: 'Group by year or month', from: 'From', to: 'To', extras: 'Handy extras', saveHome: 'Save these choices to Home'
+    };
+    const ZH = {
+      welcome: '歡迎使用', welcomeBody: '看看哪些照片和影片最佔 iCloud 空間，再決定要刪掉哪些。',
+      welcomePrivacy: '你的照片只留在 iPhone 上，不會傳送到任何地方。',
+      welcomeAccess: '接下來 iPhone 會詢問照片取用權限。請點「允許完整取用權」，這樣 App 才看得到你所有的照片。',
+      limitAccess: '限制取用…', allowFull: '允許完整取用權', continue: '繼續',
+      home: '首頁', scanTitle: '正在查看你的照片…', scanBody: '大約需要一分鐘。你現在就可以開始，最大的項目已經列出來了。',
+      useLead: '你的照片和影片用掉了', useTail: 'iCloud 儲存空間。',
+      ownLabel: '你自己的照片和影片', sharedLabel: '共享圖庫', sharedNote: '（由你建立，所以算在你的空間裡）',
+      deletedBody: '清除之前仍然佔用空間。30 天後會自動清除。', freeNow: '現在就釋放空間',
+      startKicker: '從這裡開始', startTitle: '看看你最大的 100 個項目', startBody: '加起來共 37.2 GB，大多是影片。', showMe: '帶我去看',
+      moreIdeas: '其他建議', homeFoot: '在你檢查刪除清單並確認之前，什麼都不會被刪除。就算刪了，30 天內也能從「最近刪除」救回來。',
+      biggest: '最大項目', moreOptions: '更多選項', show: '顯示', date: '日期',
+      anyTime: '不限時間', inLast: '最近…', d7: '7 天', d30: '30 天', d1y: '一年', olderThan: '早於…', o1: '1 年前', o2: '2 年前', o5: '5 年前', pickYears: '選擇年份…',
+      reset: '重設', tapHint: '以上為範例項目。點一下圖片可以放大查看。', noMatch: '沒有符合這些條件的項目。', showAll: '顯示全部',
+      back: '返回', prev: '上一個', next: '下一個', keep: '保留', delete: '刪除', favWord: '喜好項目',
+      obo: '逐一查看', oboIntro: '一次看一張照片或一支影片，再選「刪除」或「保留」。檢查清單之前，什麼都不會被刪除。',
+      bestStart: '最推薦的起點', biggestFirst: '從最大的開始', biggestFirstSub: '先看最佔空間的項目。',
+      surprise: '隨機看看', surpriseSub: '從各個年份隨機挑選。', pickYear: '或選一個年份', nov: '2026 年 11 月', biggestMonth: '你佔用最多的月份',
+      videosOnly: '只看影片', skipFav: '跳過喜好項目',
+      close: '關閉', undo: '還原', skip: '不確定，先跳過', closer: '放大看看', stampDelete: '刪除', stampKeep: '保留',
+      checkList: '檢查刪除清單', pickElse: '換別的看看',
+      deleteList: '刪除清單', deleteListShort: '刪除清單', keepIt: '保留', checkDelete: '檢查並刪除',
+      emptyList: '刪除清單是空的。在「最大項目」或「逐一查看」裡點「刪除」，項目就會出現在這裡。',
+      confirmBody: '之後改變主意？30 天內都可以在「照片」App 的「最近刪除」救回來。',
+      confirmOthers: '有些是共享圖庫裡其他人加入的。刪除後大家都看不到了，加入的人也會收到通知。',
+      cancel: '取消', secondCheck: '第二次確認，由 iPhone 系統顯示（文字僅供參考）',
+      alertBody: '這些項目會在你所有裝置上移到「最近刪除」，保留 30 天。', dontAllow: '不允許',
+      doneBody: '這些項目在「照片」App 的「最近刪除」裡。如果改變主意，30 天內都能救回來，之後就會永久刪除。',
+      needNow: '現在就需要空間嗎？', step1: '打開「照片」App。', step2: '捲到最下面，點「最近刪除」。', step3: '用 Face ID 或密碼打開。', step4: '點「選取」，選好剛剛刪除的項目，再點「刪除」。',
+      deleteAllWarn: '除非確定裡面其他東西都不需要，否則別用「全部刪除」。', openPhotos: '打開「照片」', later: '稍後再說',
+      planTitle: '你買了多少 iCloud 儲存空間？', planBody: '可以在「設定」裡查看：點你的名字，再點「iCloud」。這一步可以略過。',
+      warnTitle: '這是 Sam 加入的', warnBody: '它在共享圖庫裡。刪除後大家都看不到，Sam 也會收到通知。只有 Sam 能把它救回來。', warnMark: '還是加入清單',
+      done: '完成', order: '排序', groupTitle: '依年份或月份分組', from: '從', to: '到', extras: '其他功能', saveHome: '把這些條件存到首頁'
+    };
+    return this.zh() ? ZH : EN;
+  }
+
+  emptyFilters() { return { type: 'any', age: 'any', fromYear: 2021, toYear: 2023, minSize: 'any', minDur: 'any', addedBy: 'any', fav: 'include', status: 'unreviewed' }; }
+
+  items() {
+    return [
+      { id: 'a1', kind: 'video', sub: 'video', gb: 4.21, durS: 724, ts: 20261114, lib: 'sharedMine', fav: false, albums: 2, tone: '#4A5A7A' },
+      { id: 'a2', kind: 'video', sub: 'video', gb: 3.87, durS: 591, ts: 20230802, lib: 'personal', fav: false, albums: 0, tone: '#6B5A48' },
+      { id: 'a3', kind: 'video', sub: 'video', gb: 2.40, durS: 372, ts: 20261122, lib: 'sharedOthers', fav: true, albums: 0, tone: '#56705A' },
+      { id: 'a4', kind: 'video', sub: 'screenrec', gb: 1.96, durS: 1300, ts: 20240303, lib: 'personal', fav: false, albums: 0, tone: '#4F5D66' },
+      { id: 'a5', kind: 'video', sub: 'video', gb: 1.52, durS: 270, ts: 20221225, lib: 'sharedMine', fav: true, albums: 1, tone: '#7A4A4A' },
+      { id: 'a6', kind: 'video', sub: 'video', gb: 1.18, durS: 185, ts: 20261109, lib: 'personal', fav: false, albums: 0, tone: '#3F6B6B' },
+      { id: 'a7', kind: 'video', sub: 'video', gb: 0.94, durS: 161, ts: 20250530, lib: 'personal', fav: false, albums: 0, tone: '#6A5878' },
+      { id: 'a8', kind: 'video', sub: 'video', gb: 0.81, durS: 130, ts: 20261111, lib: 'sharedOthers', fav: false, albums: 0, tone: '#7A6A3F' },
+      { id: 'a13', kind: 'video', sub: 'video', gb: 0.66, durS: 640, ts: 20210707, lib: 'personal', fav: false, albums: 0, tone: '#4E6A84' },
+      { id: 'a14', kind: 'video', sub: 'screenrec', gb: 0.31, durS: 840, ts: 20220919, lib: 'personal', fav: false, albums: 0, tone: '#5A5F6E' },
+      { id: 'a9', kind: 'photo', sub: 'live', gb: 0.12, durS: 0, ts: 20261124, lib: 'personal', fav: false, albums: 1, tone: '#5B6E85' },
+      { id: 'a10', kind: 'photo', sub: 'raw', gb: 0.081, durS: 0, ts: 20240604, lib: 'personal', fav: false, albums: 0, tone: '#7D6650' },
+      { id: 'a11', kind: 'photo', sub: 'photo', gb: 0.024, durS: 0, ts: 20250215, lib: 'sharedMine', fav: false, albums: 0, tone: '#5E7A6C' },
+      { id: 'a12', kind: 'photo', sub: 'screenshot', gb: 0.006, durS: 0, ts: 20251001, lib: 'personal', fav: false, albums: 0, tone: '#6E6E78' }
+    ];
+  }
+
+  fmt(g) { if (g >= 1) return g.toFixed(1) + ' GB'; const mb = g * 1000; return (mb >= 10 ? Math.round(mb) : mb.toFixed(1)) + ' MB'; }
+  n(count, en1, enN, zhUnit) { return this.zh() ? count + ' ' + zhUnit : count + ' ' + (count === 1 ? en1 : enN); }
+  dateStr(ts) {
+    const y = Math.floor(ts / 10000), m = Math.floor(ts / 100) % 100, d = ts % 100;
+    if (this.zh()) return y + ' 年 ' + m + ' 月 ' + d + ' 日';
+    return d + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1] + ' ' + y;
+  }
+  monthLabel(ts) {
+    const y = Math.floor(ts / 10000), m = Math.floor(ts / 100) % 100;
+    return this.zh() ? y + ' 年 ' + m + ' 月' : ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1] + ' ' + y;
+  }
+  what(i) {
+    const zh = this.zh();
+    if (i.kind === 'video') {
+      const m = Math.round(i.durS / 60);
+      const len = zh ? (i.durS < 60 ? i.durS + ' 秒' : m + ' 分鐘') : (i.durS < 60 ? i.durS + ' sec' : m + ' min');
+      return (i.sub === 'screenrec' ? (zh ? '螢幕錄影' : 'Screen recording') : (zh ? '影片' : 'Video')) + ' · ' + len;
+    }
+    return zh ? { live: '原況照片', raw: '照片（高畫質）', screenshot: '截圖', photo: '照片' }[i.sub] : { live: 'Live photo', raw: 'Photo (high quality)', screenshot: 'Screenshot', photo: 'Photo' }[i.sub];
+  }
+  when(i) {
+    const zh = this.zh();
+    const tail = i.lib === 'personal' ? '' : (i.lib === 'sharedMine' ? (zh ? ' · 共享圖庫' : ' · Shared Library') : (zh ? ' · 共享圖庫，Sam 加入' : ' · Shared, added by Sam'));
+    return this.dateStr(i.ts) + tail;
+  }
+  byId(id) { return this.items().find((i) => i.id === id); }
+
+  applyFilters(xs, s) {
+    const f = s.f;
+    return xs.filter((i) => {
+      if (s.lib === 'personal' && i.lib !== 'personal') return false;
+      if (s.lib === 'shared' && i.lib === 'personal') return false;
+      if (f.status === 'unreviewed' && s.kept[i.id]) return false;
+      if (f.status === 'kept' && !s.kept[i.id]) return false;
+      if (f.type === 'video' && i.sub !== 'video') return false;
+      if (f.type === 'photo' && i.kind !== 'photo') return false;
+      if (['screenrec', 'screenshot'].includes(f.type) && i.sub !== f.type) return false;
+      const yr = Math.floor(i.ts / 10000);
+      if (f.age === 'l7' && i.ts < 20261121) return false;
+      if (f.age === 'l30' && i.ts < 20261029) return false;
+      if (f.age === 'l1y' && i.ts < 20251128) return false;
+      if (f.age === '1y' && i.ts > 20251128) return false;
+      if (f.age === '2y' && i.ts > 20241128) return false;
+      if (f.age === '5y' && i.ts > 20211128) return false;
+      if (f.age === 'custom' && (yr < Math.min(f.fromYear, f.toYear) || yr > Math.max(f.fromYear, f.toYear))) return false;
+      if (f.minSize !== 'any' && i.gb * 1000 < Number(f.minSize)) return false;
+      if (f.minDur !== 'any' && i.durS < Number(f.minDur) * 60) return false;
+      if (f.addedBy === 'me' && i.lib === 'sharedOthers') return false;
+      if (f.addedBy === 'others' && i.lib !== 'sharedOthers') return false;
+      if (f.fav === 'exclude' && i.fav) return false;
+      return true;
+    });
+  }
+  sorter(sort) { return { sizeDesc: (a, b) => b.gb - a.gb, dateDesc: (a, b) => b.ts - a.ts, dateAsc: (a, b) => a.ts - b.ts, durDesc: (a, b) => b.durS - a.durS || b.gb - a.gb }[sort]; }
+  extras(s) {
+    const zh = this.zh(); const f = s.f; const L = [];
+    const T = (en, z) => zh ? z : en;
+    if (s.sort === 'dateDesc') L.push(T('newest first', '新的在前'));
+    if (s.sort === 'dateAsc') L.push(T('oldest first', '舊的在前'));
+    if (s.sort === 'durDesc') L.push(T('longest first', '長的在前'));
+    if (s.group !== 'none') L.push(s.group.startsWith('year') ? T('grouped by year', '依年份分組') : T('grouped by month', '依月份分組'));
+    if (s.lib === 'personal') L.push(T('only my own', '只看我自己的'));
+    if (s.lib === 'shared') L.push(T('only Shared Library', '只看共享圖庫'));
+    if (f.minSize !== 'any') L.push(f.minSize === '1000' ? T('over 1 GB', '超過 1 GB') : T('over ' + f.minSize + ' MB', '超過 ' + f.minSize + ' MB'));
+    if (f.minDur !== 'any') L.push(T('longer than ' + f.minDur + ' min', '超過 ' + f.minDur + ' 分鐘'));
+    if (f.addedBy === 'others') L.push(T('added by others', '其他人加入的'));
+    if (f.addedBy === 'me') L.push(T('added by me', '我加入的'));
+    if (f.fav === 'exclude') L.push(T('no favourites', '不含喜好項目'));
+    if (f.status === 'all') L.push(T('including ones I kept', '包含已保留的'));
+    if (f.status === 'kept') L.push(T('only ones I kept', '只看已保留的'));
+    return L;
+  }
+
+  deckTitleFor(key) {
+    const zh = this.zh();
+    if (key === 'nov') return zh ? '2026 年 11 月' : 'November 2026';
+    if (key === 'largest') return zh ? '從最大的開始' : 'Biggest first';
+    if (key === 'random') return zh ? '隨機看看' : 'Surprise me';
+    return zh ? key + ' 年' : String(key);
+  }
+  buildDeck(kind, s) {
+    let xs = this.items().filter((i) => !s.marked[i.id] && !s.kept[i.id]);
+    if (s.skipFav) xs = xs.filter((i) => !i.fav);
+    if (s.videoOnlyDeck) xs = xs.filter((i) => i.kind === 'video');
+    if (kind === 'nov') xs = xs.filter((i) => Math.floor(i.ts / 100) === 202611);
+    if (typeof kind === 'number') xs = xs.filter((i) => Math.floor(i.ts / 10000) === kind);
+    if (kind === 'random') xs = xs.slice().sort(() => Math.random() - 0.5); else xs = xs.slice().sort((a, b) => b.gb - a.gb);
+    return xs.map((i) => i.id);
+  }
+  startDeck(kind) { this.setState({ screen: 'deck', sheet: null, deckIds: this.buildDeck(kind, this.state), deckIdx: 0, deckHist: [], deckKey: kind, warned: false, dx: 0 }); }
+  decide(action) {
+    const s = this.state; const id = s.deckIds[s.deckIdx]; if (!id) return;
+    if (action === 'mark' && this.byId(id).lib === 'sharedOthers' && !s.warned) { this.setState({ sheet: 'warn', dx: 0, dragging: false }); return; }
+    const marked = { ...s.marked }; const kept = { ...s.kept };
+    if (action === 'mark') marked[id] = true;
+    if (action === 'keep') kept[id] = true;
+    this.setState({ marked, kept, deckIdx: s.deckIdx + 1, deckHist: [...s.deckHist, { id, action }], dx: 0, dragging: false, screen: 'deck' });
+  }
+  toast(text, noUndo) {
+    const snap = { marked: this.state.marked, kept: this.state.kept };
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.setState({ toast: null }), 10000);
+    return { text, snap, noUndo: !!noUndo };
+  }
+  setF(key, val) { this.setState({ f: { ...this.state.f, [key]: val } }); }
+  pill(on) { return on ? 'background: #1C1C1E; color: #FFFFFF; border-color: #1C1C1E;' : 'background: #FFFFFF; color: #1C1C1E;'; }
+
+  renderVals() {
+    const s = this.state; const all = this.items(); const t = this.strings(); const zh = this.zh();
+    const T = (en, z) => zh ? z : en;
+    const markedItems = all.filter((i) => s.marked[i.id]).sort((a, b) => b.gb - a.gb);
+    const markedGB = markedItems.reduce((acc, i) => acc + i.gb, 0);
+    const nItems = markedItems.length;
+    const items = (k) => this.n(k, 'item', 'items', '個項目');
+    const go = (screen) => () => this.setState({ screen, sheet: null });
+    const toggleMark = (id) => {
+      const marked = { ...this.state.marked };
+      if (marked[id]) { delete marked[id]; this.setState({ marked }); return; }
+      marked[id] = true;
+      if (!this.state.tippedAdd) this.setState({ marked, tippedAdd: true, toast: this.toast(T('Added to your delete list. Nothing is deleted yet.', '已加入刪除清單，還沒有真的刪除。'), true) });
+      else this.setState({ marked });
+    };
+
+    // Biggest
+    const list = this.applyFilters(all, s).slice().sort(this.sorter(s.sort));
+    const matchGB = list.reduce((acc, i) => acc + i.gb, 0);
+    const listIds = list.map((i) => i.id);
+    const mkRow = (i) => {
+      const on = !!s.marked[i.id];
+      return {
+        isRow: true, isHeader: false, size: this.fmt(i.gb), what: this.what(i), when: this.when(i), tone: i.tone, fav: i.fav,
+        isVideo: i.kind === 'video', isPhoto: i.kind !== 'video', notOn: !on,
+        rowBg: on ? 'background: #FFF1F2;' : '',
+        btnLabel: on ? T('✓ On list', '✓ 已加入') : t.delete,
+        btnStyle: on ? 'border: 0; background: #D70015; color: #FFFFFF;' : 'border: 1px solid #AEAEB2; background: #FFFFFF; color: #1C1C1E;',
+        markAria: on ? T('On your delete list. Tap to take it off.', '已在刪除清單中，點一下移除。') : T('Add to delete list', '加入刪除清單'),
+        toggle: () => toggleMark(i.id),
+        open: () => this.setState({ screen: 'preview', previewId: i.id, previewList: listIds, prevScreen: 'largest' })
+      };
+    };
+    let blocks = [];
+    if (s.group === 'none') blocks = list.map(mkRow);
+    else {
+      const byMonth = s.group.startsWith('month');
+      const groups = {};
+      list.forEach((i) => { const k = byMonth ? Math.floor(i.ts / 100) : Math.floor(i.ts / 10000); if (!groups[k]) groups[k] = { k, label: byMonth ? this.monthLabel(i.ts) : (zh ? Math.floor(i.ts / 10000) + ' 年' : String(Math.floor(i.ts / 10000))), items: [], gb: 0 }; groups[k].items.push(i); groups[k].gb += i.gb; });
+      Object.values(groups).sort((a, b) => s.group.endsWith('Size') ? b.gb - a.gb : b.k - a.k).forEach((g) => { blocks.push({ isHeader: true, isRow: false, label: g.label, total: this.fmt(g.gb) }); g.items.forEach((i) => blocks.push(mkRow(i))); });
+    }
+    const extras = this.extras(s);
+    const typeNames = zh ? { any: '全部', video: '影片', photo: '照片', screenrec: '螢幕錄影', screenshot: '截圖' } : { any: 'Everything', video: 'Videos', photo: 'Photos', screenrec: 'Screen recordings', screenshot: 'Screenshots' };
+    const ageNames = zh ? { any: '不限時間', l7: '最近 7 天', l30: '最近 30 天', l1y: '最近一年', '1y': '1 年以前', '2y': '2 年以前', '5y': '5 年以前' } : { any: 'Any time', l7: 'Last 7 days', l30: 'Last 30 days', l1y: 'Last year', '1y': 'Older than 1 year', '2y': 'Older than 2 years', '5y': 'Older than 5 years' };
+    const dateLabel = s.f.age === 'custom' ? Math.min(s.f.fromYear, s.f.toYear) + T(' to ', ' 到 ') + Math.max(s.f.fromYear, s.f.toYear) : ageNames[s.f.age];
+    const darkIf = (on) => on ? 'background: #1C1C1E; color: #FFFFFF; border-color: #1C1C1E;' : 'background: #FFFFFF; color: #1C1C1E;';
+    const opt = (key, pairs) => pairs.map(([v, label]) => ({ label, style: this.pill(s.f[key] === v), pick: () => this.setF(key, v) }));
+    const libOpt = [['all', T('Everything', '全部')], ['personal', T('Only my own', '只看我自己的')], ['shared', T('Only Shared Library', '只看共享圖庫')]].map(([v, label]) => ({ label, style: this.pill(s.lib === v), pick: () => this.setState({ lib: v }) }));
+    const filterGroups = [
+      { title: T('Date taken', '拍攝日期'), isAgeCustom: s.f.age === 'custom', options: opt('age', [['any', ageNames.any], ['l30', ageNames.l30], ['l1y', ageNames.l1y], ['1y', ageNames['1y']], ['5y', ageNames['5y']], ['custom', T('Pick years', '選擇年份')]]) },
+      { title: T('Whose photos', '誰的照片'), options: libOpt },
+      { title: T('Size', '大小'), options: opt('minSize', [['any', T('Any size', '不限')], ['100', T('Over 100 MB', '超過 100 MB')], ['1000', T('Over 1 GB', '超過 1 GB')]]) },
+      { title: T('Video length', '影片長度'), options: opt('minDur', [['any', T('Any length', '不限')], ['5', T('Over 5 min', '超過 5 分鐘')], ['10', T('Over 10 min', '超過 10 分鐘')]]) },
+      { title: T('In the Shared Library, added by', '共享圖庫裡由誰加入'), options: opt('addedBy', [['any', T('Anyone', '任何人')], ['me', T('Me', '我')], ['others', T('Other people', '其他人')]]) },
+      { title: T('Favourites', '喜好項目'), options: opt('fav', [['include', T('Show them', '顯示')], ['exclude', T('Hide them', '隱藏')]]) },
+      { title: T('Things I chose to keep', '我選擇保留的項目'), options: opt('status', [['unreviewed', T('Hide them', '隱藏')], ['all', T('Show them', '顯示')], ['kept', T('Only those', '只看這些')]]) }
+    ];
+    const cantSave = extras.length === 0 && s.f.type === 'any' && s.f.age === 'any';
+
+    // Preview
+    const pList = s.previewList.length ? s.previewList : [all[0].id];
+    const pIdx = Math.max(0, pList.indexOf(s.previewId));
+    const p = s.previewId ? this.byId(s.previewId) : all[0];
+    const fromDeck = s.prevScreen === 'deck';
+    const pvNote = [p.fav ? T('One of your favourites.', '這是你的喜好項目。') : '', p.albums ? T('In ' + p.albums + (p.albums === 1 ? ' album.' : ' albums.'), '在 ' + p.albums + ' 本相簿裡。') : ''].filter(Boolean).join(' ');
+    const pv = { tone: p.tone, size: this.fmt(p.gb), what: this.what(p), when: this.when(p), note: pvNote, hasNote: !!pvNote, isVideo: p.kind === 'video', isPhoto: p.kind !== 'video' };
+
+    // Deck
+    const cardId = s.deckIds[s.deckIdx]; const ci = cardId ? this.byId(cardId) : null;
+    const deckMarked = s.deckHist.filter((h) => h.action === 'mark').map((h) => this.byId(h.id));
+    const deckMarkedGB = deckMarked.reduce((acc, i) => acc + i.gb, 0);
+    const dx = s.dx;
+    const card = ci ? { tone: ci.tone, size: this.fmt(ci.gb), what: this.what(ci), when: this.when(ci), fav: ci.fav, isVideo: ci.kind === 'video', isPhoto: ci.kind !== 'video' } : { tone: '#888888', size: '', what: '', when: '', fav: false, isVideo: false, isPhoto: false };
+    const pct = s.deckIds.length ? Math.round(100 * s.deckIdx / s.deckIds.length) : 100;
+    const years = [[2026, '55.0 GB'], [2025, '58.9 GB'], [2024, '32.9 GB'], [2023, '34.3 GB'], [2022, '26.8 GB'], [2021, '40.2 GB']].map(([y, sub]) => ({ label: zh ? y + ' 年' : String(y), sub, hasHighlight: y === 2026, go: () => this.startDeck(y) }));
+
+    // Delete list
+    const favN = markedItems.filter((i) => i.fav).length;
+    const albN = markedItems.filter((i) => i.albums > 0).length;
+    const othN = markedItems.filter((i) => i.lib === 'sharedOthers').length;
+    const oldN = markedItems.filter((i) => s.markedOld[i.id]).length;
+    const vidN = markedItems.filter((i) => i.kind === 'video').length;
+    const phN = nItems - vidN;
+    const notes = [];
+    if (favN) notes.push({ text: T('Includes ' + favN + (favN === 1 ? ' favourite.' : ' favourites.'), '包含 ' + favN + ' 個喜好項目。') });
+    if (othN) notes.push({ text: T((othN === 1 ? '1 was' : othN + ' were') + ' added by someone else in your Shared Library. Deleting it removes it for everyone.', '其中 ' + othN + ' 個是共享圖庫裡其他人加入的。刪除後大家都看不到了。') });
+    if (albN) notes.push({ text: T(albN + (albN === 1 ? ' is' : ' are') + ' in an album and will disappear from it.', albN + ' 個在相簿裡，刪除後也會從相簿中消失。') });
+    if (oldN) notes.push({ text: T(oldN + (oldN === 1 ? ' was' : ' were') + ' added to this list on an earlier day.', oldN + ' 個是之前加入清單的。') });
+    const parts = [vidN ? this.n(vidN, 'video', 'videos', '支影片') : null, phN ? this.n(phN, 'photo', 'photos', '張照片') : null].filter(Boolean);
+    const breakdown = parts.join(T(' and ', '和')) + ' · ' + this.fmt(markedGB);
+
+    const tabs = [['overview', t.home], ['largest', t.biggest], ['swipeHome', t.obo]].map(([k, label]) => ({ label, go: go(k), isOverview: k === 'overview', isLargest: k === 'largest', isSwipe: k === 'swipeHome', color: s.screen === k ? '#0060DF' : '#636366' }));
+    const showList = (f, sort) => () => this.setState({ screen: 'largest', sheet: null, f: { ...this.emptyFilters(), ...f }, sort: sort || 'sizeDesc', group: 'none', lib: 'all' });
+    const wins = [
+      { title: T('Go through November 2026', '逐一查看 2026 年 11 月'), sub: T('Your biggest month: 240 items, 19.7 GB.', '你佔用最多的月份：240 個項目，19.7 GB。'), go: () => this.startDeck('nov') },
+      { title: T('Long videos', '長影片'), sub: T('26 videos over 10 minutes, 8.3 GB.', '26 支超過 10 分鐘的影片，8.3 GB。'), go: showList({ type: 'video', minDur: '10' }, 'durDesc') },
+      { title: T('Screen recordings', '螢幕錄影'), sub: T('326 recordings, 0.8 GB.', '326 段錄影，0.8 GB。'), go: showList({ type: 'screenrec' }) }
+    ].concat(s.shortcuts.map((sc) => ({ title: sc.title, sub: T('Saved by you', '你儲存的條件'), go: showList(sc.f, sc.sort) })));
+    const planOptions = [[null, T("I don't know", '我不知道')], [50, '50 GB'], [200, '200 GB'], [2000, '2 TB'], [6000, '6 TB'], [12000, '12 TB']].map(([v, label]) => ({ label, on: s.plan === v, pick: () => this.setState({ plan: v, sheet: null }) }));
+    const used = 289.7;
+    const planName = s.plan ? (s.plan >= 1000 ? s.plan / 1000 + ' TB' : s.plan + ' GB') : '';
+    const pctUsed = s.plan ? Math.round(100 * used / s.plan) : 0;
+    const planLine = s.plan ? (used > s.plan ? T("That's more than your whole " + planName + ' plan.', '這已經超過你整個 ' + planName + ' 方案了。') : T('Photos use ' + pctUsed + '% of your ' + planName + ' plan.', '照片用掉你 ' + planName + ' 方案的 ' + pctUsed + '%。')) : '';
+
+    return {
+      t, htmlLang: zh ? 'zh-Hant' : 'en', rootStyle: zh ? 'line-height: 1.5; letter-spacing: 0.02em;' : 'line-height: 1.35;',
+      scanning: !!this.props.scanning,
+      headline: this.props.scanning ? T('at least 221 GB', '至少 221 GB') : '289.7 GB',
+      hasPlan: !!s.plan, planLine, planBarStyle: 'width: ' + Math.min(100, pctUsed) + '%;' + (s.plan && used > s.plan ? ' background: #D70015;' : ''),
+      planButton: s.plan ? T('Change my plan (' + planName + ')', '更改方案（' + planName + '）') : T('How much storage do I pay for?', '我買了多少儲存空間？'),
+      openPlan: () => this.setState({ sheet: 'plan' }), planOptions,
+      isWelcome: s.screen === 'welcome', isOverview: s.screen === 'overview', isLargest: s.screen === 'largest', isPreview: s.screen === 'preview',
+      isSwipeHome: s.screen === 'swipeHome', isDeck: s.screen === 'deck', isReview: s.screen === 'review', isDone: s.screen === 'done',
+      showTabs: ['overview', 'largest', 'swipeHome'].includes(s.screen) && !s.sheet,
+      showMarkedBar: nItems > 0, markedBarLabel: items(nItems) + ' · ' + this.fmt(markedGB),
+      showToast: !!s.toast && !s.sheet, toastText: s.toast ? s.toast.text : '', toastHasUndo: !!s.toast && !s.toast.noUndo,
+      toastPos: ['overview', 'largest', 'swipeHome'].includes(s.screen) ? (nItems > 0 ? 'bottom: 160px;' : 'bottom: 100px;') : 'bottom: 120px;',
+      toastUndo: () => { if (s.toast) this.setState({ marked: s.toast.snap.marked, kept: s.toast.snap.kept, toast: null }); },
+      wins, startHere: showList({}),
+      hasDeleted: s.deletedN > 0, deletedLine: T(this.fmt(s.deletedGB) + ' waiting in Recently Deleted', this.fmt(s.deletedGB) + ' 還在「最近刪除」裡'),
+      goDone: go('done'), goOverview: go('overview'),
+      goReview: () => this.setState({ screen: 'review', sheet: null, reviewFrom: s.screen }),
+
+      blocks, hasRows: list.length > 0, noRows: list.length === 0,
+      matchLabel: T(items(list.length) + ', ' + this.fmt(matchGB) + ' in total', '共 ' + items(list.length) + '，' + this.fmt(matchGB)),
+      hasExtra: extras.length > 0, extraLabel: extras.length ? T('Also: ', '另外：') + extras.join(T(', ', '、')) : '',
+      typeOpts: Object.keys(typeNames).map((v) => ({ v, label: typeNames[v] })),
+      typeLabel: typeNames[s.f.type], typeValue: s.f.type, typeBtnStyle: darkIf(s.f.type !== 'any'),
+      pickType: (e) => this.setF('type', e.target.value),
+      dateLabel, dateValue: s.f.age, dateBtnStyle: darkIf(s.f.age !== 'any'),
+      pickDate: (e) => { const v = e.target.value; if (v === 'custom') this.setState({ f: { ...s.f, age: 'custom' }, sheet: 'more' }); else this.setF('age', v); },
+      clearFilters: () => this.setState({ f: this.emptyFilters(), sort: 'sizeDesc', group: 'none', lib: 'all' }),
+      openMore: () => this.setState({ sheet: 'more' }),
+      sortOptions: [['sizeDesc', T('Biggest first', '最大的在前')], ['dateDesc', T('Newest first', '最新的在前')], ['dateAsc', T('Oldest first', '最舊的在前')], ['durDesc', T('Longest videos first', '最長的影片在前')]].map(([k, label]) => ({ label, on: s.sort === k, pick: () => this.setState({ sort: k }) })),
+      groupOptions: [['none', T("Don't group", '不分組')], ['yearDate', T('By year, newest first', '依年份，新的在前')], ['yearSize', T('By year, biggest first', '依年份，大的在前')], ['monthDate', T('By month, newest first', '依月份，新的在前')], ['monthSize', T('By month, biggest first', '依月份，大的在前')]].map(([k, label]) => ({ label, on: s.group === k, pick: () => this.setState({ group: k }) })),
+      filterGroups, yearOpts: [2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019],
+      fromYear: s.f.fromYear, toYear: s.f.toYear,
+      setFromYear: (e) => this.setF('fromYear', Number(e.target.value)), setToYear: (e) => this.setF('toYear', Number(e.target.value)),
+      showResultsLabel: T('Show ' + items(list.length), '顯示 ' + items(list.length)),
+      markAllLabel: T('Add all ' + items(list.length) + ' to the delete list', '將這 ' + items(list.length) + '全部加入刪除清單'),
+      markAllShown: () => { const tt = this.toast(T('Added ' + items(list.length) + ' to the delete list', '已將 ' + items(list.length) + '加入刪除清單')); const marked = { ...s.marked }; list.forEach((i) => { marked[i.id] = true; }); this.setState({ marked, toast: tt, sheet: null, tippedAdd: true }); },
+      cantSave, saveStyle: cantSave ? 'opacity: 0.4;' : '',
+      saveShortcut: () => { if (cantSave) return; const title = [typeNames[s.f.type], s.f.age !== 'any' ? dateLabel : ''].concat(extras).filter(Boolean).join(T(', ', '、')); this.setState({ shortcuts: [...s.shortcuts, { title, f: s.f, sort: s.sort }], sheet: null, toast: this.toast(T('Saved to Home', '已儲存到首頁')) }); },
+
+      pv, pvPos: s.previewList.length > 1 ? T((pIdx + 1) + ' of ' + pList.length, '第 ' + (pIdx + 1) + ' / ' + pList.length + ' 個') : '',
+      pvHasPrev: !fromDeck && pIdx > 0, pvHasNext: !fromDeck && pIdx < pList.length - 1,
+      pvPrev: () => this.setState({ previewId: pList[pIdx - 1] }), pvNext: () => this.setState({ previewId: pList[pIdx + 1] }),
+      pvMarkLabel: s.marked[p.id] ? T('Take it off the list', '從清單移除') : t.delete,
+      backFromPreview: () => this.setState({ screen: s.prevScreen }),
+      pvKeep: () => {
+        if (fromDeck) { this.decide('keep'); return; }
+        const tt = this.toast(T("Kept. You won't see it again.", '已保留，之後不會再出現。')); const kept = { ...s.kept, [p.id]: true }; const marked = { ...s.marked }; delete marked[p.id];
+        this.setState({ kept, marked, screen: s.prevScreen, toast: tt });
+      },
+      pvMark: () => { if (fromDeck) { this.decide('mark'); return; } toggleMark(p.id); this.setState({ screen: s.prevScreen }); },
+
+      startLargest: () => this.startDeck('largest'), startRandom: () => this.startDeck('random'), startNov: () => this.startDeck('nov'),
+      years, videoOnlyDeck: s.videoOnlyDeck, skipFav: s.skipFav,
+      toggleVideoDeck: () => this.setState({ videoOnlyDeck: !s.videoOnlyDeck }), toggleSkipFav: () => this.setState({ skipFav: !s.skipFav }),
+      deckTitle: this.deckTitleFor(s.deckKey), deckProgress: ci ? T((s.deckIdx + 1) + ' of ' + s.deckIds.length, '第 ' + (s.deckIdx + 1) + ' / ' + s.deckIds.length + ' 個') : T('All done', '全部看完了'),
+      deckBarStyle: 'width: ' + pct + '%;', hasCard: !!ci, deckDone: !ci, card,
+      deckDoneTitle: s.deckIds.length ? T('That was the last one.', '這是最後一個了。') : T('Nothing left to look at here.', '這裡沒有要看的了。'),
+      cardStyle: 'transform: translateX(' + dx + 'px) rotate(' + (dx / 18) + 'deg); transition: ' + (s.dragging ? 'none' : 'transform 0.22s ease') + ';',
+      markOpacity: Math.max(0, Math.min(1, -dx / 90)), keepOpacity: Math.max(0, Math.min(1, dx / 90)),
+      down: (e) => { this.startX = e.clientX; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {} this.setState({ dragging: true }); },
+      move: (e) => { if (this.state.dragging) this.setState({ dx: e.clientX - this.startX }); },
+      up: () => { const d = this.state.dx; this.setState({ dragging: false }); if (d < -90) this.decide('mark'); else if (d > 90) this.decide('keep'); else this.setState({ dx: 0 }); },
+      doMark: () => this.decide('mark'), doKeep: () => this.decide('keep'), doSkip: () => this.decide('skip'),
+      openCard: () => { if (ci) this.setState({ screen: 'preview', previewId: ci.id, previewList: [ci.id], prevScreen: 'deck' }); },
+      undo: () => { const h = s.deckHist[s.deckHist.length - 1]; if (!h) return; const marked = { ...s.marked }; const kept = { ...s.kept }; delete marked[h.id]; delete kept[h.id]; this.setState({ marked, kept, deckIdx: s.deckIdx - 1, deckHist: s.deckHist.slice(0, -1), dx: 0 }); },
+      undoDisabled: s.deckHist.length === 0, undoColor: s.deckHist.length ? '#0060DF' : '#AEAEB2',
+      closeDeck: go('swipeHome'),
+      deckSummary: T('You looked at ' + items(s.deckHist.length) + ' and put ' + deckMarked.length + ' on your delete list (' + this.fmt(deckMarkedGB) + ').', '你看了 ' + items(s.deckHist.length) + '，把 ' + deckMarked.length + ' 個加入刪除清單（' + this.fmt(deckMarkedGB) + '）。'),
+      deckMarkedLabel: deckMarked.length ? T('Added to your delete list here: ' + deckMarked.length + ' · ' + this.fmt(deckMarkedGB), '這一輪加入清單：' + deckMarked.length + ' 個 · ' + this.fmt(deckMarkedGB)) : T('Swipe the picture or tap a button.', '滑動圖片，或點下方按鈕。'),
+
+      reviewTotal: T(items(nItems) + ', ' + this.fmt(markedGB) + '. Nothing has been deleted yet.', items(nItems) + '，' + this.fmt(markedGB) + '。目前什麼都還沒刪除。'), notes,
+      hasMarked: nItems > 0, noMarked: nItems === 0,
+      markedTiles: markedItems.map((i) => ({ tone: i.tone, size: this.fmt(i.gb), what: this.what(i) + ' · ' + this.dateStr(i.ts), unmark: () => { const tt = this.toast(T('Taken off the delete list', '已從刪除清單移除')); const marked = { ...this.state.marked }; delete marked[i.id]; this.setState({ marked, toast: tt }); }, open: () => this.setState({ screen: 'preview', previewId: i.id, previewList: markedItems.map((x) => x.id), prevScreen: 'review' }) })),
+      backFromReview: () => this.setState({ screen: s.reviewFrom || 'overview' }),
+      deleteLabel: T('Delete ' + items(nItems), '刪除 ' + items(nItems)),
+      askConfirm: () => this.setState({ sheet: 'confirm' }),
+
+      sheetMore: s.sheet === 'more', sheetPlan: s.sheet === 'plan',
+      sheetConfirm: s.sheet === 'confirm', sheetAlert: s.sheet === 'alert', sheetWarn: s.sheet === 'warn',
+      confirmTitle: T('Delete ' + items(nItems) + '?', '要刪除 ' + items(nItems) + '嗎？'),
+      confirmBreakdown: breakdown, confirmHasOthers: othN > 0, confirmButton: T('Yes, delete ' + items(nItems), '確定刪除 ' + items(nItems)),
+      toAlert: () => this.setState({ sheet: 'alert' }), closeSheet: () => this.setState({ sheet: null }),
+      alertTitle: T('Allow “Make Room” to delete ' + items(nItems) + '?', '要允許「照片空間」刪除 ' + items(nItems) + '嗎？'),
+      doDelete: () => this.setState({ sheet: null, screen: 'done', marked: {}, markedOld: {}, deletedN: s.deletedN + nItems, deletedGB: s.deletedGB + markedGB, lastN: nItems, lastGB: markedGB }),
+      warnMark: () => this.setState({ warned: true, sheet: null }, () => this.decide('mark')),
+      warnKeep: () => this.setState({ sheet: null }, () => this.decide('keep')),
+      doneTitle: T(items(s.lastN) + ' deleted', '已刪除 ' + items(s.lastN)),
+      doneSpace: T('Your ' + this.fmt(s.lastGB) + ' comes back on its own in 30 days. To get it back today, empty Recently Deleted.', '這 ' + this.fmt(s.lastGB) + ' 會在 30 天後自動釋放。想今天就拿回來，請清空「最近刪除」：'),
+      tabs
+    };
+  }
+}
+</script>
+</body>
+</html>

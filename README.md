@@ -2,12 +2,12 @@
 
 A free iPhone app that shows which photos and videos use the most iCloud storage, including ones that aren't downloaded to the phone, and helps you choose what to delete. Built to be easy for anyone, including people who aren't comfortable with technology. Launches in English and Traditional Chinese (Taiwan).
 
-Status: design approved, build not started.
+Status: design approved, build not started. License: MIT.
 
 ## Where things are
 
 - Design: [`docs/superpowers/specs/2026-11-28-makeroom-design.md`](docs/superpowers/specs/2026-11-28-makeroom-design.md)
-- Clickable mockups (English and 繁體中文): https://claude.ai/artifact/5gUEK9ef6ufVb4GbnyjY4q (private)
+- Clickable mockups (English and 繁體中文): source in [`design/mockups/`](design/mockups/); published copy at https://claude.ai/artifact/5gUEK9ef6ufVb4GbnyjY4q (private)
 - Feasibility spike (iOS + macOS SwiftUI app used to verify the hidden PhotoKit properties on a real library): [`spike/`](spike/)
 - Ground-truth queries against the Mac's `Photos.sqlite`: [`spike/ground-truth.sql`](spike/ground-truth.sql)
 

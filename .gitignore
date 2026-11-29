@@ -4,3 +4,4 @@ DerivedData/
 *.xcodeproj/xcuserdata/
 *.xcworkspace/xcuserdata/
 spike/*.xcodeproj/
+.claude/HANDOFF.md
