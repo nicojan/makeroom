@@ -3,11 +3,11 @@ import SwiftUI
 
 /// "Items above: 38 · 74.0 GB", following the top row on screen, so people can see when they have found enough.
 struct RunningTotalBar: View {
-    let result: QueryResult
+    let snapshot: BiggestSnapshot
     let tracker: ScrollTracker
 
     var body: some View {
-        if let above = ItemsAbove.tally(result, topIndex: tracker.top) {
+        if let above = ItemsAbove.tally(snapshot.result, topIndex: tracker.top(in: snapshot.indexByID)) {
             Text("Items above: \(above.count) · \(ByteFormat.string(above.bytes))")
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 32)

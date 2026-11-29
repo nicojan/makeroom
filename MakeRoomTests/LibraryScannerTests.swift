@@ -217,5 +217,12 @@ final class LibraryScannerTests: XCTestCase {
         let cached = await scanner.cached()
         XCTAssertEqual(cached, [item])
     }
+
+    func test_oneEmptyFullScanOverASavedCacheIsHeldBackUntilASecondAgrees() {
+        XCTAssertTrue(LibraryScanner.shouldHoldBackEmptyScan(fresh: 0, cached: 5, previousWasEmpty: false))
+        XCTAssertFalse(LibraryScanner.shouldHoldBackEmptyScan(fresh: 0, cached: 5, previousWasEmpty: true), "the second one is believed")
+        XCTAssertFalse(LibraryScanner.shouldHoldBackEmptyScan(fresh: 0, cached: 0, previousWasEmpty: false), "nothing to protect")
+        XCTAssertFalse(LibraryScanner.shouldHoldBackEmptyScan(fresh: 3, cached: 5, previousWasEmpty: false))
+    }
 }
 #endif

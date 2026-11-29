@@ -4,7 +4,8 @@ import SwiftUI
 /// Everything that is not on the main screen: whose photos, order, grouping, every filter, and the handy extras.
 struct MoreOptionsSheet: View {
     @Binding var query: ItemQuery
-    let shownCount: Int
+    /// How many items the list shows now, or nil while it is still catching up with the latest choice.
+    let shownCount: Int?
     let hasSharedLibrary: Bool
     let contributorsKnown: Bool
     let onAddAll: () -> Void
@@ -71,9 +72,12 @@ struct MoreOptionsSheet: View {
     private var extrasSection: some View {
         Section {
             Button(action: onAddAll) {
-                Text("Add all \(shownCount) items to the delete list").frame(minHeight: 44, alignment: .leading)
+                Group {
+                    if let shownCount { Text("Add all \(shownCount) items to the delete list") } else { Text("Add all to the delete list") }
+                }
+                .frame(minHeight: 44, alignment: .leading)
             }
-            .disabled(shownCount == 0)
+            .disabled((shownCount ?? 0) == 0)
             .accessibilityIdentifier(AXID.biggestAddAll)
             Button {
                 name = ShortcutNaming.suggestedName(for: query)
@@ -92,7 +96,10 @@ struct MoreOptionsSheet: View {
 
     private var showButton: some View {
         Button { dismiss() } label: {
-            Text("Show \(shownCount) items").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
+            Group {
+                if let shownCount { Text("Show \(shownCount) items") } else { Text("Show items") }
+            }
+            .font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
         }
         .buttonStyle(.borderedProminent)
         .padding(.horizontal, 16)

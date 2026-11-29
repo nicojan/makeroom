@@ -57,6 +57,7 @@ actor LibraryScanner {
     private var running: Task<Void, Never>?
     private var loaded = false
     private var completed = false
+    private var lastFullScanWasEmpty = false
     private var contributorsTrusted = false
 
     init(
@@ -129,6 +130,11 @@ actor LibraryScanner {
         contributorsTrusted = file.contributorsKnown
     }
 
+    /// True for the first of two consecutive full scans that found nothing while a cache holds items.
+    nonisolated static func shouldHoldBackEmptyScan(fresh: Int, cached: Int, previousWasEmpty: Bool) -> Bool {
+        fresh == 0 && cached > 0 && !previousWasEmpty
+    }
+
     private func persist(token: Data?) async {
         tokenData = token
         // A failed cache write costs one full scan next launch; it must not fail the scan itself.
@@ -177,6 +183,14 @@ actor LibraryScanner {
             }
         }
         if !pending.isEmpty { out.yield(.batch(pending)) }
+        // One empty fetch over a saved cache is not believed: keep the cache until a second one agrees.
+        if Self.shouldHoldBackEmptyScan(fresh: fresh.count, cached: items.count, previousWasEmpty: lastFullScanWasEmpty) {
+            lastFullScanWasEmpty = true
+            completed = true
+            out.yield(.finished)
+            return
+        }
+        lastFullScanWasEmpty = fresh.isEmpty
         let gone = items.keys.filter { fresh[$0] == nil }.sorted()
         if !gone.isEmpty { out.yield(.removed(gone)) }
         items = fresh

@@ -39,10 +39,14 @@ private actor FakeLibrary: LibraryScanning {
         completed = true
         ran()
         let snapshot = library
+        // Like the real scanner, a full scan reports every cached id the fresh fetch lacks as removed, before it finishes.
+        let live = Set(snapshot.map(\.id))
+        let gone = cache.map(\.id).filter { !live.contains($0) }
         return AsyncStream { c in
             c.yield(.fullScanBegan)
             c.yield(.started(total: snapshot.count))
             if !snapshot.isEmpty { c.yield(.batch(snapshot)) }
+            if !gone.isEmpty { c.yield(.removed(gone)) }
             c.yield(.finished)
             c.finish()
         }

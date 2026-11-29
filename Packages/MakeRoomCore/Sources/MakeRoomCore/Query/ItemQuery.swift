@@ -12,7 +12,7 @@ public struct ItemQuery: Codable, Hashable, Sendable {
     public var status = StatusFilter.hideKept
     public var sort = SortOrder.sizeDesc
     public var grouping = Grouping.none
-    /// Keep only the first N items after sorting (the "100 largest" list). nil means no limit.
+    /// Keep only the N biggest matching items (the "100 largest" list), then order them as `sort` says. nil means no limit.
     public var limit: Int?
 
     public init() {}
@@ -56,12 +56,16 @@ public struct ItemQuery: Codable, Hashable, Sendable {
             && matchesStatus(decision)
     }
 
+    /// With a limit, the result is the N biggest matching items, shown in the chosen order (so "Biggest 100"
+    /// stays the same 100 items whether they are listed by size, date or length).
     public func apply(_ items: [LibraryItem], decisions: DecisionStore, now: Date, calendar: Calendar) -> QueryResult {
-        let ordered = items
-            .filter { matches($0, decision: decisions.decision(for: $0.id), now: now, calendar: calendar) }
-            .sorted(by: ordering)
-        let sorted = limit.map { Array(ordered.prefix(max($0, 0))) } ?? ordered
-        return QueryResult(sections: sections(from: sorted, calendar: calendar))
+        let matched = items.filter { matches($0, decision: decisions.decision(for: $0.id), now: now, calendar: calendar) }
+        let kept = limit.map { Array(matched.sorted(by: Self.biggestFirst).prefix(max($0, 0))) } ?? matched
+        return QueryResult(sections: sections(from: kept.sorted(by: ordering), calendar: calendar))
+    }
+
+    private static func biggestFirst(_ a: LibraryItem, _ b: LibraryItem) -> Bool {
+        a.primaryBytes != b.primaryBytes ? a.primaryBytes > b.primaryBytes : a.id < b.id
     }
 
     // MARK: Filters

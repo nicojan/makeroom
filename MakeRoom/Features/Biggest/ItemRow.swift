@@ -5,7 +5,6 @@ import struct MakeRoomCore.LibraryItem
 /// One item: picture, size, what it is, when, and a labelled Delete button.
 struct ItemRow: View {
     let item: LibraryItem
-    let index: Int
     let contributorsKnown: Bool
     let tracker: ScrollTracker
 
@@ -38,8 +37,8 @@ struct ItemRow: View {
                 }
                 .tint(.blue)
             }
-            .onAppear { tracker.appeared(index) }
-            .onDisappear { tracker.disappeared(index) }
+            .onAppear { tracker.appeared(item.id) }
+            .onDisappear { tracker.disappeared(item.id) }
     }
 
     @ViewBuilder private func layout(onList: Bool) -> some View {

@@ -118,3 +118,32 @@ private func ten() -> [LibraryItem] { (0..<10).map { item("i\($0)", bytes: Int64
     print("ItemQuery.apply on 30000 items (all items, grouped by year): \(elapsed)")
     #expect(elapsed < .seconds(2))
 }
+
+@Test func test_limitKeepsTheBiggestNWhateverTheOrderIs() {
+    // Bigger items are older: i9 is the biggest and the oldest.
+    let items = (0..<10).map { index in
+        item("i\(index)", bytes: Int64(index + 1) * 100, created: queryNow.addingTimeInterval(-Double(index) * 86_400))
+    }
+    var query = ItemQuery()
+    query.limit = 3
+    let bySize = query.apply(items, decisions: .empty, now: queryNow, calendar: edmonton)
+    query.sort = .dateNewest
+    let byDate = query.apply(items, decisions: .empty, now: queryNow, calendar: edmonton)
+    #expect(Set(byDate.items.map(\.id)) == Set(bySize.items.map(\.id)))
+    #expect(Set(byDate.items.map(\.id)) == ["i9", "i8", "i7"])
+    #expect(byDate.items.map(\.id) == ["i7", "i8", "i9"], "listed newest first")
+    query.sort = .dateOldest
+    #expect(query.apply(items, decisions: .empty, now: queryNow, calendar: edmonton).items.map(\.id) == ["i9", "i8", "i7"])
+    #expect(byDate.total == bySize.total)
+}
+
+@Test func test_limitAppliesAfterFilters() {
+    var items = (0..<6).map { item("p\($0)", bytes: Int64($0 + 1) * 100) }
+    items.append(item("v1", kind: .video, bytes: 50))
+    items.append(item("v2", kind: .video, bytes: 40))
+    var query = ItemQuery()
+    query.show = .videos
+    query.limit = 1
+    query.sort = .sizeAsc
+    #expect(query.apply(items, decisions: .empty, now: queryNow, calendar: edmonton).items.map(\.id) == ["v1"])
+}

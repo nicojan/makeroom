@@ -64,6 +64,7 @@ final class AppModel {
     @ObservationIgnored private var blockedStores: Set<String> = []
     /// Completed full scans in a row that reported an empty library. One is never enough to wipe a cache.
     @ObservationIgnored private var emptyFullScans = 0
+    private static let emptyScansToConfirm = 2
     @ObservationIgnored private var started = false
     @ObservationIgnored private var firstScanDone = false
     @ObservationIgnored private var storesLoaded = false
@@ -223,6 +224,8 @@ final class AppModel {
     private func consume(_ events: AsyncStream<ScanEvent>, startsAsFullScan: Bool) async {
         var isFull = startsAsFullScan
         if isFull { scan = (0, 0, true) }
+        // Whether a cache existed when this full scan began; batches of the scan itself do not count.
+        var hadItemsAtStart = !itemsByID.isEmpty
         var reportedTotal: Int?
         var finished = false
         var received = 0
@@ -230,6 +233,7 @@ final class AppModel {
             switch event {
             case .fullScanBegan:
                 isFull = true
+                hadItemsAtStart = !itemsByID.isEmpty
                 received = 0
                 scan = (0, 0, true)
             case .started(let total):
@@ -237,10 +241,14 @@ final class AppModel {
                 if isFull { scan = (0, total, true) }
             case .batch(let batch):
                 received += batch.count
+                if !batch.isEmpty { emptyFullScans = 0 }
                 for item in batch { itemsByID[item.id] = item }
                 if isFull { scan = (received, max(scan.total, received), true) }
                 refreshItems()
             case .removed(let ids):
+                // A full scan that found nothing over a cache that had items is held back until a second
+                // consecutive one agrees: one empty fetch must never empty the list.
+                if isFull, reportedTotal == 0, hadItemsAtStart, emptyFullScans < Self.emptyScansToConfirm - 1 { continue }
                 for id in ids { itemsByID[id] = nil }
                 refreshItems()
             case .finished:
@@ -254,6 +262,7 @@ final class AppModel {
         computeWins()
         guard finished else { return }
         contributorsKnown = await scanner.contributorsKnown()
+        if isFull { emptyFullScans = reportedTotal == 0 ? emptyFullScans + 1 : 0 }
         await pruneAfterScan(fullScanTotal: isFull ? reportedTotal : nil)
         hasCompletedScan = true
         if !firstScanDone {
@@ -271,10 +280,7 @@ final class AppModel {
             guard fullScanTotal == 0 else { return }
             // A single scan reporting nothing could be a glitch: with items cached it must be confirmed
             // by a second completed full scan before anything is pruned.
-            emptyFullScans += 1
-            guard itemsByID.isEmpty || emptyFullScans >= 2 else { return }
-        } else {
-            emptyFullScans = 0
+            guard itemsByID.isEmpty || emptyFullScans >= Self.emptyScansToConfirm else { return }
         }
         decisions = decisions.pruned(existing: existing)
         log = log.current(now: now(), existingIDs: existing)

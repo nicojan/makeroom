@@ -6,10 +6,11 @@ import XCTest
 private func make(
     _ id: String, bytes: Int64 = 1_000_000, kind: MediaKind = .photo, traits: MediaTraits = [],
     duration: TimeInterval = 0, scope: LibraryScope = .personal, known: Bool = true,
-    favourite: Bool = false, edited: Bool = false, local: Bool? = true, members: [String]? = nil
+    favourite: Bool = false, edited: Bool = false, local: Bool? = true, members: [String]? = nil,
+    created: Date = Date(timeIntervalSince1970: 1_700_000_000)
 ) -> LibraryItem {
     LibraryItem(id: id, memberIDs: members ?? [id], kind: kind, traits: traits, isFavorite: favourite, hasEdits: edited,
-                isHidden: false, created: Date(timeIntervalSince1970: 1_700_000_000), duration: duration,
+                isHidden: false, created: created, duration: duration,
                 pixelWidth: 4, pixelHeight: 3, primaryBytes: known ? bytes : 0, allResourcesBytes: bytes,
                 sizeKnown: known, scope: scope, isLocal: local)
 }
@@ -176,21 +177,43 @@ final class BiggestLogicTests: XCTestCase {
     }
 
     @MainActor
-    func test_scrollTrackerReportsTheTopmostVisibleRow() {
+    func test_trackerFollowsItemsNotPositionsWhenRowsAreInsertedAbove() {
         let tracker = ScrollTracker()
-        tracker.appeared(5); tracker.appeared(6); tracker.appeared(7)
-        XCTAssertEqual(tracker.top, 5)
-        tracker.disappeared(5)
-        XCTAssertEqual(tracker.top, 6)
-        tracker.reset()
-        XCTAssertNil(tracker.top)
+        tracker.appeared("b"); tracker.appeared("c")
+        XCTAssertEqual(tracker.top(in: ["a": 0, "b": 1, "c": 2]), 1)
+        // Two items arrive above the visible rows; no row appears or disappears.
+        XCTAssertEqual(tracker.top(in: ["x": 0, "y": 1, "a": 2, "b": 3, "c": 4]), 3)
+        tracker.disappeared("b")
+        XCTAssertEqual(tracker.top(in: ["x": 0, "y": 1, "a": 2, "b": 3, "c": 4]), 4)
+        XCTAssertNil(tracker.top(in: [:]), "items no longer listed are ignored")
+    }
+
+    @MainActor
+    func test_scanThrottleWaitsOnlyWhileScanningAndOnlyUntilTheIntervalPasses() {
+        XCTAssertNil(BiggestResults.delay(scanning: false, sinceLastStart: .milliseconds(10)))
+        XCTAssertNil(BiggestResults.delay(scanning: true, sinceLastStart: nil))
+        XCTAssertEqual(BiggestResults.delay(scanning: true, sinceLastStart: .milliseconds(100)), .milliseconds(150))
+        XCTAssertNil(BiggestResults.delay(scanning: true, sinceLastStart: .milliseconds(250)))
+        XCTAssertNil(BiggestResults.delay(scanning: true, sinceLastStart: .seconds(3)))
+    }
+
+    func test_addAllNeverActsOnAListFromAnotherQuery() {
+        let items = (0..<5).map { make("i\($0)", bytes: Int64($0 + 1) * 100) }
+        var shown = ItemQuery()
+        shown.limit = 3
+        let snapshot = BiggestSnapshot.compute(query: shown, items: items, decisions: .empty, now: .now, calendar: .current)
+        XCTAssertEqual(snapshot.idsToAdd(for: shown), ["i4", "i3", "i2"], "exactly the items shown")
+        var moved = shown
+        moved.show = .videos  // the person just changed a filter; the list has not caught up
+        XCTAssertFalse(snapshot.isCurrent(for: moved))
+        XCTAssertNil(snapshot.idsToAdd(for: moved))
     }
 
     // MARK: Home's limit survives into Biggest
 
     @MainActor
     func test_theHundredBiggestLimitReachesBiggestAndAddAllUsesExactlyThoseItems() {
-        let items = (0..<150).map { make("p\($0)", bytes: Int64($0 + 1) * 1000) }
+        let items = (0..<150).map { make("p\($0)", bytes: Int64($0 + 1) * 1000, created: Date(timeIntervalSince1970: 1_700_000_000 + Double(($0 * 37) % 150) * 86_400)) }
         var sent = ItemQuery()
         sent.limit = 100
         var state = BiggestQueryState()
@@ -200,12 +223,16 @@ final class BiggestLogicTests: XCTestCase {
         let snapshot = BiggestSnapshot.compute(query: query, items: items, decisions: .empty, now: .now, calendar: .current)
         XCTAssertEqual(snapshot.result.items.count, 100)
         XCTAssertEqual(snapshot.result.items.first?.id, "p149")
-        // Changing the order keeps the limit, and the chip shows it.
+        // Changing the order keeps the limit, the chip shows it, and it is still the same 100 biggest items.
         var changed = query
         changed.sort = .dateOldest
         state.set(changed)
-        XCTAssertEqual(state.effective(defaultLibrary: .all).limit, 100)
-        XCTAssertEqual(FilterChips.make(state.effective(defaultLibrary: .all)).first?.label, "Biggest 100")
+        let reordered = state.effective(defaultLibrary: .all)
+        XCTAssertEqual(reordered.limit, 100)
+        XCTAssertEqual(FilterChips.make(reordered).first?.label, "Biggest 100")
+        let byDate = BiggestSnapshot.compute(query: reordered, items: items, decisions: .empty, now: .now, calendar: .current)
+        XCTAssertEqual(Set(byDate.result.items.map(\.id)), Set(snapshot.result.items.map(\.id)))
+        XCTAssertEqual(byDate.result.total, snapshot.result.total)
         // Removing the chip is the only way the limit goes away.
         state.set(FilterChips.removing(.limit, from: changed))
         XCTAssertNil(state.effective(defaultLibrary: .all).limit)

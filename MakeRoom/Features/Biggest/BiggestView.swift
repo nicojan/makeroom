@@ -55,7 +55,6 @@ struct BiggestView: View {
                   initial: true) { _, _ in
             results.refresh(query: query, model: model)
         }
-        .onChange(of: query) { _, _ in tracker.reset() }
     }
 
     // MARK: Pieces
@@ -86,16 +85,29 @@ struct BiggestView: View {
 
     @ViewBuilder private func content(_ snapshot: BiggestSnapshot?, query: ItemQuery) -> some View {
         if let snapshot {
-            if snapshot.isEmpty {
+            if snapshot.isEmpty && model.items.isEmpty && !model.hasCompletedScan {
+                stillLooking
+            } else if snapshot.isEmpty {
                 emptyState(query)
             } else {
                 BiggestList(snapshot: snapshot, grouped: query.grouping != .none,
                             contributorsKnown: model.contributorsKnown, tracker: tracker)
-                    .overlay(alignment: .top) { RunningTotalBar(result: snapshot.result, tracker: tracker) }
+                    .overlay(alignment: .top) { RunningTotalBar(snapshot: snapshot, tracker: tracker) }
             }
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    /// Before the first scan has finished, an empty list only means nothing has arrived yet.
+    private var stillLooking: some View {
+        VStack(spacing: 16) {
+            ProgressView()
+            Text("Still looking through your photos…").font(.title3).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(24)
+        .accessibilityElement(children: .combine)
     }
 
     private func emptyState(_ query: ItemQuery) -> some View {
@@ -117,12 +129,13 @@ struct BiggestView: View {
     private func moreOptions(_ snapshot: BiggestSnapshot?) -> some View {
         MoreOptionsSheet(
             query: queryBinding,
-            shownCount: snapshot?.result.items.count ?? 0,
+            // Nil while the list is still catching up with the choices just made.
+            shownCount: snapshot.flatMap { $0.isCurrent(for: query) ? $0.result.items.count : nil },
             hasSharedLibrary: model.summary.hasSharedLibrary,
             contributorsKnown: model.contributorsKnown,
             onAddAll: {
-                // Exactly the items shown: `result.items` already honours the limit.
-                if let snapshot { model.addToList(snapshot.result.items.map(\.id), undoable: true) }
+                // Exactly the items shown (`result.items` honours the limit), and never a stale list.
+                if let ids = snapshot?.idsToAdd(for: query) { model.addToList(ids, undoable: true) }
                 showingMore = false
             },
             onSave: { name in
@@ -169,8 +182,7 @@ private struct BiggestList: View {
 
     private func rows(_ section: ItemSection) -> some View {
         ForEach(section.items) { item in
-            ItemRow(item: item, index: snapshot.indexByID[item.id] ?? 0, contributorsKnown: contributorsKnown,
-                    tracker: tracker)
+            ItemRow(item: item, contributorsKnown: contributorsKnown, tracker: tracker)
         }
     }
 }
