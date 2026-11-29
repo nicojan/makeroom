@@ -6,6 +6,10 @@ options:
 packages:
   MakeRoomCore:
     path: Packages/MakeRoomCore
+configs:
+  Debug: debug
+  SizesOnly: debug
+  Release: release
 settings:
   base:
     DEVELOPMENT_TEAM: 3CY4DX3K45
@@ -15,6 +19,9 @@ settings:
     TARGETED_DEVICE_FAMILY: "1"
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
+  configs:
+    SizesOnly:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DEBUG MAKEROOM_SIZES_ONLY"
 targets:
   MakeRoom:
     type: application
@@ -43,6 +50,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/MakeRoom.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/MakeRoom"
         BUNDLE_LOADER: "$(TEST_HOST)"
+        SWIFT_OBJC_BRIDGING_HEADER: MakeRoomTests/Support/MakeRoomTests-Bridging-Header.h
   MakeRoomUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -61,3 +69,18 @@ schemes:
         MakeRoom: all
     test:
       targets: [MakeRoomTests, MakeRoomUITests]
+  MakeRoom-SizesOnly:
+    build:
+      targets:
+        MakeRoom: all
+    run:
+      config: SizesOnly
+    test:
+      config: SizesOnly
+      targets: [MakeRoomTests]
+    profile:
+      config: SizesOnly
+    analyze:
+      config: SizesOnly
+    archive:
+      config: SizesOnly
