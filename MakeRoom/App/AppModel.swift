@@ -259,7 +259,10 @@ final class AppModel {
         computeWins()
         guard finished else { return }
         contributorsKnown = await scanner.contributorsKnown()
-        if isFull { emptyFullScans = reportedTotal == 0 ? emptyFullScans + 1 : 0 }
+        // Only an empty full scan adds to the count; any other finished run starts it over, exactly when the
+        // scanner clears its held-back marker. Otherwise a reconcile with no batch would leave the count at one
+        // while the marker is gone, and the next glitch alone would commit an empty library.
+        emptyFullScans = Self.emptyFullScansAfterRun(emptyFullScans, isFull: isFull, reportedTotal: reportedTotal)
         // Two consecutive empty full scans over a cache that had items: this side counts, and asks the scanner
         // to drop its saved copy. The scanner agrees only if nothing has changed since the second scan; if it
         // says no, the library is not treated as empty.
@@ -273,6 +276,12 @@ final class AppModel {
             firstScanDone = true
             afterFirstScan?(self)
         }
+    }
+
+    /// The consecutive-empty-full-scan count after a finished run: one more for a full scan that found nothing,
+    /// zero for anything else (a full scan that found items, or any reconcile, with or without changes).
+    nonisolated static func emptyFullScansAfterRun(_ count: Int, isFull: Bool, reportedTotal: Int?) -> Int {
+        isFull && reportedTotal == 0 ? count + 1 : 0
     }
 
     /// Drops decisions, log entries and items for things the library no longer has. Only ever with a

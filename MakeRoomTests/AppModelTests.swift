@@ -660,6 +660,55 @@ final class AppModelTests: XCTestCase {
         guard case .kept? = model.decisions.decision(for: "B") else { return XCTFail("B was forgotten") }
     }
 
+    /// The same four steps when step 2 is a reconcile that brings no batch: the scanner clears its marker on any
+    /// completed run, so the app's count must start over on it too, or the next glitch alone wipes everything.
+    private func assertAConfirmingRunWithoutABatchResetsTheCount(
+        step2: (FakeLibrary) async -> Void, survivors: Set<String>, line: UInt = #line
+    ) async {
+        let first = makeModel(FakeLibrary(items))
+        await first.start()
+        first.addToList(["A"])
+        first.keep(["B"])
+        await first.flush()
+
+        let library = FakeLibrary([], cache: items)
+        await library.setReconcileFallsBack(true)
+        let model = makeModel(library)
+        await model.start()  // 1. full scan reports 0 over a cache that had items
+        XCTAssertEqual(model.items.count, 3, line: line)
+
+        await step2(library)
+        await library.setReconcileFallsBack(false)
+        await model.reconcileNow()  // 2. a reconcile with a valid token and no batch
+        XCTAssertEqual(Set(model.items.map(\.id)), survivors, line: line)
+
+        await library.setLibrary([])
+        await library.setReconcileFallsBack(true)
+        await model.reconcileNow()  // 3. a fallback full scan glitches to 0 again
+        let commits = await library.commitCalls
+        XCTAssertEqual(commits, 0, "only one empty scan since the reconcile", line: line)
+        XCTAssertEqual(Set(model.items.map(\.id)), survivors, "one empty scan changes nothing", line: line)
+        guard case .onList? = model.decisions.decision(for: "A") else { return XCTFail("A left the list", line: line) }
+        guard case .kept? = model.decisions.decision(for: "B") else { return XCTFail("B was forgotten", line: line) }
+
+        await library.setLibrary(items.filter { survivors.contains($0.id) })
+        await library.setReconcileFallsBack(false)
+        await model.reconcileNow()  // 4. Photos answers normally again
+        XCTAssertEqual(Set(model.items.map(\.id)), survivors, line: line)
+        guard case .onList? = model.decisions.decision(for: "A") else { return XCTFail("A left the list", line: line) }
+    }
+
+    func test_aReconcileWithNoChangesResetsTheEmptyScanCount() async {
+        let all = Set(items.map(\.id))
+        await assertAConfirmingRunWithoutABatchResetsTheCount(
+            step2: { [items] in await $0.setLibrary(items) }, survivors: all)
+    }
+
+    func test_aReconcileWithOnlyDeletionsResetsTheEmptyScanCount() async {
+        await assertAConfirmingRunWithoutABatchResetsTheCount(
+            step2: { [items] in await $0.setLibrary(Array(items.prefix(2))) }, survivors: ["A", "B"])
+    }
+
     func test_twoConsecutiveEmptyScansTellTheScannerToDropItsCache() async {
         let library = FakeLibrary([], cache: items)
         await library.setReconcileFallsBack(true)

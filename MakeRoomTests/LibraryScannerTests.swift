@@ -262,5 +262,78 @@ final class LibraryScannerTests: XCTestCase {
         let cached = await scanner.cached()
         XCTAssertEqual(cached, [item], "the saved cache survives a refused commit")
     }
+
+    // MARK: Applying a finished run (real scanner, seeded cache, no PhotoKit)
+
+    private static let oldToken = Data("old".utf8)
+    private static let startToken = Data("start".utf8)
+
+    /// A real scanner whose saved cache holds `items` with `oldToken`, loaded and ready.
+    private func seededScanner(_ items: [LibraryItem]) async throws -> LibraryScanner {
+        try await JSONFileStore<CacheFile>(url: cacheURL)
+            .save(CacheFile(items: items, changeToken: Self.oldToken, contributorsKnown: true))
+        let scanner = LibraryScanner(cacheURL: cacheURL)
+        _ = await scanner.cached()
+        return scanner
+    }
+
+    private func savedCache() async throws -> CacheFile? {
+        try await JSONFileStore<CacheFile>(url: cacheURL).load()
+    }
+
+    func test_applyingAnEmptyFullScanHoldsItBackAndLetsTheCommitDropIt() async throws {
+        let item = Self.sampleItem()
+        let scanner = try await seededScanner([item])
+        let removed = await scanner.applyFullScan(fresh: [:], startToken: Self.startToken, contributorsTrusted: false)
+        XCTAssertTrue(removed.isEmpty, "nothing reported as removed")
+        let existing = await scanner.existingIDs()
+        XCTAssertEqual(existing, [item.id], "the cache keeps its items")
+        let known = await scanner.contributorsKnown()
+        XCTAssertTrue(known, "a held-back scan leaves the trusted flag alone")
+        var saved = try await savedCache()
+        XCTAssertEqual(saved?.items, [item], "the saved file is not overwritten")
+        XCTAssertEqual(saved?.changeToken, Self.oldToken)
+
+        let committed = await scanner.commitEmptyLibrary()
+        XCTAssertTrue(committed, "the held-back scan can be committed")
+        let after = await scanner.existingIDs()
+        XCTAssertEqual(after, [])
+        saved = try await savedCache()
+        XCTAssertEqual(saved?.items, [])
+        XCTAssertEqual(saved?.changeToken, Self.startToken, "the held scan's start token, so later changes replay")
+    }
+
+    func test_applyingAFullScanWithItemsReplacesAndSavesTheCache() async throws {
+        let old = Self.sampleItem()
+        let fresh = LibraryItem(id: "B", memberIDs: ["B"], kind: .photo, traits: [], isFavorite: false, hasEdits: false,
+                                isHidden: false, created: nil, duration: 0, pixelWidth: 1, pixelHeight: 1, primaryBytes: 1,
+                                allResourcesBytes: 1, sizeKnown: true, scope: .personal, isLocal: true)
+        let scanner = try await seededScanner([old])
+        let removed = await scanner.applyFullScan(
+            fresh: [fresh.id: fresh], startToken: Self.startToken, contributorsTrusted: false)
+        XCTAssertEqual(removed, [old.id])
+        let existing = await scanner.existingIDs()
+        XCTAssertEqual(existing, [fresh.id])
+        let known = await scanner.contributorsKnown()
+        XCTAssertFalse(known, "a believed scan sets the trusted flag")
+        let saved = try await savedCache()
+        XCTAssertEqual(saved?.items, [fresh])
+        XCTAssertEqual(saved?.changeToken, Self.startToken)
+        let committed = await scanner.commitEmptyLibrary()
+        XCTAssertFalse(committed, "nothing was held back")
+    }
+
+    func test_aCompletedReconcileWithNoChangesClearsAHeldBackScan() async throws {
+        let item = Self.sampleItem()
+        let scanner = try await seededScanner([item])
+        _ = await scanner.applyFullScan(fresh: [:], startToken: Self.startToken, contributorsTrusted: true)
+        await scanner.applyReconcile(built: [], removed: [], newToken: Self.oldToken, observedContributorsTrusted: nil)
+        let committed = await scanner.commitEmptyLibrary()
+        XCTAssertFalse(committed, "a later completed run means the empty scan is no longer the last word")
+        let existing = await scanner.existingIDs()
+        XCTAssertEqual(existing, [item.id])
+        let saved = try await savedCache()
+        XCTAssertEqual(saved?.items, [item])
+    }
 }
 #endif

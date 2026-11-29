@@ -241,16 +241,22 @@ actor LibraryScanner {
             }
         }
         if !pending.isEmpty { out.yield(.batch(pending)) }
-        // An empty fetch over a saved cache is never believed here: the app counts consecutive empty scans and
-        // asks for a commit, which only succeeds if nothing has changed since this scan.
-        let outcome = Self.fullScanOutcome(fresh: fresh, cached: items, startToken: token)
-        if !outcome.removed.isEmpty { out.yield(.removed(outcome.removed)) }
+        let removed = await applyFullScan(fresh: fresh, startToken: token, contributorsTrusted: trusted)
+        if !removed.isEmpty { out.yield(.removed(removed)) }
+        out.yield(.finished)
+    }
+
+    /// Applies a finished full scan to the cache and returns the ids to report as removed. An empty fetch over a
+    /// saved cache is never believed here: it is held back with its start token, the app counts consecutive empty
+    /// scans and asks for a commit, which only succeeds if nothing has changed since this scan. No PhotoKit.
+    func applyFullScan(fresh: [String: LibraryItem], startToken: Data?, contributorsTrusted trusted: Bool) async -> [String] {
+        let outcome = Self.fullScanOutcome(fresh: fresh, cached: items, startToken: startToken)
         items = outcome.items
         heldBack = outcome.heldBack
         if outcome.heldBack == nil { contributorsTrusted = trusted }
         completed = true
         if outcome.saves { await persist(token: outcome.tokenToSave) }
-        out.yield(.finished)
+        return outcome.removed
     }
 
     private struct Survey {
@@ -305,21 +311,27 @@ actor LibraryScanner {
 
         let knownPersonal = Set(items.values.filter { $0.scope == .personal }.map(\.id))
         let (built, trusted) = rebuild(seeds: seeds, knownPersonal: knownPersonal)
-        // A rebuild that consulted the set and found it untrusted flips this to false even if an earlier
-        // scan trusted it: cautious on purpose. A rebuild that never consulted it keeps the old value.
-        contributorsTrusted = Self.mergedContributorsKnown(previous: contributorsTrusted, observed: trusted)
         let builtIDs = Set(built.map(\.id))
         let removed = affected.map(\.id).filter { !builtIDs.contains($0) }.sorted()
-        for id in removed { items[id] = nil }
-        for item in built { items[item.id] = item }
+        await applyReconcile(built: built, removed: removed, newToken: newToken, observedContributorsTrusted: trusted)
         for start in stride(from: 0, to: built.count, by: Self.batchSize) {
             out.yield(.batch(Array(built[start..<min(start + Self.batchSize, built.count)])))
         }
         if !removed.isEmpty { out.yield(.removed(removed)) }
+        out.yield(.finished)
+    }
+
+    /// Applies a finished reconcile to the cache. Any completed reconcile, even one with no changes, clears a
+    /// held-back empty scan: the commit may only follow the scan it was asked about. No PhotoKit.
+    func applyReconcile(built: [LibraryItem], removed: [String], newToken: Data?, observedContributorsTrusted: Bool?) async {
+        // A rebuild that consulted the set and found it untrusted flips this to false even if an earlier
+        // scan trusted it: cautious on purpose. A rebuild that never consulted it keeps the old value.
+        contributorsTrusted = Self.mergedContributorsKnown(previous: contributorsTrusted, observed: observedContributorsTrusted)
+        for id in removed { items[id] = nil }
+        for item in built { items[item.id] = item }
         completed = true
         heldBack = nil
         await persist(token: newToken)
-        out.yield(.finished)
     }
 
     /// `observed` is nil when the run never consulted the contributor set; then the previous value stands.
