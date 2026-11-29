@@ -124,10 +124,10 @@ struct OneByOneHome: View {
 
     // MARK: Behaviour
 
-    /// Home sends a deck once; it opens with the choices on screen.
+    /// Home sends a deck once. It opens with the row's own options, not the toggles on this tab.
     private func takePending() {
         guard let kind = app.takePendingDeck() else { return }
-        launch = DeckLaunch(kind: kind, options: options)
+        launch = DeckLaunch.fromHomeRow(kind, settings: app.settings)
     }
 
     private func afterDeck() {

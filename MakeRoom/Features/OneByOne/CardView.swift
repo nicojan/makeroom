@@ -11,12 +11,16 @@ struct CardView: View {
     let positionLabel: String
     /// Asks the deck whether a swipe may go through, so the card flies off only when it will.
     let outcome: (CardAction) -> DeckModel.Outcome
-    let decide: (CardAction) -> Void
+    /// Claims the card for a swipe's exit; false when something else is already happening to it.
+    let beginLeaving: () -> Bool
+    /// `viaSwipe` marks the decision that ends a swipe's exit.
+    let decide: (CardAction, _ viaSwipe: Bool) -> Void
     let onPhase: (MediaPhase) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var offset: CGFloat = 0
     @State private var faded = false
+    @State private var leaving = false
 
     private static let commit: CGFloat = 90
     private static let flyDistance: CGFloat = 520
@@ -40,9 +44,9 @@ struct CardView: View {
         .gesture(drag)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(positionLabel). \(RowText.spoken(item, contributorsKnown: contributorsKnown))")
-        .accessibilityAction(named: Text("Delete")) { decide(.delete) }
-        .accessibilityAction(named: Text("Keep")) { decide(.keep) }
-        .accessibilityAction(named: Text("Not sure, skip")) { decide(.skip) }
+        .accessibilityAction(named: Text("Delete")) { decide(.delete, false) }
+        .accessibilityAction(named: Text("Keep")) { decide(.keep, false) }
+        .accessibilityAction(named: Text("Not sure, skip")) { decide(.skip, false) }
         .accessibilityIdentifier(AXID.deckCard)
     }
 
@@ -104,18 +108,22 @@ struct CardView: View {
     private var drag: some Gesture {
         DragGesture(minimumDistance: 16)
             .onChanged { value in
-                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                guard !leaving, abs(value.translation.width) > abs(value.translation.height) else { return }
                 offset = value.translation.width
             }
             .onEnded { value in
+                guard !leaving else { return }
                 let wide = abs(value.translation.width) > abs(value.translation.height)
                 let travelled = max(abs(value.translation.width), abs(value.predictedEndTranslation.width) / 3)
                 guard wide, travelled >= Self.commit else { return snapBack() }
                 let action: CardAction = value.translation.width < 0 ? .delete : .keep
                 switch outcome(action) {
-                case .done: Task { await leave(action, toward: value.translation.width < 0 ? -1 : 1) }
+                case .done:
+                    guard beginLeaving() else { return snapBack() }
+                    leaving = true
+                    Task { await leave(action, toward: value.translation.width < 0 ? -1 : 1) }
                 case .needsWarning:
-                    decide(action)  // raises the warning sheet; the card stays
+                    decide(action, false)  // raises the warning sheet; the card stays
                     snapBack()
                 case .refused: snapBack()
                 }
@@ -134,6 +142,10 @@ struct CardView: View {
             withAnimation(.easeIn(duration: 0.18)) { offset = sign * Self.flyDistance }
         }
         try? await Task.sleep(for: reduceMotion ? .milliseconds(150) : Self.flyTime)
-        decide(action)
+        decide(action, true)
+        // A new card is a new view. If the decision was refused this card stays, so put it back.
+        leaving = false
+        offset = 0
+        faded = false
     }
 }

@@ -26,15 +26,31 @@ struct DeckCover: View {
         .shellChrome()
         .accessibilityIdentifier(AXID.deckScreen)
         .task {
+            // Only the first time: showing this screen again (after a cover closes) must not restart the deck.
+            guard deck == nil else { return }
             let made = DeckModel(launch: launch, app: app)
             deck = made
             await made.prepare()
         }
         .onChange(of: app.itemsVersion) { _, _ in deck?.itemsChanged() }
         .fullScreenCover(item: $bigger) { request in
-            PreviewPager(request: request) { bigger = nil }
+            PreviewPager(request: request, onClose: { bigger = nil }, deck: route(for: request))
         }
-        .onDisappear { deck?.finish() }
+    }
+
+    /// Leaving for real (not a cover opening over the deck): the preloaded pictures go.
+    private func leave(_ checkList: Bool) {
+        deck?.finish()
+        onLeave(checkList)
+    }
+
+    /// "See it bigger" decides through this deck.
+    private func route(for request: PreviewRequest) -> DeckRoute? {
+        guard let deck else { return nil }
+        let id = request.startID
+        return DeckRoute(
+            canDelete: { deck.outcome(for: .delete, cardID: id) != .refused },
+            decide: { deck.decide($0, for: id) })
     }
 
     // MARK: Content
@@ -48,16 +64,16 @@ struct DeckCover: View {
             case .summary:
                 DeckSummary(
                     looked: deck.looked, added: deck.addedThisDeck, canKeepGoing: deck.current != nil,
-                    onCheck: { onLeave(true) }, onKeepGoing: deck.keepGoing)
+                    onCheck: { leave(true) }, onKeepGoing: deck.keepGoing)
             case .playing:
                 if let reason = deck.emptyReason { empty(reason) } else { playing(deck) }
             }
         }
         .sheet(item: Binding(get: { deck.warning }, set: { _ in })) { _ in
             SharedWarningSheet(
-                onDelete: { deck.answerWarning(delete: true) },
-                onKeep: { deck.answerWarning(delete: false) },
-                onDontAsk: { deck.answerWarning(delete: true, dontAskAgain: true) })
+                onDelete: { deck.answerWarning(.delete) },
+                onKeep: { deck.answerWarning(.keep) },
+                onDontAsk: { deck.answerWarning(.dontAskAgain) })
         }
         .sensoryFeedback(.impact, trigger: deck.moves)
     }
@@ -76,7 +92,7 @@ struct DeckCover: View {
 
     private func closeButton(_ deck: DeckModel) -> some View {
         Button {
-            if deck.stage == .summary || deck.count == 0 || deck.looked == 0 { onLeave(false) } else { deck.showSummary() }
+            if deck.stage == .summary || deck.count == 0 || deck.looked == 0 { leave(false) } else { deck.showSummary() }
         } label: {
             Label("Close", systemImage: "xmark").labelStyle(.titleAndIcon).frame(minHeight: 44)
         }
@@ -112,11 +128,14 @@ struct DeckCover: View {
                 if let card = deck.current {
                     CardView(
                         item: card, autoplay: autoplay, contributorsKnown: app.contributorsKnown,
-                        positionLabel: positionText(deck), outcome: deck.outcome(for:), decide: { _ = deck.decide($0) },
+                        positionLabel: positionText(deck),
+                        outcome: { deck.outcome(for: $0, cardID: card.id) },
+                        beginLeaving: { deck.beginLeaving(card.id) },
+                        decide: { deck.decide($0, for: card.id, viaSwipe: $1) },
                         onPhase: { deck.mediaPhase($0, for: card.id) })
                         .id(card.id)
                     if deck.phase == .failed { failedNote }
-                    buttons(deck)
+                    buttons(deck, card)
                 }
             }
             .padding(.horizontal, 16)
@@ -135,28 +154,31 @@ struct DeckCover: View {
             .accessibilityIdentifier(AXID.deckLoadFailed)
     }
 
-    private func buttons(_ deck: DeckModel) -> some View {
+    private func buttons(_ deck: DeckModel, _ card: LibraryItem) -> some View {
         let loaded = deck.phase == .loaded
         return VStack(spacing: 12) {
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { deleteButton(deck, loaded); keepButton(deck) }
-                VStack(spacing: 12) { deleteButton(deck, loaded); keepButton(deck) }
+                HStack(spacing: 12) { deleteButton(deck, card, loaded); keepButton(deck, card) }
+                VStack(spacing: 12) { deleteButton(deck, card, loaded); keepButton(deck, card) }
             }
-            Button { deck.decide(.skip) } label: {
+            Button { deck.decide(.skip, for: card.id) } label: {
                 Text("Not sure, skip").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
             }
             .accessibilityIdentifier(AXID.deckSkip)
-            Button {
-                if let card = deck.current { bigger = .single(card) }
-            } label: {
+            Button { bigger = .single(card) } label: {
                 Text("See it bigger").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
             }
             .accessibilityIdentifier(AXID.deckBigger)
+            Text("This deck: \(deck.addedThisDeck.count) on your delete list · \(ByteFormat.string(deck.addedThisDeck.bytes))")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier(AXID.deckTally)
         }
     }
 
-    private func deleteButton(_ deck: DeckModel, _ loaded: Bool) -> some View {
-        Button { deck.decide(.delete) } label: {
+    private func deleteButton(_ deck: DeckModel, _ card: LibraryItem, _ loaded: Bool) -> some View {
+        Button { deck.decide(.delete, for: card.id) } label: {
             Label("Delete", systemImage: "trash").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
         }
         .buttonStyle(.borderedProminent).tint(.red)
@@ -165,8 +187,8 @@ struct DeckCover: View {
         .accessibilityIdentifier(AXID.deckDelete)
     }
 
-    private func keepButton(_ deck: DeckModel) -> some View {
-        Button { deck.decide(.keep) } label: {
+    private func keepButton(_ deck: DeckModel, _ card: LibraryItem) -> some View {
+        Button { deck.decide(.keep, for: card.id) } label: {
             Label("Keep", systemImage: "checkmark.circle").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
         }
         .buttonStyle(.borderedProminent).tint(.blue)
@@ -202,6 +224,7 @@ struct DeckCover: View {
                 Button {
                     var options = launch.options
                     options.skipFavourites = false
+                    deck?.finish()
                     onRelaunch(DeckLaunch(kind: launch.kind, options: options))
                 } label: {
                     Text("Include favourites").font(.title3.bold()).frame(minHeight: 56).padding(.horizontal, 24)
@@ -209,7 +232,7 @@ struct DeckCover: View {
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier(AXID.deckIncludeFavourites)
             }
-            Button { onLeave(false) } label: {
+            Button { leave(false) } label: {
                 Text("Close").font(.body.weight(.semibold)).frame(minHeight: 44)
             }
         }

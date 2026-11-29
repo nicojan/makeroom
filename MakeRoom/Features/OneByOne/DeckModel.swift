@@ -11,6 +11,20 @@ struct DeckLaunch: Identifiable, Equatable {
     let options: DeckOptions
 }
 
+extension DeckLaunch {
+    /// A deck opened from a Home row covers what that row counted: Videos only off, the row's own library (every
+    /// library the person's storage counts), and Skip favourites as the setting says. The One by one tab's toggles
+    /// apply only to decks started from that tab.
+    static func fromHomeRow(_ kind: DeckKind, settings: AppSettings) -> DeckLaunch {
+        var options = DeckOptions()
+        options.skipFavourites = settings.skipFavouritesInDecks
+        return DeckLaunch(kind: kind, options: options)
+    }
+}
+
+/// What the person chose on the Shared Library warning.
+enum WarningAnswer { case delete, keep, dontAskAgain }
+
 /// Why a deck has nothing to show, in terms of what the person can do about it.
 enum DeckEmptyReason: Equatable {
     /// Nothing of this kind exists (or it is all kept).
@@ -66,7 +80,8 @@ final class DeckModel {
 
     @ObservationIgnored private let app: AppModel
     @ObservationIgnored private var cards: [LibraryItem] = []
-    @ObservationIgnored private var dontAskThisDeck = false
+    /// The card that is flying off after a swipe. Nothing else can be decided meanwhile.
+    private(set) var leaving: String?
 
     init(launch: DeckLaunch, app: AppModel) {
         self.launch = launch
@@ -111,37 +126,56 @@ final class DeckModel {
 
     // MARK: Deciding
 
-    /// What `decide` would do, without doing it, so a swipe knows whether to fly off or snap back.
-    func outcome(for action: CardAction) -> Outcome {
-        guard let session, let card = session.current, stage == .playing else { return .refused }
+    /// What `decide` would do, without doing it, so a swipe knows whether to fly off or snap back. A decision is
+    /// always for one card: it is refused when that card is no longer on screen, while the shared warning is up,
+    /// and while a different input is mid-swipe.
+    func outcome(for action: CardAction, cardID: String, viaSwipe: Bool = false) -> Outcome {
+        guard let session, let card = session.current, stage == .playing, card.id == cardID, warning == nil
+        else { return .refused }
+        if let leaving, !(viaSwipe && leaving == cardID) { return .refused }
+        if leaving == nil && viaSwipe { return .refused }
         if action == .delete {
             guard phase == .loaded else { return .refused }
-            if session.needsSharedWarning(for: card, dontAskThisDeck: dontAskThisDeck) { return .needsWarning }
+            if session.needsSharedWarning(for: card, dontAskThisDeck: false) { return .needsWarning }
         }
         return .done
     }
 
-    /// Applies the action, or raises the shared-photo warning first. Returns what happened.
+    /// Starts a swipe's exit. False when something else is already happening to the card.
+    func beginLeaving(_ cardID: String) -> Bool {
+        guard leaving == nil, warning == nil, current?.id == cardID, stage == .playing else { return false }
+        leaving = cardID
+        return true
+    }
+
+    /// Applies the action to `cardID`, or raises the shared-photo warning first. Returns what happened.
     @discardableResult
-    func decide(_ action: CardAction) -> Outcome {
-        let result = outcome(for: action)
+    func decide(_ action: CardAction, for cardID: String, viaSwipe: Bool = false) -> Outcome {
+        let result = outcome(for: action, cardID: cardID, viaSwipe: viaSwipe)
+        if viaSwipe, result != .done { leaving = nil }
         switch result {
         case .done: apply(action)
         case .needsWarning:
-            guard let session, let card = session.current else { break }
-            // Shown once per deck: record it now, and the sheet must be answered.
-            self.session = session.markingSharedWarningShown()
-            warning = card
+            leaving = nil
+            warning = session?.current
         case .refused: break
         }
         return result
     }
 
-    /// The warning sheet's answers.
-    func answerWarning(delete: Bool, dontAskAgain: Bool = false) {
+    /// The warning sheet's answers. An answer for a card that is no longer on screen decides nothing.
+    func answerWarning(_ answer: WarningAnswer) {
+        let asked = warning
         warning = nil
-        if dontAskAgain { dontAskThisDeck = true }
-        apply(delete ? .delete : .keep)
+        guard let asked, let session, current?.id == asked.id else { return }
+        switch answer {
+        case .delete: apply(.delete)
+        case .keep: apply(.keep)
+        case .dontAskAgain:
+            // Switches the warning off for the rest of this deck, and still adds the item to the list.
+            self.session = session.markingSharedWarningShown()
+            apply(.delete)
+        }
     }
 
     private func apply(_ action: CardAction) {
@@ -155,7 +189,8 @@ final class DeckModel {
     }
 
     func undo() {
-        guard let session, let (previous, decisions) = session.undoing(decisions: app.decisions) else { return }
+        guard leaving == nil, warning == nil, let session,
+              let (previous, decisions) = session.undoing(decisions: app.decisions) else { return }
         self.session = previous
         app.restore(decisions)
         stage = .playing
@@ -184,6 +219,7 @@ final class DeckModel {
 
     private func cardChanged() {
         moves += 1
+        leaving = nil
         phase = .loading
         preloadNext()
         if current == nil, session != nil, stage == .playing, count > 0 { stage = .summary }

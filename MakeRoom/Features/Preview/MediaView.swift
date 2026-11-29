@@ -27,6 +27,9 @@ struct MediaView: View {
     @State private var phase = MediaPhase.loading
     @State private var progress: Double?
     @State private var attempt = 0
+    /// The person tapped Play. Playback is started from a `.task` keyed on this, so it is cancelled with the page.
+    @State private var playRequested = false
+    @State private var loadingPlayer = false
 
     private struct LoadKey: Hashable { let id: String; let attempt: Int }
 
@@ -37,6 +40,11 @@ struct MediaView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: LoadKey(id: item.id, attempt: attempt)) { await load() }
+        .task(id: playRequested) {
+            guard playRequested else { return }
+            await startPlayer()
+            if player == nil { playRequested = false }
+        }
         .onChange(of: phase) { _, new in onPhase(new) }
         .onDisappear { player?.pause() }
     }
@@ -68,6 +76,8 @@ struct MediaView: View {
         switch phase {
         case .loading:
             ProgressRing(progress: progress)
+        case .loaded where loadingPlayer:
+            ProgressRing(progress: progress)
         case .failed:
             if mode == .preview { failure }
         case .loaded:
@@ -98,7 +108,9 @@ struct MediaView: View {
     /// Preview: a labelled button that starts the video. A deck card only shows the symbol.
     @ViewBuilder private var playControl: some View {
         if mode == .preview {
-            Button { Task { await startPlayer() } } label: { PlayGlyph() }
+            // Taps while the video is still being fetched do nothing: one request at a time.
+            Button { if !playRequested { playRequested = true } } label: { PlayGlyph() }
+                .disabled(playRequested)
                 .accessibilityLabel("Play video")
         } else {
             PlayGlyph()
@@ -116,6 +128,8 @@ struct MediaView: View {
         live = nil
         player?.pause()
         player = nil
+        playRequested = false
+        loadingPlayer = false
         switch mode {
         case .card(let autoplay): await loadCard(autoplay: autoplay)
         case .preview: await loadPreview()
@@ -174,6 +188,9 @@ struct MediaView: View {
     private func startPlayer() async {
         let muted = mode != .preview
         let report: MediaLoader.Progress = { progress = $0 }
+        loadingPlayer = true
+        progress = nil
+        defer { loadingPlayer = false }
         switch await MediaLoader.shared.playerItem(for: item.id, onProgress: report) {
         case .success(let playerItem):
             guard !Task.isCancelled else { return }
@@ -181,6 +198,7 @@ struct MediaView: View {
             next.isMuted = muted
             player = next
             next.play()
+            progress = nil
         case .failure(let error):
             guard !Task.isCancelled, error != .cancelled else { return }
             if mode == .preview { phase = .failed }

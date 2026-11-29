@@ -5,11 +5,26 @@ import XCTest
 @testable import MakeRoom
 
 /// A scanner that only holds a fixed library, so the model can be started on it.
-private struct StaticScanner: LibraryScanning {
+private actor StaticScanner: LibraryScanning {
     let items: [LibraryItem]
+    private var removals: [String] = []
+
+    init(items: [LibraryItem]) { self.items = items }
+
+    /// The next reconcile reports these ids as gone, as if they were deleted in Photos.
+    func queueRemoval(_ ids: [String]) { removals = ids }
+
     func cached() async -> [LibraryItem] { items }
     func fullScan() async -> AsyncStream<ScanEvent> { AsyncStream { $0.finish() } }
-    func reconcile() async -> AsyncStream<ScanEvent> { AsyncStream { $0.finish() } }
+    func reconcile() async -> AsyncStream<ScanEvent> {
+        let gone = removals
+        removals = []
+        return AsyncStream { continuation in
+            if !gone.isEmpty { continuation.yield(.removed(gone)) }
+            continuation.yield(.finished)
+            continuation.finish()
+        }
+    }
     func existingIDs() async -> Set<String>? { nil }
     func contributorsKnown() async -> Bool { true }
     func commitEmptyLibrary() async -> Bool { false }
@@ -39,9 +54,12 @@ final class DeckModelTests: XCTestCase {
 
     override func tearDown() async throws { try? FileManager.default.removeItem(at: directory) }
 
+    private var scanner: StaticScanner!
+
     private func makeApp(_ items: [LibraryItem]) async -> AppModel {
+        scanner = StaticScanner(items: items)
         let app = AppModel(
-            scanner: StaticScanner(items: items), deleter: NoDeleter(), storeDirectory: directory,
+            scanner: scanner, deleter: NoDeleter(), storeDirectory: directory,
             authorization: { .authorized }, requestAuthorization: { .authorized }, watchesLibrary: false)
         await app.start()
         return app
@@ -57,6 +75,12 @@ final class DeckModelTests: XCTestCase {
         return deck
     }
 
+    /// A decision on the card on screen, the way a button on that card makes it.
+    @discardableResult
+    private func act(_ deck: DeckModel, _ action: CardAction) -> DeckModel.Outcome {
+        deck.decide(action, for: deck.current?.id ?? "")
+    }
+
     private func loaded(_ deck: DeckModel) { deck.mediaPhase(.loaded, for: deck.current?.id ?? "") }
 
     private let library = [entry("A", bytes: 300), entry("B", bytes: 200), entry("C", bytes: 100)]
@@ -65,23 +89,23 @@ final class DeckModelTests: XCTestCase {
         let app = await makeApp(library)
         let deck = await makeDeck(app)
         XCTAssertEqual(deck.current?.id, "A")
-        XCTAssertEqual(deck.outcome(for: .delete), .refused, "nothing has loaded yet")
-        XCTAssertEqual(deck.decide(.delete), .refused)
+        XCTAssertEqual(deck.outcome(for: .delete, cardID: "A"), .refused, "nothing has loaded yet")
+        XCTAssertEqual(act(deck, .delete), .refused)
         XCTAssertTrue(app.deleteList.isEmpty)
         loaded(deck)
-        XCTAssertEqual(deck.decide(.delete), .done)
+        XCTAssertEqual(act(deck, .delete), .done)
         XCTAssertEqual(app.deleteList.map(\.id), ["A"])
         XCTAssertEqual(deck.current?.id, "B")
         XCTAssertEqual(deck.phase, .loading, "the next card starts unloaded")
-        XCTAssertEqual(deck.decide(.keep), .done)
-        XCTAssertEqual(deck.decide(.skip), .done)
+        XCTAssertEqual(act(deck, .keep), .done)
+        XCTAssertEqual(act(deck, .skip), .done)
     }
 
     func test_aLateReportFromAnEarlierCardIsIgnored() async {
         let app = await makeApp(library)
         let deck = await makeDeck(app)
         loaded(deck)
-        deck.decide(.delete)
+        act(deck, .delete)
         deck.mediaPhase(.loaded, for: "A")
         XCTAssertEqual(deck.phase, .loading)
     }
@@ -90,9 +114,9 @@ final class DeckModelTests: XCTestCase {
         let app = await makeApp(library)
         let deck = await makeDeck(app)
         loaded(deck)
-        deck.decide(.delete)
-        deck.decide(.keep)
-        deck.decide(.skip)
+        act(deck, .delete)
+        act(deck, .keep)
+        act(deck, .skip)
         XCTAssertEqual(deck.position, 3)
         deck.undo(); deck.undo(); deck.undo()
         XCTAssertEqual(deck.position, 0)
@@ -101,30 +125,112 @@ final class DeckModelTests: XCTestCase {
         XCTAssertFalse(deck.canUndo)
     }
 
-    func test_sharedWarningComesOncePerDeckAndMustBeAnswered() async {
-        let app = await makeApp([
-            entry("A", bytes: 300, scope: .sharedOthers), entry("B", bytes: 200, scope: .sharedOthers), entry("C", bytes: 100),
-        ])
+    private let sharedLibrary = [
+        entry("A", bytes: 300, scope: .sharedOthers), entry("B", bytes: 200, scope: .sharedOthers), entry("C", bytes: 100),
+    ]
+
+    func test_sharedWarningComesForEverySharedItemAndMustBeAnswered() async {
+        let app = await makeApp(sharedLibrary)
         let deck = await makeDeck(app)
         loaded(deck)
-        XCTAssertEqual(deck.decide(.delete), .needsWarning)
+        XCTAssertEqual(act(deck, .delete), .needsWarning)
         XCTAssertEqual(deck.warning?.id, "A")
         XCTAssertTrue(app.deleteList.isEmpty, "nothing happens until the sheet is answered")
-        deck.answerWarning(delete: true)
+        XCTAssertEqual(act(deck, .keep), .refused, "no other decision while the sheet is up")
+        deck.answerWarning(.delete)
         XCTAssertNil(deck.warning)
         XCTAssertEqual(app.deleteList.map(\.id), ["A"])
         loaded(deck)
-        XCTAssertEqual(deck.decide(.delete), .done, "the second shared item in the same deck does not ask again")
+        XCTAssertEqual(act(deck, .delete), .needsWarning, "the next shared item asks again")
+        XCTAssertEqual(deck.warning?.id, "B")
     }
 
-    func test_answeringKeepOnTheWarningKeepsTheItem() async {
-        let app = await makeApp([entry("A", bytes: 300, scope: .sharedOthers), entry("B", bytes: 200)])
+    func test_warningAnswerKeepKeepsTheItem() async {
+        let app = await makeApp(sharedLibrary)
         let deck = await makeDeck(app)
         loaded(deck)
-        deck.decide(.delete)
-        deck.answerWarning(delete: false)
+        act(deck, .delete)
+        deck.answerWarning(.keep)
         XCTAssertEqual(app.decisions.keptIDsNewestFirst, ["A"])
         XCTAssertTrue(app.deleteList.isEmpty)
+        XCTAssertEqual(deck.current?.id, "B")
+    }
+
+    func test_warningAnswerDontAskAddsToTheListAndSilencesTheRestOfTheDeck() async {
+        let app = await makeApp(sharedLibrary)
+        let deck = await makeDeck(app)
+        loaded(deck)
+        act(deck, .delete)
+        deck.answerWarning(.dontAskAgain)
+        XCTAssertEqual(app.deleteList.map(\.id), ["A"])
+        loaded(deck)
+        XCTAssertEqual(act(deck, .delete), .done, "B is shared too, but the warning was switched off for this deck")
+        XCTAssertEqual(Set(app.deleteList.map(\.id)), ["A", "B"])
+    }
+
+    func test_aNewDeckAsksAgainAfterDontAsk() async {
+        let app = await makeApp(sharedLibrary)
+        let first = await makeDeck(app)
+        loaded(first)
+        act(first, .delete)
+        first.answerWarning(.dontAskAgain)
+        let second = await makeDeck(app)
+        loaded(second)
+        XCTAssertEqual(act(second, .delete), .needsWarning)
+    }
+
+    // MARK: A decision is for one card
+
+    func test_aDecisionForACardThatIsNoLongerOnScreenIsRefused() async {
+        let app = await makeApp(library)
+        let deck = await makeDeck(app)
+        loaded(deck)
+        XCTAssertEqual(deck.decide(.keep, for: "A"), .done)
+        loaded(deck)
+        XCTAssertEqual(deck.decide(.delete, for: "A"), .refused, "A was already decided; B is on screen")
+        XCTAssertEqual(deck.outcome(for: .delete, cardID: "A"), .refused)
+        XCTAssertTrue(app.deleteList.isEmpty)
+        XCTAssertEqual(deck.current?.id, "B")
+    }
+
+    func test_inputIsBlockedWhileACardIsLeavingExceptItsOwnSwipe() async {
+        let app = await makeApp(library)
+        let deck = await makeDeck(app)
+        loaded(deck)
+        XCTAssertTrue(deck.beginLeaving("A"))
+        XCTAssertFalse(deck.beginLeaving("A"), "a second swipe cannot start")
+        XCTAssertEqual(deck.decide(.keep, for: "A"), .refused, "a button press meanwhile is ignored")
+        XCTAssertEqual(deck.decide(.keep, for: "A", viaSwipe: true), .done)
+        XCTAssertEqual(deck.current?.id, "B")
+        loaded(deck)
+        XCTAssertEqual(act(deck, .skip), .done, "the next card is free again")
+    }
+
+    func test_aWarningAnswerCannotLandOnAnotherCard() async {
+        let app = await makeApp(sharedLibrary)
+        let deck = await makeDeck(app)
+        loaded(deck)
+        act(deck, .delete)
+        XCTAssertEqual(deck.warning?.id, "A")
+        // The card the warning was for goes away (deleted in Photos) before it is answered.
+        await scanner.queueRemoval(["A"])
+        await app.reconcileNow()
+        deck.itemsChanged()
+        deck.answerWarning(.delete)
+        XCTAssertTrue(app.deleteList.isEmpty, "the answer was for A, and B must not be deleted by it")
+        XCTAssertNil(deck.warning)
+    }
+
+    // MARK: From a Home row
+
+    func test_aDeckFromAHomeRowIgnoresTheTabTogglesAndFollowsTheSetting() {
+        var settings = AppSettings()
+        settings.skipFavouritesInDecks = false
+        let launch = DeckLaunch.fromHomeRow(.period(PeriodKey(year: 2026, month: 1)), settings: settings)
+        XCTAssertFalse(launch.options.videosOnly)
+        XCTAssertFalse(launch.options.skipFavourites)
+        XCTAssertEqual(launch.options.library, .all)
+        XCTAssertTrue(DeckLaunch.fromHomeRow(.biggestFirst, settings: AppSettings()).options.skipFavourites)
     }
 
     func test_aFavouritesOnlyDeckThatSkipsFavouritesExplainsItself() async {
@@ -147,14 +253,14 @@ final class DeckModelTests: XCTestCase {
         XCTAssertEqual(deck.overview?.left, 1)
         XCTAssertEqual(deck.note, .both)
         deck.mediaPhase(.loaded, for: "B")
-        deck.decide(.keep)
+        act(deck, .keep)
         XCTAssertNil(deck.note, "only over the first card")
     }
 
     func test_finishingTheLastCardShowsTheSummary() async {
         let app = await makeApp([entry("A", bytes: 300)])
         let deck = await makeDeck(app)
-        deck.decide(.keep)
+        act(deck, .keep)
         XCTAssertEqual(deck.stage, .summary)
         XCTAssertEqual(deck.looked, 1)
     }
@@ -163,7 +269,7 @@ final class DeckModelTests: XCTestCase {
         let app = await makeApp(library)
         let deck = await makeDeck(app)
         loaded(deck)
-        deck.decide(.delete)
+        act(deck, .delete)
         XCTAssertEqual(app.undo?.message, "Added to your delete list. Nothing is deleted yet.")
     }
 

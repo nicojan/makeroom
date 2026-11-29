@@ -18,11 +18,20 @@ struct PreviewRequest: Identifiable, Equatable {
     static func == (lhs: PreviewRequest, rhs: PreviewRequest) -> Bool { lhs.id == rhs.id }
 }
 
+/// How "See it bigger" in a deck decides: through the deck, so the shared warning, the card order, the tally and
+/// Undo all stay the deck's.
+struct DeckRoute {
+    let canDelete: () -> Bool
+    let decide: (CardAction) -> DeckModel.Outcome
+}
+
 /// Look closer: one item full screen, paging sideways through the list. Keep and Delete are buttons here, never
 /// swipes, and Delete only puts the item on the delete list.
 struct PreviewPager: View {
     let request: PreviewRequest
     let onClose: () -> Void
+    /// Set when this is one card seen bigger from a deck.
+    var deck: DeckRoute?
 
     @Environment(AppModel.self) private var model
     @State private var currentID: String?
@@ -96,7 +105,7 @@ struct PreviewPager: View {
     private var buttons: some View {
         let item = current
         let gone = item.map { model.item(id: $0.id) == nil } ?? true
-        let onList: Bool = item.map { if case .onList? = model.decisions.decision(for: $0.id) { true } else { false } } ?? false
+        let onList: Bool = deck != nil ? false : item.map { if case .onList? = model.decisions.decision(for: $0.id) { true } else { false } } ?? false
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) { keepButton(item, gone: gone); deleteButton(item, onList: onList, gone: gone) }
             VStack(spacing: 12) { deleteButton(item, onList: onList, gone: gone); keepButton(item, gone: gone) }
@@ -109,6 +118,11 @@ struct PreviewPager: View {
     private func keepButton(_ item: LibraryItem?, gone: Bool) -> some View {
         Button {
             guard let item else { return }
+            if let deck {
+                _ = deck.decide(.keep)
+                onClose()
+                return
+            }
             model.keep([item.id], undoable: true)
             advance(from: item)
         } label: {
@@ -121,7 +135,12 @@ struct PreviewPager: View {
 
     private func deleteButton(_ item: LibraryItem?, onList: Bool, gone: Bool) -> some View {
         Button {
-            if let item { model.toggleOnListFromViewer(item.id) }
+            if let deck {
+                // Through the deck: it may ask about the Shared Library first, and it moves to the next card.
+                if deck.decide(.delete) != .refused { onClose() }
+            } else if let item {
+                model.toggleOnListFromViewer(item.id)
+            }
         } label: {
             Group {
                 if onList {
@@ -135,7 +154,7 @@ struct PreviewPager: View {
         }
         .buttonStyle(.borderedProminent)
         .tint(onList ? Color(red: 0.84, green: 0, blue: 0.08) : .red)
-        .disabled(gone)
+        .disabled(gone || !(deck?.canDelete() ?? true))
         .accessibilityHint(onList ? Text("Takes it off your delete list") : Text("Adds it to your delete list. Nothing is deleted yet."))
         .accessibilityAddTraits(onList ? .isSelected : [])
         .accessibilityIdentifier(AXID.previewDelete)

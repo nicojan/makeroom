@@ -10,7 +10,7 @@ struct SharedWarningSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Someone else added this one").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            Text("It's in the Shared Library. Deleting it removes it for everyone, and they get a notice. Only they can bring it back.")
+            Text("It's in the Shared Library. Deleting it removes it for everyone there. Only the person who added it can recover it, and they'll get a notice. Nothing is deleted yet.")
                 .font(.body)
             Button(action: onDelete) {
                 Text("Delete").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)

@@ -36,6 +36,8 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertTrue(SeededLaunch.listSummary(app).waitForExistence(timeout: 5))
         XCTAssertEqual(listCount(app), 1)
         XCTAssertEqual(positionIndex(app), 2)
+        let tally = SeededLaunch.any(app, AXID.deckTally)
+        XCTAssertTrue(tally.label.hasPrefix("This deck: 1 on your delete list · "), tally.label)
         SeededLaunch.button(app, AXID.deckKeep).tap()
         XCTAssertEqual(positionIndex(app), 3)
         SeededLaunch.button(app, AXID.deckSkip).tap()
@@ -96,14 +98,79 @@ final class OneByOneUITests: XCTestCase {
     }
 
     @MainActor
-    func testSeeItBiggerReturnsToSameCard() {
+    func testSeeItBiggerReturnsToSameCardWithUndoKept() {
         let (app, _) = openDeck()
+        XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
+        SeededLaunch.button(app, AXID.deckDelete).tap()
+        XCTAssertEqual(positionIndex(app), 2)
         XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
         SeededLaunch.button(app, AXID.deckBigger).tap()
         XCTAssertTrue(SeededLaunch.any(app, AXID.previewScreen).waitForExistence(timeout: 10))
         SeededLaunch.button(app, AXID.previewClose).tap()
         XCTAssertTrue(SeededLaunch.any(app, AXID.deckScreen).waitForExistence(timeout: 5))
-        XCTAssertEqual(positionIndex(app), 1)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(positionIndex(app), 2, "still on the same card, not back at the start")
+        XCTAssertTrue(SeededLaunch.button(app, AXID.deckUndo).isEnabled, "the deck kept its history")
+    }
+
+    @MainActor
+    func testKeepInsideSeeItBiggerDecidesForTheDeckAndMovesOn() {
+        let (app, _) = openDeck()
+        XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
+        SeededLaunch.button(app, AXID.deckBigger).tap()
+        XCTAssertTrue(SeededLaunch.any(app, AXID.previewScreen).waitForExistence(timeout: 10))
+        SeededLaunch.button(app, AXID.previewKeep).tap()
+        XCTAssertTrue(SeededLaunch.any(app, AXID.deckScreen).waitForExistence(timeout: 5))
+        XCTAssertFalse(SeededLaunch.any(app, AXID.previewScreen).waitForExistence(timeout: 2))
+        XCTAssertEqual(positionIndex(app), 2, "the deck moved to the next card")
+        XCTAssertTrue(SeededLaunch.button(app, AXID.deckUndo).isEnabled)
+    }
+
+    @MainActor
+    func testDeleteInsideSeeItBiggerAddsToTheDeckTally() {
+        let (app, _) = openDeck()
+        XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
+        SeededLaunch.button(app, AXID.deckBigger).tap()
+        XCTAssertTrue(SeededLaunch.any(app, AXID.previewScreen).waitForExistence(timeout: 10))
+        SeededLaunch.button(app, AXID.previewDelete).tap()
+        XCTAssertTrue(SeededLaunch.any(app, AXID.deckScreen).waitForExistence(timeout: 5))
+        XCTAssertEqual(positionIndex(app), 2)
+        XCTAssertEqual(listCount(app), 1)
+        let tally = SeededLaunch.any(app, AXID.deckTally)
+        XCTAssertTrue(tally.label.hasPrefix("This deck: 1 on your delete list · "), tally.label)
+    }
+
+    @MainActor
+    func testADeckFromAHomeRowIgnoresTheTabsVideosOnlyToggle() {
+        let launched = SeededLaunch.launch(testCase: self)
+        let app = launched.app
+        app.tabBars.buttons["One by one"].tap()
+        let videos = app.switches.matching(identifier: AXID.oneByOneVideosOnly).firstMatch
+        XCTAssertTrue(videos.waitForExistence(timeout: 10))
+        videos.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        XCTAssertEqual(videos.value as? String, "1")
+        app.tabBars.buttons["Home"].tap()
+        var rowCount: Int?
+        var index = -1
+        let deadline = Date().addingTimeInterval(30)
+        while Date() < deadline, rowCount == nil {
+            for candidate in 0..<8 {
+                let text = SeededLaunch.any(app, AXID.homeWin(candidate, "text"))
+                guard text.exists, text.label.contains("biggest month") else { continue }
+                rowCount = text.label.range(of: #"\d+(?= items?)"#, options: .regularExpression).flatMap { Int(text.label[$0]) }
+                index = candidate
+            }
+            if rowCount == nil { Thread.sleep(forTimeInterval: 0.5) }
+        }
+        XCTAssertNotNil(rowCount, "Home shows a biggest month row")
+        SeededLaunch.button(app, AXID.homeWin(index, "oneByOne")).tap()
+        XCTAssertTrue(SeededLaunch.any(app, AXID.deckScreen).waitForExistence(timeout: 15))
+        let note = SeededLaunch.any(app, AXID.deckNote)
+        XCTAssertTrue(note.waitForExistence(timeout: 10), "the favourite is skipped, so the deck says why it is smaller")
+        let total = note.label.range(of: #"\d+(?= items? here)"#, options: .regularExpression).flatMap { Int(note.label[$0]) }
+        XCTAssertEqual(total, rowCount, "the deck covers what the row counted: \(note.label)")
+        let cards = SeededLaunch.position(SeededLaunch.any(app, AXID.deckPosition).label)?.count ?? 0
+        XCTAssertGreaterThan(cards, 3, "Videos only did not carry over from the tab")
     }
 
     @MainActor
