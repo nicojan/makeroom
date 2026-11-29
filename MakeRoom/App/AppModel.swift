@@ -68,6 +68,9 @@ final class AppModel {
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var saveDebounce: Task<Void, Never>?
     @ObservationIgnored private var reconcileDebounce: Task<Void, Never>?
+    /// The reconcile that last started consuming events. Never cancelled: the scanner has already applied its
+    /// result and saved its token, so the app must receive every event it sends.
+    @ObservationIgnored private var reconcileWork: Task<Void, Never>?
     @ObservationIgnored private var undoTimer: Task<Void, Never>?
     @ObservationIgnored private var winsTask: Task<Void, Never>?
     @ObservationIgnored private var winsComputedAt: ContinuousClock.Instant?
@@ -199,13 +202,21 @@ final class AppModel {
         await consume(await scanner.reconcile(), startsAsFullScan: false)
     }
 
+    /// Restarts the debounce wait. Only the wait is ever cancelled: once it ends, the reconcile runs in its own
+    /// task, queued behind any reconcile still being consumed, so a later request never cuts one off.
     private func scheduleReconcile() {
         guard started else { return }
         reconcileDebounce?.cancel()
         reconcileDebounce = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled else { return }
-            await self?.reconcileNow()
+            guard !Task.isCancelled, let self else { return }
+            let previous = reconcileWork
+            let work = Task { [self] in
+                await previous?.value
+                await reconcileNow()
+            }
+            reconcileWork = work
+            await work.value
         }
     }
 

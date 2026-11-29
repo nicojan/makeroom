@@ -202,6 +202,13 @@ actor LibraryScanner {
         return true
     }
 
+    /// Photos just answered with real items, so any run of empty answers is over, even if this scan is cancelled
+    /// before it is applied.
+    func noteFetchFoundItems() {
+        heldBack = nil
+        consecutiveEmptyFullScans = 0
+    }
+
     private func persist(token: Data?) async {
         tokenData = token
         // A failed cache write costs one full scan next launch; it must not fail the scan itself.
@@ -227,6 +234,8 @@ actor LibraryScanner {
             : nil
         let trusted = contributors != nil
         let ordered = ScanOrder.ordered(survey.stubs)
+        // A real answer from Photos ends any run of empty ones now, even if this scan is cancelled before it applies.
+        if !ordered.isEmpty { noteFetchFoundItems() }
         out.yield(.fullScanBegan)
         out.yield(.started(total: ordered.count))
 
@@ -256,8 +265,9 @@ actor LibraryScanner {
     }
 
     /// Applies a finished full scan to the cache and returns the ids to report as removed. An empty fetch over a
-    /// saved cache is never believed here: it is held back with its start token, the app counts consecutive empty
-    /// scans and asks for a commit, which only succeeds if nothing has changed since this scan. No PhotoKit.
+    /// saved cache is never believed here: it is held back with its start token and counted by this scanner; the
+    /// app then asks for a commit, which only succeeds after two in a row with nothing in between. No PhotoKit.
+    /// Only call this inside a scanner run (it must stay in the one-run-at-a-time chain).
     func applyFullScan(fresh: [String: LibraryItem], startToken: Data?, contributorsTrusted trusted: Bool) async -> [String] {
         let outcome = Self.fullScanOutcome(fresh: fresh, cached: items, startToken: startToken)
         items = outcome.items
@@ -333,6 +343,7 @@ actor LibraryScanner {
 
     /// Applies a finished reconcile to the cache. Any completed reconcile, even one with no changes, clears a
     /// held-back empty scan and starts the empty-scan count over. No PhotoKit.
+    /// Only call this inside a scanner run (it must stay in the one-run-at-a-time chain).
     func applyReconcile(built: [LibraryItem], removed: [String], newToken: Data?, observedContributorsTrusted: Bool?) async {
         // A rebuild that consulted the set and found it untrusted flips this to false even if an earlier
         // scan trusted it: cautious on purpose. A rebuild that never consulted it keeps the old value.

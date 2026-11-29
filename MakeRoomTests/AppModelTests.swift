@@ -108,6 +108,13 @@ private actor FakeLibrary: LibraryScanning {
     private var hungContinuation: AsyncStream<ScanEvent>.Continuation?
     private(set) var reconcileCalls = 0
     func setReconcileHangs(_ value: Bool) { reconcileHangs = value }
+    /// Ends a hung reconcile the way a slow one would: its batch and `.finished` arrive only now.
+    func releaseHungReconcile(batch: [LibraryItem]) {
+        if !batch.isEmpty { hungContinuation?.yield(.batch(batch)) }
+        hungContinuation?.yield(.finished)
+        hungContinuation?.finish()
+        hungContinuation = nil
+    }
 
     func reconcile() -> AsyncStream<ScanEvent> {
         if deniesAccess { return AsyncStream { $0.yield(.accessDenied); $0.finish() } }
@@ -684,7 +691,7 @@ final class AppModelTests: XCTestCase {
     }
 
     /// The same four steps when step 2 is a reconcile that brings no batch: the scanner clears its marker on any
-    /// completed run, so the app's count must start over on it too, or the next glitch alone wipes everything.
+    /// completed run, so the scanner's count must start over on it too, or the next glitch alone wipes everything.
     private func assertAConfirmingRunWithoutABatchResetsTheCount(
         step2: (FakeLibrary) async -> Void, survivors: Set<String>, line: UInt = #line
     ) async {
@@ -761,6 +768,29 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.items.count, 3, "one empty scan changes nothing")
         guard case .onList? = model.decisions.decision(for: "A") else { return XCTFail("A left the list") }
         guard case .kept? = model.decisions.decision(for: "B") else { return XCTFail("B was forgotten") }
+    }
+
+    /// The scanner applied this reconcile and saved its token the moment it ran; the app must still get its items
+    /// even though another request arrives while the events are on their way.
+    func test_aSecondReconcileRequestDoesNotCutOffOneThatIsDelivering() async throws {
+        let library = FakeLibrary(items, cache: items)
+        let model = makeModel(library)
+        await model.start()
+        let fresh = item("D", bytes: 400)
+        await library.setReconcileBatch([fresh])  // the scanner's cache has it from the moment the run applies
+        await library.setReconcileHangs(true)
+        let calls = await library.reconcileCalls
+        model.appDidBecomeActive()  // schedules a reconcile after the debounce
+        let deadline = Date().addingTimeInterval(10)
+        while await library.reconcileCalls == calls, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        await library.setReconcileHangs(false)
+        await library.setReconcileBatch([])  // a later reconcile must not hand D over again
+        model.appDidBecomeActive()  // another request while the first is mid-delivery
+        await library.releaseHungReconcile(batch: [fresh])
+        while !model.items.contains(where: { $0.id == "D" }), Date() < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertTrue(model.items.contains { $0.id == "D" }, "the in-flight reconcile's new item reached the app")
     }
 
     func test_twoConsecutiveEmptyScansTellTheScannerToDropItsCache() async {

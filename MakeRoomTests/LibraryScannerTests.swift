@@ -357,6 +357,18 @@ final class LibraryScannerTests: XCTestCase {
         XCTAssertEqual(existing, [item.id])
     }
 
+    func test_aFetchThatFoundItemsBreaksTheEmptyStreakEvenIfThatScanIsNeverApplied() async throws {
+        let item = Self.sampleItem()
+        let scanner = try await seededScanner([item])
+        _ = await scanner.applyFullScan(fresh: [:], startToken: Self.startToken, contributorsTrusted: true)
+        await scanner.noteFetchFoundItems()  // a full scan saw real items, then was cancelled before applying
+        _ = await scanner.applyFullScan(fresh: [:], startToken: Self.startToken, contributorsTrusted: true)
+        let committed = await scanner.commitEmptyLibrary()
+        XCTAssertFalse(committed, "only one empty scan since Photos answered with items")
+        let existing = await scanner.existingIDs()
+        XCTAssertEqual(existing, [item.id])
+    }
+
     func test_twoEmptyScansInARowLetTheCommitThrough() async throws {
         let item = Self.sampleItem()
         let scanner = try await seededScanner([item])
