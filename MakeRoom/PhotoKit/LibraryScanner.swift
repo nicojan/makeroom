@@ -1,0 +1,239 @@
+import Foundation
+import MakeRoomCore
+import Photos
+
+enum ScanEvent: Sendable {
+    case started(total: Int)
+    case batch([LibraryItem])
+    case removed([String])
+    case finished
+}
+
+struct CacheFile: Codable, Sendable {
+    static let currentVersion = 1
+    var version = CacheFile.currentVersion
+    var items: [LibraryItem]
+    var changeToken: Data?
+}
+
+actor LibraryScanner {
+    private static let batchSize = 250
+    private static let batchInterval: TimeInterval = 0.5
+
+    private let store: JSONFileStore<CacheFile>
+    private var items: [String: LibraryItem] = [:]
+    private var tokenData: Data?
+    private var loaded = false
+    private var completed = false
+
+    init(cacheURL: URL) {
+        store = JSONFileStore<CacheFile>(url: cacheURL)
+    }
+
+    /// Items from the last run; empty when there is no cache or it cannot be read (then a full scan is needed).
+    func cached() async -> [LibraryItem] {
+        await loadIfNeeded()
+        return Array(items.values)
+    }
+
+    func fullScan() -> AsyncStream<ScanEvent> {
+        stream { scanner, continuation in await scanner.runFullScan(continuation) }
+    }
+
+    func reconcile() -> AsyncStream<ScanEvent> {
+        stream { scanner, continuation in await scanner.runReconcile(continuation) }
+    }
+
+    /// Every ID the library had at the last finished scan or reconcile, hidden items and all burst frames
+    /// included. Nil until one has finished.
+    func existingIDs() async -> Set<String>? {
+        completed ? Set(items.values.flatMap(\.memberIDs)) : nil
+    }
+
+    // MARK: Streams
+
+    private func stream(
+        _ work: @escaping @Sendable (LibraryScanner, AsyncStream<ScanEvent>.Continuation) async -> Void
+    ) -> AsyncStream<ScanEvent> {
+        let (stream, continuation) = AsyncStream.makeStream(of: ScanEvent.self)
+        let task = Task { [self] in
+            await work(self, continuation)
+            continuation.finish()
+        }
+        continuation.onTermination = { _ in task.cancel() }
+        return stream
+    }
+
+    private func loadIfNeeded() async {
+        guard !loaded else { return }
+        loaded = true
+        // A missing, corrupt or old-format cache all mean "no cache": the next step is a full scan.
+        guard let file = try? await store.load(), file.version == CacheFile.currentVersion else { return }
+        items = Dictionary(file.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        tokenData = file.changeToken
+    }
+
+    private func persist(token: Data?) async {
+        tokenData = token
+        // A failed cache write costs one full scan next launch; it must not fail the scan itself.
+        try? await store.save(CacheFile(items: Array(items.values), changeToken: token))
+    }
+
+    // MARK: Full scan
+
+    private func runFullScan(_ out: AsyncStream<ScanEvent>.Continuation) async {
+        loaded = true
+        let token = Self.encode(PHPhotoLibrary.shared().currentChangeToken)
+        let options = AssetMapper.fetchOptions()
+        let fetch = PHAsset.fetchAssets(with: options)
+        let survey = Self.survey(fetch)
+        let contributors = survey.sawShared
+            ? AssetMapper.plausibleContributors(
+                HiddenPhotoKit.contributedByMeIDs(base: options), personalIDs: survey.personalIDs)
+            : nil
+        let ordered = ScanOrder.ordered(survey.stubs)
+        out.yield(.started(total: ordered.count))
+
+        var fresh: [String: LibraryItem] = [:]
+        var pending: [LibraryItem] = []
+        var lastEmit = Date()
+        for stub in ordered {
+            if Task.isCancelled { return }
+            guard let index = survey.indexByID[stub.id] else { continue }
+            let item: LibraryItem? = autoreleasepool {
+                AssetMapper.mergedItem(
+                    for: fetch.object(at: index), options: options, contributors: contributors)
+            }
+            guard let item else { continue }
+            fresh[item.id] = item
+            pending.append(item)
+            if pending.count >= Self.batchSize || Date().timeIntervalSince(lastEmit) >= Self.batchInterval {
+                out.yield(.batch(pending))
+                pending = []
+                lastEmit = Date()
+            }
+        }
+        if !pending.isEmpty { out.yield(.batch(pending)) }
+        let gone = items.keys.filter { fresh[$0] == nil }.sorted()
+        if !gone.isEmpty { out.yield(.removed(gone)) }
+        items = fresh
+        completed = true
+        await persist(token: token)
+        out.yield(.finished)
+    }
+
+    private struct Survey {
+        var stubs: [AssetStub] = []
+        var indexByID: [String: Int] = [:]
+        var personalIDs = Set<String>()
+        var sawShared = false
+    }
+
+    private static func survey(_ fetch: PHFetchResult<PHAsset>) -> Survey {
+        var result = Survey()
+        fetch.enumerateObjects { asset, index, _ in
+            autoreleasepool {
+                result.stubs.append(AssetMapper.stub(for: asset))
+                result.indexByID[asset.localIdentifier] = index
+                switch HiddenPhotoKit.isInSharedLibrary(asset) {
+                case .some(true): result.sawShared = true
+                case .some(false): result.personalIDs.insert(asset.localIdentifier)
+                case .none: break
+                }
+            }
+        }
+        return result
+    }
+
+    // MARK: Reconcile
+
+    private struct Changes {
+        var touched = Set<String>()
+        var deleted = Set<String>()
+    }
+
+    private func runReconcile(_ out: AsyncStream<ScanEvent>.Continuation) async {
+        await loadIfNeeded()
+        guard let stored = tokenData, let token = Self.decode(stored),
+              let changes = Self.changes(since: token) else {
+            // No token (first run, bad cache) or an expired one: only a full scan can be trusted.
+            await runFullScan(out)
+            return
+        }
+        let newToken = Self.encode(PHPhotoLibrary.shared().currentChangeToken)
+        let changed = changes.touched.union(changes.deleted)
+        let affected = items.values.filter { !changed.isDisjoint(with: $0.memberIDs) }
+        let survivors = affected.flatMap(\.memberIDs).filter { !changes.deleted.contains($0) }
+        let seeds = Array(changes.touched.subtracting(changes.deleted).union(survivors))
+        out.yield(.started(total: seeds.count))
+
+        let built = rebuild(seeds: seeds)
+        let builtIDs = Set(built.map(\.id))
+        let removed = affected.map(\.id).filter { !builtIDs.contains($0) }.sorted()
+        for id in removed { items[id] = nil }
+        for item in built { items[item.id] = item }
+        for start in stride(from: 0, to: built.count, by: Self.batchSize) {
+            out.yield(.batch(Array(built[start..<min(start + Self.batchSize, built.count)])))
+        }
+        if !removed.isEmpty { out.yield(.removed(removed)) }
+        completed = true
+        await persist(token: newToken)
+        out.yield(.finished)
+    }
+
+    private func rebuild(seeds: [String]) -> [LibraryItem] {
+        guard !seeds.isEmpty else { return [] }
+        let options = AssetMapper.fetchOptions()
+        let fetch = PHAsset.fetchAssets(withLocalIdentifiers: seeds, options: options)
+        var assets: [PHAsset] = []
+        var personal = Set<String>()
+        var sawShared = false
+        fetch.enumerateObjects { asset, _, _ in
+            assets.append(asset)
+            switch HiddenPhotoKit.isInSharedLibrary(asset) {
+            case .some(true): sawShared = true
+            case .some(false): personal.insert(asset.localIdentifier)
+            case .none: break
+            }
+        }
+        let contributors = sawShared
+            ? AssetMapper.plausibleContributors(
+                HiddenPhotoKit.contributedByMeIDs(base: options), personalIDs: personal)
+            : nil
+        var built: [String: LibraryItem] = [:]
+        for asset in assets {
+            autoreleasepool {
+                let item = AssetMapper.mergedItem(for: asset, options: options, contributors: contributors)
+                built[item.id] = item
+            }
+        }
+        return built.values.sorted { $0.id < $1.id }
+    }
+
+    /// Nil when the token is expired or any change cannot be read.
+    private static func changes(since token: PHPersistentChangeToken) -> Changes? {
+        guard let result = try? PHPhotoLibrary.shared().fetchPersistentChanges(since: token) else { return nil }
+        var changes = Changes()
+        var failed = false
+        for change in result {
+            guard let details = try? change.changeDetails(for: .asset) else {
+                failed = true
+                break
+            }
+            changes.touched.formUnion(details.insertedLocalIdentifiers)
+            changes.touched.formUnion(details.updatedLocalIdentifiers)
+            changes.deleted.formUnion(details.deletedLocalIdentifiers)
+        }
+        return failed ? nil : changes
+    }
+
+    // MARK: Token coding
+
+    private static func encode(_ token: PHPersistentChangeToken) -> Data? {
+        try? NSKeyedArchiver.archivedData(withRootObject: token, requiringSecureCoding: true)
+    }
+
+    private static func decode(_ data: Data) -> PHPersistentChangeToken? {
+        try? NSKeyedUnarchiver.unarchivedObject(ofClass: PHPersistentChangeToken.self, from: data)
+    }
+}
