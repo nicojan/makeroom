@@ -1,0 +1,26 @@
+import MakeRoomCore
+import SwiftUI
+
+/// What Make Room itself moved to Recently Deleted. It still uses space until the person empties it.
+struct RecentlyDeletedRow: View {
+    let tally: Tally
+    @State private var showingSteps = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Moved to Recently Deleted with Make Room").font(.headline)
+            Text(ByteFormat.string(tally.bytes)).font(.title2.bold())
+            Text("Still uses space until emptied").font(.body)
+            Button { showingSteps = true } label: {
+                Text("How to empty").font(.body.weight(.semibold)).frame(minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier(AXID.homeHowToEmpty)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardBackground()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(AXID.homeRecentlyDeleted)
+        .sheet(isPresented: $showingSteps) { GetSpaceBackSheet() }
+    }
+}

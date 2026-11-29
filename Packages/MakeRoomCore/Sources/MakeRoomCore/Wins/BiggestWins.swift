@@ -12,6 +12,12 @@ public struct WinRow: Hashable, Identifiable, Sendable {
     public let tally: Tally
     public let action: WinAction
     public var id: WinKind { kind }
+
+    public init(kind: WinKind, tally: Tally, action: WinAction) {
+        self.kind = kind
+        self.tally = tally
+        self.action = action
+    }
 }
 
 public enum BiggestWins {

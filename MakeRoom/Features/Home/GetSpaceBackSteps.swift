@@ -1,0 +1,63 @@
+import SwiftUI
+
+/// How to empty Recently Deleted for iOS 18 and later. Home shows it in a sheet; the Done screen reuses it.
+struct GetSpaceBackSteps: View {
+    var showsOpenPhotos = true
+    @Environment(\.openURL) private var openURL
+
+    private static let steps: [LocalizedStringKey] = [
+        "Open the Photos app.",
+        "Scroll down to Utilities, then tap Recently Deleted.",
+        "Unlock it with Face ID or your passcode.",
+        "Tap Select, tap the items you just deleted, then tap Delete.",
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ForEach(Array(Self.steps.enumerated()), id: \.offset) { index, step in
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text("\(index + 1)")
+                        .font(.body.weight(.bold))
+                        .frame(width: 32, height: 32)
+                        .background(Color.accentColor.opacity(0.15), in: Circle())
+                        .accessibilityHidden(true)
+                    Text(step).font(.body)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            Text("Select just these items, or Delete All only if nothing else in there matters to you.")
+                .font(.body.weight(.semibold))
+            Text("The space comes back only after the items are gone from Recently Deleted.")
+                .font(.body)
+            if showsOpenPhotos {
+                Button {
+                    if let url = URL(string: "photos-redirect://") { openURL(url) }
+                } label: {
+                    Text("Open Photos").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The steps in a sheet with a Close button.
+struct GetSpaceBackSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                GetSpaceBackSteps().padding(24)
+            }
+            .navigationTitle("Get your space back")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Close") { dismiss() }.frame(minWidth: 44, minHeight: 44)
+                }
+            }
+        }
+    }
+}

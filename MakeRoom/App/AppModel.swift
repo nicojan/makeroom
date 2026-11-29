@@ -7,6 +7,8 @@ import struct MakeRoomCore.LibraryItem
 
 enum AccessState: Equatable { case notDetermined, full, limited, denied, restricted }
 
+enum AppTab: Hashable { case home, biggest, oneByOne }
+
 /// Everything the screens read and change: the library, the user's decisions, settings, and the scan.
 @Observable @MainActor
 final class AppModel {
@@ -22,6 +24,13 @@ final class AppModel {
     private(set) var undo: UndoToast.Model?
     /// Whether the last completed scan could tell the user's own shared items from others'.
     private(set) var contributorsKnown = false
+
+    /// The tab on screen. Home's Show and One by one buttons switch it.
+    var selectedTab: AppTab = .home
+    /// A query Home asked Biggest to show. Biggest takes it with `takePendingBiggestQuery()`.
+    private(set) var pendingBiggestQuery: ItemQuery?
+    /// A deck Home asked One by one to open. One by one takes it with `takePendingDeck()`.
+    private(set) var pendingDeck: DeckKind?
 
     /// Runs once, after the first scan or reconcile finishes. Debug builds use it for UI test setup.
     @ObservationIgnored var afterFirstScan: (@MainActor (AppModel) -> Void)?
@@ -246,6 +255,28 @@ final class AppModel {
         summary = Counting.summarize(items, role: settings.role)
         deleteList = DeletePlanner.listedItems(items: items, decisions: decisions)
         deleteListTally = deleteList.reduce(Tally.zero) { $0.adding($1) }
+    }
+
+    // MARK: Navigation
+
+    func showBiggest(_ query: ItemQuery) {
+        pendingBiggestQuery = query
+        selectedTab = .biggest
+    }
+
+    func startDeck(_ kind: DeckKind) {
+        pendingDeck = kind
+        selectedTab = .oneByOne
+    }
+
+    func takePendingBiggestQuery() -> ItemQuery? {
+        defer { pendingBiggestQuery = nil }
+        return pendingBiggestQuery
+    }
+
+    func takePendingDeck() -> DeckKind? {
+        defer { pendingDeck = nil }
+        return pendingDeck
     }
 
     // MARK: Decisions

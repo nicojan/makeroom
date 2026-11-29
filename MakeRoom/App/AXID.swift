@@ -18,4 +18,19 @@ enum AXID {
     static let scanBanner = "scanBanner"
     static let undoToast = "undo.toast"
     static let undoButton = "undo.button"
+
+    static let homeHeadline = "home.headline"
+    static let homePlan = "home.plan"
+    static let homePlanStatus = "home.planStatus"
+    static let homeStartHere = "home.startHere"
+    static let homeRowOwn = "home.row.own"
+    static let homeRowShared = "home.row.shared"
+    static let homeRoleQuestion = "home.roleQuestion"
+    static let homeRecentlyDeleted = "home.recentlyDeleted"
+    static let homeHowToEmpty = "home.howToEmpty"
+    static let homeHidden = "home.hidden"
+    static let homeSettings = "home.settings"
+    static let biggestMatchLine = "biggest.matchLine"
+    static let deckPlaceholder = "deck.placeholder"
+    static func homeWin(_ index: Int, _ part: String) -> String { "home.win.\(index).\(part)" }
 }
