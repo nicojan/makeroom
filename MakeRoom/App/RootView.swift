@@ -8,10 +8,10 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if model.access == .full {
-                tabs
-            } else {
-                AccessPlaceholderView()
+            switch model.access {
+            case .full: tabs
+            case .notDetermined: WelcomeView()
+            case .limited, .denied: AccessHelpView(access: model.access)
             }
         }
         .task { await model.start() }
@@ -54,32 +54,5 @@ private struct PlaceholderScreen: View {
                 .accessibilityIdentifier(id)
         }
         .shellChrome()
-    }
-}
-
-/// Shown until Photos access is full. The real screen comes with the onboarding task.
-private struct AccessPlaceholderView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.openURL) private var openURL
-
-    var body: some View {
-        VStack(spacing: 24) {
-            Text("Make Room needs to see your photos to find the biggest ones.")
-                .font(.title3)
-                .multilineTextAlignment(.center)
-            Button {
-                if model.access == .notDetermined {
-                    Task { await model.requestAccess() }
-                } else if let url = URL(string: "app-settings:") {
-                    openURL(url)
-                }
-            } label: {
-                Text(model.access == .notDetermined ? "Allow access" : "Open Settings").frame(minHeight: 44)
-            }
-            .buttonStyle(.borderedProminent)
-            .accessibilityIdentifier(AXID.accessButton)
-        }
-        .padding(24)
-        .accessibilityIdentifier(AXID.screenAccess)
     }
 }

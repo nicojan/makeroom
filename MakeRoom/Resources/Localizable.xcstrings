@@ -35,18 +35,18 @@
         }
       }
     },
-    "Allow access" : {
+    "Allow Full Access" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow access"
+            "value" : "Allow Full Access"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允許取用"
+            "value" : "允許完整取用權"
           }
         }
       }
@@ -99,6 +99,22 @@
         }
       }
     },
+    "Continue" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "繼續"
+          }
+        }
+      }
+    },
     "Delete list: %lld items · %@" : {
       "localizations" : {
         "en" : {
@@ -129,6 +145,22 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Don’t Allow" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Allow"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不允許"
           }
         }
       }
@@ -183,18 +215,50 @@
         }
       }
     },
-    "Make Room needs to see your photos to find the biggest ones." : {
+    "Make Room can only see some of your photos" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Make Room needs to see your photos to find the biggest ones."
+            "value" : "Make Room can only see some of your photos"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Make Room 需要查看你的照片，才能找出最大的項目。"
+            "value" : "Make Room 只能看到你的部分照片"
+          }
+        }
+      }
+    },
+    "Make Room can’t see your photos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make Room can’t see your photos"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make Room 看不到你的照片"
+          }
+        }
+      }
+    },
+    "Next, your iPhone will ask about access to your photos. Tap Allow Full Access so the app can see your whole library." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next, your iPhone will ask about access to your photos. Tap Allow Full Access so the app can see your whole library."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接下來 iPhone 會詢問照片取用權限。請點「允許完整取用權」，這樣 App 才看得到你所有的照片。"
           }
         }
       }
@@ -231,6 +295,54 @@
         }
       }
     },
+    "Picture of the question your iPhone will ask. The top choice, Allow Full Access, is the one to tap." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picture of the question your iPhone will ask. The top choice, Allow Full Access, is the one to tap."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 將會詢問的畫面示意圖。最上面的「允許完整取用權」就是要點的選項。"
+          }
+        }
+      }
+    },
+    "See which photos and videos take up the most iCloud space, and choose what to delete." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See which photos and videos take up the most iCloud space, and choose what to delete."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "看看哪些照片和影片最佔 iCloud 空間，再決定要刪掉哪些。"
+          }
+        }
+      }
+    },
+    "Select Photos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select Photos"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇照片"
+          }
+        }
+      }
+    },
     "Still scanning: %@ of %@ · order may change" : {
       "localizations" : {
         "en" : {
@@ -243,6 +355,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仍在掃描：%@／%@ · 順序可能會變"
+          }
+        }
+      }
+    },
+    "Tap Allow Full Access" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap Allow Full Access"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請點「允許完整取用權」"
+          }
+        }
+      }
+    },
+    "To find the biggest photos and videos, it needs to see all of them. Open Settings, tap Photos, then choose Full Access." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To find the biggest photos and videos, it needs to see all of them. Open Settings, tap Photos, then choose Full Access."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要找出最大的照片和影片，必須看得到全部的照片。請打開「設定」，點「照片」，再選擇「完整取用權」。"
           }
         }
       }
@@ -293,6 +437,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "還原"
+          }
+        }
+      }
+    },
+    "Welcome to Make Room" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welcome to Make Room"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "歡迎使用 Make Room"
+          }
+        }
+      }
+    },
+    "Your photos stay on your iPhone. Nothing is sent anywhere." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your photos stay on your iPhone. Nothing is sent anywhere."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的照片只留在 iPhone 上，不會傳送到任何地方。"
           }
         }
       }

@@ -6,6 +6,8 @@ enum AXID {
     static let screenHome = "screen.home"
     static let screenBiggest = "screen.biggest"
     static let screenOneByOne = "screen.oneByOne"
+    static let screenWelcome = "screen.welcome"
+    static let welcomeContinue = "welcome.continue"
     static let screenAccess = "screen.access"
     static let accessButton = "access.button"
     static let deleteBar = "deleteBar"
