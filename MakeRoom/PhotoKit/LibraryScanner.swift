@@ -3,6 +3,8 @@ import MakeRoomCore
 import Photos
 
 enum ScanEvent: Sendable {
+    /// A scan of the whole library is starting (also when a reconcile had to fall back to one).
+    case fullScanBegan
     case started(total: Int)
     case batch([LibraryItem])
     case removed([String])
@@ -16,6 +18,19 @@ struct CacheFile: Codable, Sendable {
     var version = CacheFile.currentVersion
     var items: [LibraryItem]
     var changeToken: Data?
+    /// True only when a trusted contributor set was used in the last completed scan or reconcile.
+    var contributorsKnown = false
+}
+
+extension CacheFile {
+    /// Tolerant: a cache written before `contributorsKnown` existed decodes with false.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        version = try values.decode(Int.self, forKey: .version)
+        items = try values.decode([LibraryItem].self, forKey: .items)
+        changeToken = try values.decodeIfPresent(Data.self, forKey: .changeToken)
+        contributorsKnown = try values.decodeIfPresent(Bool.self, forKey: .contributorsKnown) ?? false
+    }
 }
 
 /// What `AppModel` needs from a scanner, so tests can stand in a fake.
@@ -24,6 +39,13 @@ protocol LibraryScanning: Sendable {
     func fullScan() async -> AsyncStream<ScanEvent>
     func reconcile() async -> AsyncStream<ScanEvent>
     func existingIDs() async -> Set<String>?
+    /// Whether the last completed scan or reconcile could tell the user's own shared items from others'.
+    func contributorsKnown() async -> Bool
+}
+
+extension LibraryScanning {
+    /// Stand-ins that do not model contributors report false.
+    func contributorsKnown() async -> Bool { false }
 }
 
 extension LibraryScanner: LibraryScanning {}
@@ -40,6 +62,7 @@ actor LibraryScanner {
     private var running: Task<Void, Never>?
     private var loaded = false
     private var completed = false
+    private var contributorsTrusted = false
 
     init(
         cacheURL: URL,
@@ -69,6 +92,13 @@ actor LibraryScanner {
     /// included. Nil until one has finished.
     func existingIDs() async -> Set<String>? {
         completed ? Set(items.values.flatMap(\.memberIDs)) : nil
+    }
+
+    /// True only when a trusted contributor set was used in the last completed scan or reconcile
+    /// (cached value until one completes).
+    func contributorsKnown() async -> Bool {
+        await loadIfNeeded()
+        return contributorsTrusted
     }
 
     // MARK: Streams
@@ -101,12 +131,14 @@ actor LibraryScanner {
         guard let file, file.version == CacheFile.currentVersion else { return }
         items = Dictionary(file.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         tokenData = file.changeToken
+        contributorsTrusted = file.contributorsKnown
     }
 
     private func persist(token: Data?) async {
         tokenData = token
         // A failed cache write costs one full scan next launch; it must not fail the scan itself.
-        try? await store.save(CacheFile(items: Array(items.values), changeToken: token))
+        try? await store.save(CacheFile(
+            items: Array(items.values), changeToken: token, contributorsKnown: contributorsTrusted))
     }
 
     // MARK: Full scan
@@ -125,7 +157,9 @@ actor LibraryScanner {
             ? AssetMapper.trustedContributors(
                 HiddenPhotoKit.contributedByMeIDs(base: options), knownPersonalIDs: survey.personalIDs)
             : nil
+        let trusted = contributors != nil
         let ordered = ScanOrder.ordered(survey.stubs)
+        out.yield(.fullScanBegan)
         out.yield(.started(total: ordered.count))
 
         var fresh: [String: LibraryItem] = [:]
@@ -151,6 +185,7 @@ actor LibraryScanner {
         let gone = items.keys.filter { fresh[$0] == nil }.sorted()
         if !gone.isEmpty { out.yield(.removed(gone)) }
         items = fresh
+        contributorsTrusted = trusted
         completed = true
         await persist(token: token)
         out.yield(.finished)
@@ -207,7 +242,9 @@ actor LibraryScanner {
         out.yield(.started(total: seeds.count))
 
         let knownPersonal = Set(items.values.filter { $0.scope == .personal }.map(\.id))
-        let built = rebuild(seeds: seeds, knownPersonal: knownPersonal)
+        let (built, trusted) = rebuild(seeds: seeds, knownPersonal: knownPersonal)
+        // Only a rebuild that consulted the contributor set says anything new about it.
+        if let trusted { contributorsTrusted = trusted }
         let builtIDs = Set(built.map(\.id))
         let removed = affected.map(\.id).filter { !builtIDs.contains($0) }.sorted()
         for id in removed { items[id] = nil }
@@ -221,8 +258,8 @@ actor LibraryScanner {
         out.yield(.finished)
     }
 
-    private func rebuild(seeds: [String], knownPersonal: Set<String>) -> [LibraryItem] {
-        guard !seeds.isEmpty else { return [] }
+    private func rebuild(seeds: [String], knownPersonal: Set<String>) -> (items: [LibraryItem], contributorsTrusted: Bool?) {
+        guard !seeds.isEmpty else { return ([], nil) }
         let options = AssetMapper.burstFrameOptions()
         let fetch = PHAsset.fetchAssets(withLocalIdentifiers: seeds, options: options)
         var assets: [PHAsset] = []
@@ -248,7 +285,7 @@ actor LibraryScanner {
                 built[item.id] = item
             }
         }
-        return built.values.sorted { $0.id < $1.id }
+        return (built.values.sorted { $0.id < $1.id }, sawShared ? contributors != nil : nil)
     }
 
     /// Nil when the token is expired or any change cannot be read.

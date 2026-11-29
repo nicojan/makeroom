@@ -2,6 +2,7 @@ import Foundation
 import MakeRoomCore
 import Observation
 import Photos
+import UIKit
 
 enum AccessState: Equatable { case notDetermined, full, limited, denied }
 
@@ -18,6 +19,8 @@ final class AppModel {
     private(set) var deleteList: [LibraryItem] = []
     private(set) var deleteListTally: Tally = .zero
     private(set) var undo: UndoToast.Model?
+    /// Whether the last completed scan could tell the user's own shared items from others'.
+    private(set) var contributorsKnown = false
 
     /// Runs once, after the first scan or reconcile finishes. Debug builds use it for UI test setup.
     @ObservationIgnored var afterFirstScan: (@MainActor (AppModel) -> Void)?
@@ -30,6 +33,8 @@ final class AppModel {
     @ObservationIgnored private let requestAuthorization: @Sendable () async -> PHAuthorizationStatus
     @ObservationIgnored private let watchesLibrary: Bool
     @ObservationIgnored private let undoDuration: Duration
+    @ObservationIgnored private let voiceOverDuration: Duration
+    @ObservationIgnored private let voiceOverRunning: @MainActor () -> Bool
     @ObservationIgnored private let decisionsStore: JSONFileStore<DecisionStore>
     @ObservationIgnored private let logStore: JSONFileStore<DeletionLog>
     @ObservationIgnored private let settingsStore: JSONFileStore<AppSettings>
@@ -38,7 +43,7 @@ final class AppModel {
     @ObservationIgnored private var blockedStores: Set<String> = []
     @ObservationIgnored private var started = false
     @ObservationIgnored private var firstScanDone = false
-    @ObservationIgnored private var activeRuns = 0
+    @ObservationIgnored private var storesLoaded = false
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var saveDebounce: Task<Void, Never>?
     @ObservationIgnored private var reconcileDebounce: Task<Void, Never>?
@@ -57,7 +62,9 @@ final class AppModel {
             await PHPhotoLibrary.requestAuthorization(for: .readWrite)
         },
         watchesLibrary: Bool = true,
-        undoDuration: Duration = .seconds(10)
+        undoDuration: Duration = .seconds(10),
+        voiceOverDuration: Duration = .seconds(20),
+        voiceOverRunning: @escaping @MainActor () -> Bool = { UIAccessibility.isVoiceOverRunning }
     ) {
         self.scanner = scanner
         self.deleter = deleter
@@ -67,6 +74,8 @@ final class AppModel {
         self.requestAuthorization = requestAuthorization
         self.watchesLibrary = watchesLibrary
         self.undoDuration = undoDuration
+        self.voiceOverDuration = voiceOverDuration
+        self.voiceOverRunning = voiceOverRunning
         decisionsStore = JSONFileStore(url: storeDirectory.appending(path: Self.decisionsName))
         logStore = JSONFileStore(url: storeDirectory.appending(path: Self.deletionsName))
         settingsStore = JSONFileStore(url: storeDirectory.appending(path: Self.settingsName))
@@ -96,6 +105,7 @@ final class AppModel {
         decisions = await load(decisionsStore, name: Self.decisionsName, fallback: .empty)
         log = await load(logStore, name: Self.deletionsName, fallback: .empty)
         settings = await load(settingsStore, name: Self.settingsName, fallback: AppSettings())
+        storesLoaded = true
         let cached = await scanner.cached()
         itemsByID = Dictionary(cached.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         refreshItems()
@@ -109,19 +119,32 @@ final class AppModel {
     }
 
     /// Called when the app returns to the foreground.
-    func appDidBecomeActive() { scheduleReconcile() }
+    func appDidBecomeActive() {
+        guard started else { return }
+        // The user may have changed the Photos permission in Settings while the app was away.
+        access = Self.accessState(authorization())
+        if access == .full || access == .limited { scheduleReconcile() }
+    }
 
     /// Called when the app leaves the foreground: nothing should wait on the debounce.
-    func appDidEnterBackground() { Task { await flush() } }
+    func appDidEnterBackground() {
+        let application = UIApplication.shared
+        let box = BackgroundTaskBox()
+        box.id = application.beginBackgroundTask { box.end() }
+        Task {
+            await flush()
+            box.end()
+        }
+    }
 
     private func beginScanning(hasCache: Bool) async {
         access = Self.accessState(authorization())
         guard access != .notDetermined else { return }
         startWatching()
         if hasCache {
-            await consume(await scanner.reconcile(), visible: false)
+            await consume(await scanner.reconcile(), startsAsFullScan: false)
         } else {
-            await consume(await scanner.fullScan(), visible: true)
+            await consume(await scanner.fullScan(), startsAsFullScan: true)
         }
     }
 
@@ -129,7 +152,7 @@ final class AppModel {
 
     func reconcileNow() async {
         guard access != .notDetermined else { return }
-        await consume(await scanner.reconcile(), visible: false)
+        await consume(await scanner.reconcile(), startsAsFullScan: false)
     }
 
     private func scheduleReconcile() {
@@ -149,21 +172,27 @@ final class AppModel {
         }
     }
 
-    private func consume(_ events: AsyncStream<ScanEvent>, visible: Bool) async {
-        activeRuns += 1
-        if visible { scan = (0, 0, true) }
+    /// Applies one run's events. The banner and the empty-set pruning exception belong to full scans only,
+    /// including a reconcile that fell back to one (its `started` total is a change count otherwise).
+    private func consume(_ events: AsyncStream<ScanEvent>, startsAsFullScan: Bool) async {
+        var isFull = startsAsFullScan
+        if isFull { scan = (0, 0, true) }
         var reportedTotal: Int?
         var finished = false
         var received = 0
         for await event in events {
             switch event {
+            case .fullScanBegan:
+                isFull = true
+                received = 0
+                scan = (0, 0, true)
             case .started(let total):
                 reportedTotal = total
-                if visible { scan = (0, total, true) }
+                if isFull { scan = (0, total, true) }
             case .batch(let batch):
                 received += batch.count
                 for item in batch { itemsByID[item.id] = item }
-                if visible { scan = (received, max(scan.total, received), true) }
+                if isFull { scan = (received, max(scan.total, received), true) }
                 refreshItems()
             case .removed(let ids):
                 for id in ids { itemsByID[id] = nil }
@@ -175,10 +204,10 @@ final class AppModel {
                 access = status == .full ? .denied : status
             }
         }
-        activeRuns -= 1
-        if visible { scan = (scan.done, scan.total, false) }
+        if isFull { scan = (scan.done, scan.total, false) }
         guard finished else { return }
-        await pruneAfterScan(reportedTotal: reportedTotal)
+        contributorsKnown = await scanner.contributorsKnown()
+        await pruneAfterScan(fullScanTotal: isFull ? reportedTotal : nil)
         if !firstScanDone {
             firstScanDone = true
             afterFirstScan?(self)
@@ -186,10 +215,10 @@ final class AppModel {
     }
 
     /// Drops decisions, log entries and items for things the library no longer has. Only ever with a
-    /// completed scan's ID set, and never an empty set unless that scan itself reported a total of zero.
-    private func pruneAfterScan(reportedTotal: Int?) async {
+    /// completed scan's ID set, and never an empty set unless a full scan reported a total of zero.
+    private func pruneAfterScan(fullScanTotal: Int?) async {
         guard let existing = await scanner.existingIDs() else { return }
-        guard !existing.isEmpty || reportedTotal == 0 else { return }
+        guard !existing.isEmpty || fullScanTotal == 0 else { return }
         decisions = decisions.pruned(existing: existing)
         log = log.current(now: now(), existingIDs: existing)
         for id in itemsByID.keys where !existing.contains(id) { itemsByID[id] = nil }
@@ -212,18 +241,23 @@ final class AppModel {
 
     // MARK: Decisions
 
-    func addToList(_ ids: [String]) {
-        change(ids, message: { String(localized: "Added \($0) items to the delete list") }) {
+    /// `undoable` shows the 10 second Undo toast for this change. Callers decide: bulk and hiding actions do.
+    func addToList(_ ids: [String], undoable: Bool = false) {
+        change(ids, undoable: undoable, message: { String(localized: "Added \($0) items to the delete list") }) {
             $0.settingOnList(ids, at: now())
         }
     }
 
-    func keep(_ ids: [String]) {
-        change(ids, message: { String(localized: "Kept \($0) items") }) { $0.settingKept(ids, at: now()) }
+    func keep(_ ids: [String], undoable: Bool = false) {
+        change(ids, undoable: undoable, message: { String(localized: "Kept \($0) items") }) {
+            $0.settingKept(ids, at: now())
+        }
     }
 
-    func takeOff(_ ids: [String]) {
-        change(ids, message: { String(localized: "Took \($0) items off the delete list") }) { $0.clearing(ids) }
+    func takeOff(_ ids: [String], undoable: Bool = false) {
+        change(ids, undoable: undoable, message: { String(localized: "Took \($0) items off the delete list") }) {
+            $0.clearing(ids)
+        }
     }
 
     func restore(_ snapshot: DecisionStore) {
@@ -232,11 +266,11 @@ final class AppModel {
         scheduleSave()
     }
 
-    /// Takes back the last bulk change.
+    /// Takes back the last offered change.
     func performUndo() {
         guard let toast = undo else { return }
-        restore(toast.snapshot)
         clearUndo()
+        toast.undoAction()
     }
 
     func update(_ change: (AppSettings) -> AppSettings) {
@@ -245,25 +279,42 @@ final class AppModel {
         scheduleSave()
     }
 
-    /// A bulk change (two or more items) offers an undo; a single item does not.
-    private func change(_ ids: [String], message: (Int) -> String, _ apply: (DecisionStore) -> DecisionStore) {
+    /// Shows the Undo toast for any reversible action (saving a shortcut, hiding, and so on). The toast stays
+    /// 10 seconds, or 20 while VoiceOver is running.
+    func offerUndo(message: String, undo action: @escaping @MainActor () -> Void) {
+        let toast = UndoToast.Model(message: message, undoAction: action)
+        undo = toast
+        undoTimer?.cancel()
+        let duration = voiceOverRunning() ? max(undoDuration, voiceOverDuration) : undoDuration
+        undoTimer = Task { [weak self] in
+            try? await Task.sleep(for: duration)
+            guard !Task.isCancelled else { return }
+            if self?.undo?.id == toast.id { self?.undo = nil }
+        }
+    }
+
+    private func change(
+        _ ids: [String], undoable: Bool, message: (Int) -> String, _ apply: (DecisionStore) -> DecisionStore
+    ) {
         guard !ids.isEmpty else { return }
         let before = decisions
         decisions = apply(before)
         refreshDerived()
         scheduleSave()
-        if ids.count > 1 { offerUndo(UndoToast.Model(message: message(ids.count), snapshot: before)) }
+        guard undoable else { return }
+        // Remember each affected item's own previous decision, so Undo never touches later changes.
+        let previous = ids.map { ($0, before.decision(for: $0)) }
+        offerUndo(message: message(ids.count)) { [weak self] in self?.revert(previous) }
     }
 
-    private func offerUndo(_ model: UndoToast.Model) {
-        undo = model
-        undoTimer?.cancel()
-        let duration = undoDuration
-        undoTimer = Task { [weak self] in
-            try? await Task.sleep(for: duration)
-            guard !Task.isCancelled else { return }
-            if self?.undo?.id == model.id { self?.undo = nil }
+    private func revert(_ previous: [(String, Decision?)]) {
+        var store = decisions
+        for (id, decision) in previous where itemsByID[id] != nil {
+            store = store.restoring(id, to: decision)
         }
+        decisions = store
+        refreshDerived()
+        scheduleSave()
     }
 
     private func clearUndo() {
@@ -275,9 +326,11 @@ final class AppModel {
 
     /// Moves the listed items to Recently Deleted. Items that moved are logged and leave the list; the rest stay.
     /// Never retries: the caller decides what to offer next.
-    func moveToRecentlyDeleted(_ listed: [LibraryItem]) async -> DeleteOutcome {
+    func moveToRecentlyDeleted(
+        _ listed: [LibraryItem], maxPerRequest: Int = DeletePlanner.maxPerRequest
+    ) async -> DeleteOutcome {
         clearUndo()
-        let outcome = await DeletePlanner.run(DeletePlanner.batches(listed), using: deleter)
+        let outcome = await DeletePlanner.run(DeletePlanner.batches(listed, maxPerRequest: maxPerRequest), using: deleter)
         if !outcome.moved.isEmpty {
             log = log.recording(outcome.moved, at: now())
             decisions = decisions.clearing(outcome.moved.map(\.id))
@@ -321,7 +374,7 @@ final class AppModel {
 
     private func write<V: Codable & Sendable>(_ value: V, to store: JSONFileStore<V>, name: String) async {
         // A store whose bad file could not be moved aside is never overwritten.
-        guard !blockedStores.contains(name) else { return }
+        guard storesLoaded, !blockedStores.contains(name) else { return }
         do { try await store.save(value) } catch { NSLog("MakeRoom: could not save \(name): \(error)") }
     }
 
@@ -345,6 +398,18 @@ final class AppModel {
             }
             return fallback
         }
+    }
+}
+
+/// Keeps a background task id so the save on leaving the app is allowed to finish.
+@MainActor
+private final class BackgroundTaskBox {
+    var id = UIBackgroundTaskIdentifier.invalid
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }
 

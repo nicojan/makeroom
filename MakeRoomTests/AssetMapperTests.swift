@@ -18,8 +18,16 @@ final class AssetMapperTests: XCTestCase {
         XCTAssertEqual(AssetMapper.scope(inShared: true, id: "B", contributors: []), .sharedOthers)
     }
 
-    func test_scopeSharedIsUnknownWithoutContributorSet() {
-        XCTAssertEqual(AssetMapper.scope(inShared: true, id: "A", contributors: nil), .unknown)
+    func test_scopeSharedStaysSharedWithoutContributorSet() {
+        XCTAssertEqual(AssetMapper.scope(inShared: true, id: "A", contributors: nil), .sharedOthers)
+    }
+
+    func test_scopeSharedStaysSharedWhenContributorSetIsImplausible() {
+        let trusted = AssetMapper.trustedContributors(["A", "P"], knownPersonalIDs: ["P"])
+        XCTAssertNil(trusted)
+        XCTAssertEqual(AssetMapper.scope(inShared: true, id: "A", contributors: trusted), .sharedOthers)
+        XCTAssertEqual(AssetMapper.scope(inShared: false, id: "P", contributors: trusted), .personal)
+        XCTAssertEqual(AssetMapper.scope(inShared: nil, id: "A", contributors: trusted), .unknown)
     }
 
     func test_contributorsImplausibleWhenTheySpanPersonalItems() {
@@ -63,5 +71,10 @@ final class AssetMapperTests: XCTestCase {
         for status in [PHAuthorizationStatus.limited, .denied, .restricted, .notDetermined] {
             XCTAssertFalse(AssetMapper.hasFullAccess(status))
         }
+    }
+
+    func test_contributorsKnownFalseWhenSetImplausibleTrueWhenTrusted() {
+        XCTAssertNil(AssetMapper.trustedContributors(["A", "P"], knownPersonalIDs: ["P"]))
+        XCTAssertNotNil(AssetMapper.trustedContributors(["A"], knownPersonalIDs: ["P"]))
     }
 }

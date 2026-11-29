@@ -6,11 +6,12 @@ import UniformTypeIdentifiers
 enum AssetMapper {
     // MARK: Pure decisions (no PhotoKit objects)
 
-    /// Shared items need the contributor set to tell mine from others'; without it they are unknown.
+    /// Shared items stay shared when the contributor set is missing or untrusted: they count as
+    /// `.sharedOthers`, which keeps totals right and makes the "from others" warning err toward caution.
     nonisolated static func scope(inShared: Bool?, id: String, contributors: Set<String>?) -> LibraryScope {
         guard let inShared else { return .unknown }
         guard inShared else { return .personal }
-        guard let contributors else { return .unknown }
+        guard let contributors else { return .sharedOthers }
         return contributors.contains(id) ? .sharedMine : .sharedOthers
     }
 

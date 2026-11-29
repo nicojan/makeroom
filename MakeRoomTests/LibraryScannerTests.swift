@@ -163,6 +163,32 @@ final class LibraryScannerTests: XCTestCase {
         }
     }
 
+    func test_legacyCacheWithoutContributorsKnownDecodesAsFalse() async throws {
+        // A cache written by an older build has no contributorsKnown key: it decodes as false.
+        try FileManager.default.createDirectory(
+            at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let legacy = #"{"version":1,"items":[]}"#
+        try Data(legacy.utf8).write(to: cacheURL)
+        let scanner = LibraryScanner(cacheURL: cacheURL)
+        let known = await scanner.contributorsKnown()
+        XCTAssertFalse(known)
+    }
+
+    func test_contributorsKnownRoundTripsThroughTheCache() async throws {
+        try await JSONFileStore<CacheFile>(url: cacheURL).save(
+            CacheFile(items: [Self.sampleItem()], changeToken: nil, contributorsKnown: true))
+        let known = await LibraryScanner(cacheURL: cacheURL).contributorsKnown()
+        XCTAssertTrue(known)
+    }
+
+    func test_contributorsKnownIsFalseAfterScanWithNoSharedItems() async throws {
+        _ = try await SeedOnce.shared.ids()
+        let scanner = LibraryScanner(cacheURL: cacheURL)
+        _ = await collect(await scanner.fullScan())
+        let known = await scanner.contributorsKnown()
+        XCTAssertFalse(known, "no shared items means no contributor set was consulted")
+    }
+
     func test_corruptCacheIsTreatedAsNoCache() async throws {
         try FileManager.default.createDirectory(
             at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
