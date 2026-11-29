@@ -27,5 +27,6 @@ The system alert shows two buttons: "Don’t Allow" and "Delete". The existing t
 
 ## Notes for the build
 
-- The delete request itself took about 3 to 12 s including the alert, and grew with N. The app should show progress and not assume instant completion.
+- The delete request took 5.2 s at 500, 2.8 s at 2000 and 11.6 s at 10000, including the alert wait, so up to about 12 s at 10,000. The app should show progress and not assume instant completion.
+- The limit was measured with tiny local-only images in the Simulator. Cloud-only or large assets on a device are untested, so the app must handle a failed request by splitting the batch (halve and retry).
 - Simulator timings are not iPhone timings; treat them as a rough guide.
