@@ -30,7 +30,7 @@ public enum DeckBuilder {
 
     /// Years newest first, each with its months newest first. Undated items have no period.
     public static func periods(
-        items: [LibraryItem], decisions: DecisionStore, options: DeckOptions, calendar: Calendar, role: SharedRole? = nil
+        items: [LibraryItem], decisions: DecisionStore, options: DeckOptions, calendar: Calendar, role: SharedRole?
     ) -> [YearPeriod] {
         let eligible = eligibleItems(items, decisions: decisions, options: options, role: role)
         let byYear = Dictionary(grouping: eligible.compactMap { entry(for: $0, calendar: calendar) }, by: \.year)
@@ -48,10 +48,10 @@ public enum DeckBuilder {
         }
     }
 
-    /// `now` only matters for `.query` decks with date filters; `role` removes participant-shared items.
+    /// `role` removes participant-shared items; `now` anchors date filters of `.query` decks.
     public static func cards(
         _ kind: DeckKind, options: DeckOptions, items: [LibraryItem], decisions: DecisionStore, calendar: Calendar,
-        role: SharedRole? = nil, now: Date = Date()
+        role: SharedRole?, now: Date
     ) -> [LibraryItem] {
         let eligible = eligibleItems(items, decisions: decisions, options: options, role: role)
         switch kind {

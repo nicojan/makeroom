@@ -18,12 +18,12 @@ private func stub(_ id: String, _ kind: MediaKind, duration: TimeInterval = 0, p
         == ["vBig", "vSmall", "vTieA", "vTieB", "audio", "photoNew", "photoOld", "photoNone"])
 }
 
-@Test func test_burstMergeSumsBytesAndKeepsAllIDs() {
+@Test func test_burstMergeSumsBytesAndKeepsAllIDs() throws {
     let frames = [
         item("f1", bytes: 10, created: day(2025, 1, 1)), item("f2", bytes: 20, favorite: true),
         item("f3", bytes: 30),
     ]
-    let merged = ScanOrder.mergingBurst(frames)
+    let merged = try #require(ScanOrder.mergingBurst(frames))
     #expect(merged.id == "f1")
     #expect(merged.memberIDs == ["f1", "f2", "f3"])
     #expect(merged.primaryBytes == 60)
@@ -31,4 +31,19 @@ private func stub(_ id: String, _ kind: MediaKind, duration: TimeInterval = 0, p
     #expect(merged.isFavorite)
     #expect(merged.created == frames[0].created)
     #expect(merged.isBurst)
+}
+
+@Test func test_burstMergeOfNoFramesIsNil() {
+    #expect(ScanOrder.mergingBurst([]) == nil)
+}
+
+@Test func test_burstMergeHiddenAndLocalRules() throws {
+    let hiddenLater = try #require(ScanOrder.mergingBurst([item("a", bytes: 1), item("b", bytes: 1, hidden: true)]))
+    #expect(hiddenLater.isHidden)
+    let allLocal = try #require(ScanOrder.mergingBurst([item("a", bytes: 1, local: true), item("b", bytes: 1, local: true)]))
+    #expect(allLocal.isLocal == true)
+    let oneCloud = try #require(ScanOrder.mergingBurst([item("a", bytes: 1, local: true), item("b", bytes: 1, local: false)]))
+    #expect(oneCloud.isLocal == false)
+    let oneUnknown = try #require(ScanOrder.mergingBurst([item("a", bytes: 1, local: true), item("b", bytes: 1, local: nil)]))
+    #expect(oneUnknown.isLocal == nil)
 }

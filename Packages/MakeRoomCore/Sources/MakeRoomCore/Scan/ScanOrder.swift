@@ -39,9 +39,10 @@ public enum ScanOrder {
         }
     }
 
-    /// One item standing for a burst: the first frame's metadata, all frames' bytes. `frames` must not be empty.
-    public static func mergingBurst(_ frames: [LibraryItem]) -> LibraryItem {
-        guard let first = frames.first else { preconditionFailure("a burst needs at least one frame") }
+    /// One item standing for a burst: the first frame's metadata, all frames' bytes. Nil when there are no frames.
+    /// Hidden if any frame is hidden; local only if every frame is (unknown if any is unknown).
+    public static func mergingBurst(_ frames: [LibraryItem]) -> LibraryItem? {
+        guard let first = frames.first else { return nil }
         return LibraryItem(
             id: first.id,
             memberIDs: frames.map(\.id),
@@ -49,7 +50,7 @@ public enum ScanOrder {
             traits: first.traits,
             isFavorite: frames.contains(where: \.isFavorite),
             hasEdits: first.hasEdits,
-            isHidden: first.isHidden,
+            isHidden: frames.contains(where: \.isHidden),
             created: first.created,
             duration: first.duration,
             pixelWidth: first.pixelWidth,
@@ -58,7 +59,7 @@ public enum ScanOrder {
             allResourcesBytes: frames.reduce(0) { $0 + $1.allResourcesBytes },
             sizeKnown: frames.allSatisfy(\.sizeKnown),
             scope: first.scope,
-            isLocal: first.isLocal
+            isLocal: frames.contains { $0.isLocal == nil } ? nil : frames.allSatisfy { $0.isLocal == true }
         )
     }
 

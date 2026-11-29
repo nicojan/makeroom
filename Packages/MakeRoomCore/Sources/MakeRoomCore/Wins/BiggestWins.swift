@@ -22,19 +22,40 @@ public enum BiggestWins {
     static let longVideoMinutes = [10, 5, 1]
     static let minimumLongVideos = 3
 
-    /// Every row's tally comes from the same query its action carries, so Home always matches the list it opens.
+    /// Every query-backed row's tally comes from the query its action carries, applied over the items the
+    /// person's storage counts. Home therefore always matches the list it opens, on-list items included.
     private struct Context {
-        let pool: [LibraryItem]
+        let eligible: [LibraryItem]
         let decisions: DecisionStore
+        let role: SharedRole?
         let now: Date
         let calendar: Calendar
 
-        func tally(_ query: ItemQuery) -> Tally {
-            query.apply(pool, decisions: decisions, now: now, calendar: calendar).total
+        /// A participant's storage holds only their own library, so every query is limited to it.
+        /// A query that asks for the shared library alone has nothing to show.
+        func scoped(_ query: ItemQuery) -> ItemQuery? {
+            guard role == .participant else { return query }
+            guard query.library != .shared else { return nil }
+            var copy = query
+            copy.library = .personal
+            return copy
         }
 
-        func row(_ kind: WinKind, _ query: ItemQuery) -> WinRow {
-            WinRow(kind: kind, tally: tally(query), action: .show(query))
+        func tally(_ query: ItemQuery) -> Tally {
+            query.apply(eligible, decisions: decisions, now: now, calendar: calendar).total
+        }
+
+        func row(_ kind: WinKind, _ query: ItemQuery) -> WinRow? {
+            scoped(query).map { WinRow(kind: kind, tally: tally($0), action: .show($0)) }
+        }
+
+        /// Visible, sized, not-kept items: what the default "biggest" list contains.
+        var biggest: [LibraryItem] {
+            eligible.filter { item in
+                if item.isHidden || !item.sizeKnown { return false }
+                if case .kept? = decisions.decision(for: item.id) { return false }
+                return true
+            }
         }
     }
 
@@ -42,28 +63,29 @@ public enum BiggestWins {
         items: [LibraryItem], decisions: DecisionStore, role: SharedRole?, shortcuts: [SavedShortcut],
         now: Date, calendar: Calendar
     ) -> [WinRow] {
-        let pool = items.filter { item in
-            !item.isHidden && item.sizeKnown && Counting.counts(item.scope, role: role)
-                && decisions.decision(for: item.id) == nil
-        }
-        let context = Context(pool: pool, decisions: decisions, now: now, calendar: calendar)
+        let context = Context(
+            eligible: items.filter { Counting.counts($0.scope, role: role) },
+            decisions: decisions, role: role, now: now, calendar: calendar
+        )
         let rows = [
             largest(context), videosOver(context), longVideos(context), screenRecordings(context),
-            heaviestMonth(pool, calendar: calendar),
+            heaviestMonth(context.biggest, calendar: calendar),
         ].compactMap { $0 }
-        let shortcutRows = shortcuts.map { context.row(.shortcut($0), $0.query) }
+        let shortcutRows = shortcuts.compactMap { context.row(.shortcut($0), $0.query) }
         return (rows + shortcutRows).filter { $0.tally.count > 0 }
     }
 
     // MARK: Rows
 
     private static func largest(_ context: Context) -> WinRow? {
-        guard context.pool.count >= minimumLibrarySize else { return nil }
-        let top = context.pool
+        let pool = context.biggest
+        guard pool.count >= minimumLibrarySize, let query = context.scoped(ItemQuery()) else { return nil }
+        let count = min(largestCount, pool.count)
+        let top = pool
             .sorted { $0.primaryBytes != $1.primaryBytes ? $0.primaryBytes > $1.primaryBytes : $0.id < $1.id }
-            .prefix(largestCount)
+            .prefix(count)
         let tally = top.reduce(Tally.zero) { $0.adding($1) }
-        return WinRow(kind: .largest(count: largestCount), tally: tally, action: .show(ItemQuery()))
+        return WinRow(kind: .largest(count: count), tally: tally, action: .show(query))
     }
 
     private static func videosOver(_ context: Context) -> WinRow? {

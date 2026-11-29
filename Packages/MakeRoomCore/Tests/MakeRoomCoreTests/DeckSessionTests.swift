@@ -85,6 +85,28 @@ private func session(_ count: Int = 5) -> DeckSession {
     #expect(deck.needsSharedWarning(for: shared, dontAskThisDeck: false))
     #expect(!deck.needsSharedWarning(for: shared, dontAskThisDeck: true))
     #expect(!deck.needsSharedWarning(for: mine, dontAskThisDeck: false))
-    let (next, _) = try #require(deck.deciding(.delete, loaded: true, at: queryNow, decisions: .empty))
-    #expect(!next.needsSharedWarning(for: shared, dontAskThisDeck: false))
+    let warned = deck.markingSharedWarningShown()
+    #expect(!warned.needsSharedWarning(for: shared, dontAskThisDeck: false))
+}
+
+@Test func test_sharedWarningSurvivesUndo() throws {
+    let other = item("x", bytes: 1, scope: .sharedOthers)
+    let deck = DeckSession(cards: [item("sh", bytes: 5, scope: .sharedOthers), other], decisions: .empty)
+    let warned = deck.markingSharedWarningShown()
+    let (deleted, decisions) = try #require(warned.deciding(.delete, loaded: true, at: queryNow, decisions: .empty))
+    let (undone, restored) = try #require(deleted.undoing(decisions: decisions))
+    #expect(restored == .empty)
+    #expect(!undone.needsSharedWarning(for: other, dontAskThisDeck: false))
+    let (again, _) = try #require(undone.deciding(.delete, loaded: true, at: queryNow, decisions: restored))
+    #expect(!again.needsSharedWarning(for: other, dontAskThisDeck: false))
+}
+
+@Test func test_undoingSkipLeavesDecisionStoreUntouched() throws {
+    let earlier = Date(timeIntervalSince1970: 5)
+    let store = DecisionStore.empty.settingKept(["other"], at: earlier)
+    let (next, afterSkip) = try #require(session().deciding(.skip, loaded: true, at: queryNow, decisions: store))
+    #expect(afterSkip == store)
+    let (back, restored) = try #require(next.undoing(decisions: afterSkip))
+    #expect(restored == store)
+    #expect(back.position == 0)
 }

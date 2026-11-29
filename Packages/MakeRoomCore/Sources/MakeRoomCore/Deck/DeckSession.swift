@@ -21,21 +21,28 @@ public struct DeckSession: Sendable {
         let step: DeckStep
         let position: Int
         let bytes: Int64
-        let sharedOthers: Bool
     }
 
     private let cards: [LibraryItem]
     private let cursor: Int
     private let history: [Entry]
+    private let hasWarnedShared: Bool
 
     public init(cards: [LibraryItem], decisions: DecisionStore) {
-        self.init(cards: cards.filter { decisions.decision(for: $0.id) == nil }, cursor: 0, history: [])
+        self.init(
+            cards: cards.filter { decisions.decision(for: $0.id) == nil }, cursor: 0, history: [], hasWarnedShared: false
+        )
     }
 
-    private init(cards: [LibraryItem], cursor: Int, history: [Entry]) {
+    private init(cards: [LibraryItem], cursor: Int, history: [Entry], hasWarnedShared: Bool) {
         self.cards = cards
         self.cursor = cursor
         self.history = history
+        self.hasWarnedShared = hasWarnedShared
+    }
+
+    private func moved(to cursor: Int, history: [Entry]) -> DeckSession {
+        DeckSession(cards: cards, cursor: cursor, history: history, hasWarnedShared: hasWarnedShared)
     }
 
     public var current: LibraryItem? { cards.indices.contains(cursor) ? cards[cursor] : nil }
@@ -61,28 +68,34 @@ public struct DeckSession: Sendable {
         }
         let entry = Entry(
             step: DeckStep(itemID: card.id, action: action, previous: decisions.decision(for: card.id)),
-            position: cursor, bytes: card.primaryBytes, sharedOthers: card.scope == .sharedOthers
+            position: cursor, bytes: card.primaryBytes
         )
-        return (DeckSession(cards: cards, cursor: cursor + 1, history: history + [entry]), updated)
+        return (moved(to: cursor + 1, history: history + [entry]), updated)
     }
 
     /// Nil when nothing has been decided yet.
     public func undoing(decisions: DecisionStore) -> (DeckSession, DecisionStore)? {
         guard let last = history.last else { return nil }
-        let restored = decisions.restoring(last.step.itemID, to: last.step.previous)
-        return (DeckSession(cards: cards, cursor: last.position, history: Array(history.dropLast())), restored)
+        let restored = last.step.action == .skip
+            ? decisions
+            : decisions.restoring(last.step.itemID, to: last.step.previous)
+        return (moved(to: last.position, history: Array(history.dropLast())), restored)
     }
 
     /// Moves past cards whose photo has been deleted elsewhere since the deck was built.
     public func skippingVanished(existing: Set<String>) -> DeckSession {
         var next = cursor
         while next < cards.count, !existing.contains(cards[next].id) { next += 1 }
-        return next == cursor ? self : DeckSession(cards: cards, cursor: next, history: history)
+        return next == cursor ? self : moved(to: next, history: history)
     }
 
-    /// True for the first delete of someone else's shared photo in this deck, unless the person opted out.
+    /// True until the warning has been shown once in this deck, for someone else's shared photo.
     public func needsSharedWarning(for item: LibraryItem, dontAskThisDeck: Bool) -> Bool {
-        guard item.scope == .sharedOthers, !dontAskThisDeck else { return false }
-        return !history.contains { $0.step.action == .delete && $0.sharedOthers }
+        item.scope == .sharedOthers && !dontAskThisDeck && !hasWarnedShared
+    }
+
+    /// Record that the shared-photo warning was shown. Undo does not clear it.
+    public func markingSharedWarningShown() -> DeckSession {
+        DeckSession(cards: cards, cursor: cursor, history: history, hasWarnedShared: true)
     }
 }

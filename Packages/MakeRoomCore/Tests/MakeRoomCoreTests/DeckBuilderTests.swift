@@ -6,8 +6,9 @@ private let mb: Int64 = 1_000_000
 private let options = DeckOptions()
 
 private func cardIDs(_ kind: DeckKind, _ items: [LibraryItem], _ decisions: DecisionStore = .empty,
-                     options: DeckOptions = DeckOptions()) -> [String] {
-    DeckBuilder.cards(kind, options: options, items: items, decisions: decisions, calendar: edmonton).map(\.id)
+                     options: DeckOptions = DeckOptions(), role: SharedRole? = nil) -> [String] {
+    DeckBuilder.cards(kind, options: options, items: items, decisions: decisions, calendar: edmonton, role: role, now: queryNow)
+        .map(\.id)
 }
 
 @Test func test_periodsNewestFirstWithHeavyFlags() {
@@ -19,7 +20,7 @@ private func cardIDs(_ kind: DeckKind, _ items: [LibraryItem], _ decisions: Deci
         item("e", bytes: 20 * mb, created: day(2024, 9, 1)),
         item("f", bytes: 99 * mb, created: nil),
     ]
-    let years = DeckBuilder.periods(items: items, decisions: .empty, options: options, calendar: edmonton)
+    let years = DeckBuilder.periods(items: items, decisions: .empty, options: options, calendar: edmonton, role: nil)
     #expect(years.map(\.key.year) == [2024, 2023, 2022, 2021])
     #expect(years.map(\.isHeavy) == [true, true, true, false])
     #expect(years[2].tally == Tally(count: 2, bytes: 45 * mb))
@@ -79,4 +80,33 @@ private func cardIDs(_ kind: DeckKind, _ items: [LibraryItem], _ decisions: Deci
     ]
     let decisions = DecisionStore.empty.settingOnList(["c"], at: queryNow)
     #expect(cardIDs(.query(query), items, decisions) == ["b", "a"])
+}
+
+@Test func test_participantDecksAndPeriodsExcludeSharedItems() {
+    let items = [
+        item("mine", bytes: 5, created: day(2022, 5, 1)),
+        item("theirs", bytes: 50, scope: .sharedOthers, created: day(2022, 5, 1)),
+        item("mineShared", bytes: 40, scope: .sharedMine, created: day(2021, 5, 1)),
+    ]
+    for kind in [DeckKind.biggestFirst, .surprise(seed: 1), .period(PeriodKey(year: 2022, month: nil)), .query(ItemQuery())] {
+        #expect(!cardIDs(kind, items, role: .participant).isEmpty)
+        #expect(!cardIDs(kind, items, role: .participant).contains("theirs"))
+        #expect(!cardIDs(kind, items, role: .participant).contains("mineShared"))
+    }
+    let years = DeckBuilder.periods(items: items, decisions: .empty, options: options, calendar: edmonton, role: .participant)
+    #expect(years.map(\.key.year) == [2022])
+    #expect(years.first?.tally == Tally(count: 1, bytes: 5))
+    #expect(cardIDs(.biggestFirst, items, role: .organizer).count == 3)
+}
+
+@Test func test_splitMix64MatchesPublishedReference() {
+    var generator = SplitMix64(seed: 0)
+    #expect(generator.next() == 0xE220_A839_7B1D_CDAF)
+    #expect(generator.next() == 0x6E78_9E6A_A1B9_65F4)
+    #expect(generator.next() == 0x06C4_5D18_8009_454F)
+}
+
+@Test func test_surpriseShuffleIsPinned() {
+    let items = (0..<5).map { item("i\($0)", bytes: Int64($0 + 1)) }
+    #expect(cardIDs(.surprise(seed: 42), items) == ["i1", "i2", "i0", "i4", "i3"])
 }
