@@ -68,9 +68,12 @@ final class AppModel {
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var saveDebounce: Task<Void, Never>?
     @ObservationIgnored private var reconcileDebounce: Task<Void, Never>?
-    /// The reconcile that last started consuming events. Never cancelled: the scanner has already applied its
-    /// result and saved its token, so the app must receive every event it sends.
+    /// The reconcile that was last queued (running, or waiting behind the one running). Never cancelled: once a
+    /// run starts, the scanner has applied its result and saved its token, so the app must receive every event.
     @ObservationIgnored private var reconcileWork: Task<Void, Never>?
+    /// A reconcile is queued but has not started. A run that starts after the latest notification covers every
+    /// earlier one (the scanner takes its token at run start), so no further request needs its own.
+    @ObservationIgnored private var reconcileQueued = false
     @ObservationIgnored private var undoTimer: Task<Void, Never>?
     @ObservationIgnored private var winsTask: Task<Void, Never>?
     @ObservationIgnored private var winsComputedAt: ContinuousClock.Instant?
@@ -203,16 +206,19 @@ final class AppModel {
     }
 
     /// Restarts the debounce wait. Only the wait is ever cancelled: once it ends, the reconcile runs in its own
-    /// task, queued behind any reconcile still being consumed, so a later request never cuts one off.
+    /// task, queued behind any reconcile still being consumed, so a later request never cuts one off. At most one
+    /// reconcile waits: a request that finds one already waiting is covered by it.
     private func scheduleReconcile() {
         guard started else { return }
         reconcileDebounce?.cancel()
         reconcileDebounce = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled, let self, !reconcileQueued else { return }
+            reconcileQueued = true
             let previous = reconcileWork
             let work = Task { [self] in
                 await previous?.value
+                reconcileQueued = false
                 await reconcileNow()
             }
             reconcileWork = work

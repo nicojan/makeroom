@@ -770,6 +770,14 @@ final class AppModelTests: XCTestCase {
         guard case .kept? = model.decisions.decision(for: "B") else { return XCTFail("B was forgotten") }
     }
 
+    /// Waits (up to 15 s) for the fake scanner to have started `count` more reconciles than `baseline`.
+    private func waitForReconciles(_ library: FakeLibrary, baseline: Int, count: Int) async throws {
+        let deadline = Date().addingTimeInterval(15)
+        while await library.reconcileCalls < baseline + count, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
     /// The scanner applied this reconcile and saved its token the moment it ran; the app must still get its items
     /// even though another request arrives while the events are on their way.
     func test_aSecondReconcileRequestDoesNotCutOffOneThatIsDelivering() async throws {
@@ -781,16 +789,37 @@ final class AppModelTests: XCTestCase {
         await library.setReconcileHangs(true)
         let calls = await library.reconcileCalls
         model.appDidBecomeActive()  // schedules a reconcile after the debounce
-        let deadline = Date().addingTimeInterval(10)
-        while await library.reconcileCalls == calls, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        try await waitForReconciles(library, baseline: calls, count: 1)
         await library.setReconcileHangs(false)
         await library.setReconcileBatch([])  // a later reconcile must not hand D over again
+        await library.setLibrary(items + [fresh])  // Photos really has D, so the queued reconcile keeps it
         model.appDidBecomeActive()  // another request while the first is mid-delivery
         await library.releaseHungReconcile(batch: [fresh])
-        while !model.items.contains(where: { $0.id == "D" }), Date() < deadline {
-            try await Task.sleep(for: .milliseconds(50))
+        try await waitForReconciles(library, baseline: calls, count: 2)
+        try await Task.sleep(for: .seconds(1))  // let the queued run finish and be consumed
+        XCTAssertTrue(model.items.contains { $0.id == "D" }, "the in-flight reconcile's new item is in the end state")
+    }
+
+    /// A sync storm sends a notification every second or two. One reconcile that starts after the latest of them
+    /// covers all the earlier ones, so at most one may wait behind the one running.
+    func test_manyRequestsWhileOneRunsQueueOnlyOneMoreReconcile() async throws {
+        let library = FakeLibrary(items, cache: items)
+        let model = makeModel(library)
+        await model.start()
+        await library.setReconcileHangs(true)
+        let calls = await library.reconcileCalls
+        model.appDidBecomeActive()
+        try await waitForReconciles(library, baseline: calls, count: 1)
+        await library.setReconcileHangs(false)
+        for _ in 0..<3 {  // three requests, each outliving its debounce while the first reconcile is still open
+            model.appDidBecomeActive()
+            try await Task.sleep(for: .milliseconds(1300))
         }
-        XCTAssertTrue(model.items.contains { $0.id == "D" }, "the in-flight reconcile's new item reached the app")
+        await library.releaseHungReconcile(batch: [])
+        try await waitForReconciles(library, baseline: calls, count: 2)
+        try await Task.sleep(for: .seconds(1))
+        let total = await library.reconcileCalls
+        XCTAssertEqual(total - calls, 2, "one running plus one waiting, however many requests came in")
     }
 
     func test_twoConsecutiveEmptyScansTellTheScannerToDropItsCache() async {

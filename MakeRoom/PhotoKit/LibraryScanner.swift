@@ -43,7 +43,7 @@ protocol LibraryScanning: Sendable {
     func contributorsKnown() async -> Bool
     /// After a full scan that reported nothing over a cache with items, the app asks the scanner to drop its saved
     /// cache. Returns whether it did: true only when the scanner's own last completed runs were at least two
-    /// consecutive held-back empty full scans. False otherwise, and then the app must not treat the library as empty.
+    /// consecutive held-back empty full scans and no fetch has found items since. False otherwise, and then the app must not treat the library as empty.
     func commitEmptyLibrary() async -> Bool
 }
 
@@ -63,10 +63,12 @@ actor LibraryScanner {
     private var completed = false
     private var contributorsTrusted = false
     /// Set when a full scan found nothing over a cache with items and left the cache alone. Any later completed
-    /// run clears it, so a commit can only ever follow the scan it was asked about.
+    /// run clears it, and so does a fetch that found items even if its run never completes, so a commit can only
+    /// ever follow the scan it was asked about.
     private var heldBack: HeldBack?
     /// Held-back empty full scans in a row. The scanner owns this count (Ruling 29) because it sees every completed
-    /// run, even one whose event stream the app stopped reading. Any other completed run resets it.
+    /// run, even one whose event stream the app stopped reading. Any other completed run resets it, and so does a
+    /// non-empty fetch in a run that is cancelled before it completes.
     private var consecutiveEmptyFullScans = 0
     /// One empty scan is never enough to wipe a cache.
     static let emptyScansToConfirm = 2
@@ -203,7 +205,7 @@ actor LibraryScanner {
     }
 
     /// Photos just answered with real items, so any run of empty answers is over, even if this scan is cancelled
-    /// before it is applied.
+    /// before it is applied. Only call this inside a scanner run (it must stay in the one-run-at-a-time chain).
     func noteFetchFoundItems() {
         heldBack = nil
         consecutiveEmptyFullScans = 0
