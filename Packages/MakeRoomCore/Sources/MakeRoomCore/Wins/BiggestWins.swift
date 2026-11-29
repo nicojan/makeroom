@@ -93,7 +93,7 @@ public enum BiggestWins {
             var query = ItemQuery()
             query.show = .videos
             query.minBytes = threshold
-            if context.tally(query).count >= minimumVideos { return context.row(.videosOver(bytes: threshold), query) }
+            if let row = context.row(.videosOver(bytes: threshold), query), row.tally.count >= minimumVideos { return row }
         }
         return nil
     }
@@ -104,7 +104,7 @@ public enum BiggestWins {
             query.show = .videos
             query.minDuration = TimeInterval(minutes * 60)
             query.sort = .lengthDesc
-            if context.tally(query).count >= minimumLongVideos { return context.row(.longVideos(minutes: minutes), query) }
+            if let row = context.row(.longVideos(minutes: minutes), query), row.tally.count >= minimumLongVideos { return row }
         }
         return nil
     }

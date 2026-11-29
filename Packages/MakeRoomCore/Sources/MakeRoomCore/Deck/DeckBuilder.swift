@@ -83,7 +83,7 @@ public enum DeckBuilder {
     private static func inLibrary(_ item: LibraryItem, _ filter: LibraryFilter) -> Bool {
         switch filter {
         case .all: true
-        case .personal: item.scope == .personal
+        case .personal: item.scope == .personal || item.scope == .unknown
         case .shared: item.scope == .sharedMine || item.scope == .sharedOthers
         }
     }

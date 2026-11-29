@@ -80,6 +80,8 @@ private func videos(_ count: Int, bytes: Int64, duration: TimeInterval = 30, pre
     let extras = [
         item("rec", kind: .video, bytes: 40 * mb, duration: 90, traits: .screenRecording),
         item("sh", kind: .video, bytes: 400 * mb, scope: .sharedOthers, duration: 700),
+        item("unk", kind: .video, bytes: 350 * mb, scope: .unknown, duration: 700),
+        item("unkPhoto", bytes: 70 * mb, scope: .unknown),
     ]
     let items: [LibraryItem] = videos(6, bytes: 300 * mb, duration: 700) + photos + extras
     let decisions = DecisionStore.empty.settingOnList(["v0", "p1"], at: queryNow).settingKept(["v1", "p2"], at: queryNow)
@@ -94,7 +96,7 @@ private func videos(_ count: Int, bytes: Int64, duration: TimeInterval = 30, pre
     }
     let organizer = wins(items, decisions, role: .organizer, shortcuts: [shortcut])
     let over: WinKind = .videosOver(bytes: 200 * mb)
-    #expect(organizer.first { $0.kind == over }?.tally.count == 6)
+    #expect(organizer.first { $0.kind == over }?.tally.count == 7)
     #expect(organizer.last?.tally.count == 2)
 }
 
@@ -147,4 +149,17 @@ private func videos(_ count: Int, bytes: Int64, duration: TimeInterval = 30, pre
     #expect(rows.last?.kind == .shortcut(shortcut))
     #expect(rows.last?.tally == Tally(count: 3, bytes: 18 * mb))
     #expect(!rows.contains { $0.kind == .shortcut(empty) })
+}
+
+@Test func test_rowsMatchListsWhenEveryItemHasUnknownScope() {
+    let photos = (0..<12).map { item("p\($0)", bytes: Int64($0 + 1) * mb, scope: .unknown) }
+    let vids = (0..<6).map { item("v\($0)", kind: .video, bytes: 300 * mb, scope: .unknown, duration: 700) }
+    let items = photos + vids
+    for role in [SharedRole.participant, .organizer] {
+        let rows = wins(items, role: role)
+        #expect(rows.contains { if case .largest = $0.kind { true } else { false } })
+        #expect(rows.contains { $0.kind == WinKind.videosOver(bytes: 200 * mb) })
+        #expect(rows.contains { $0.kind == WinKind.longVideos(minutes: 10) })
+        expectRowsMatchLists(rows, items)
+    }
 }

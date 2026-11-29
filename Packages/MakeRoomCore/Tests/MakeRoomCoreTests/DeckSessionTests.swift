@@ -106,7 +106,10 @@ private func session(_ count: Int = 5) -> DeckSession {
     let store = DecisionStore.empty.settingKept(["other"], at: earlier)
     let (next, afterSkip) = try #require(session().deciding(.skip, loaded: true, at: queryNow, decisions: store))
     #expect(afterSkip == store)
-    let (back, restored) = try #require(next.undoing(decisions: afterSkip))
-    #expect(restored == store)
+    // The person keeps the skipped card elsewhere before undoing the skip; undo must not erase that.
+    let keptElsewhere = afterSkip.settingKept(["c0"], at: earlier)
+    let (back, restored) = try #require(next.undoing(decisions: keptElsewhere))
+    #expect(restored == keptElsewhere)
+    #expect(restored.decision(for: "c0") == .kept(since: earlier))
     #expect(back.position == 0)
 }

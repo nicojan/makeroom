@@ -65,7 +65,8 @@ public struct ItemQuery: Codable, Hashable, Sendable {
     private func matchesLibrary(_ item: LibraryItem) -> Bool {
         switch library {
         case .all: true
-        case .personal: item.scope == .personal
+        // Unknown scope can never be shown as shared, so it stays in the personal list.
+        case .personal: item.scope == .personal || item.scope == .unknown
         case .shared: item.scope == .sharedMine || item.scope == .sharedOthers
         }
     }

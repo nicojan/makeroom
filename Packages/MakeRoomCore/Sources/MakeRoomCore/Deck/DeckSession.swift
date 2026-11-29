@@ -16,6 +16,9 @@ public struct DeckStep: Hashable, Sendable {
 }
 
 /// A one-by-one pass over a fixed list of cards. Every method returns a new session.
+///
+/// The UI must call `markingSharedWarningShown()` after it shows the shared-photo sheet; `needsSharedWarning`
+/// stays true until then, and undo does not reset it.
 public struct DeckSession: Sendable {
     private struct Entry: Sendable {
         let step: DeckStep

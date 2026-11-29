@@ -93,6 +93,18 @@ func ids(_ result: QueryResult) -> [String] { result.items.map(\.id) }
     #expect(ids(run(query, items)) == ["p"])
 }
 
+@Test func test_personalLibraryKeepsUnknownScopeAndSharedExcludesIt() {
+    let items = [
+        item("p", bytes: 4, scope: .personal), item("u", bytes: 3, scope: .unknown),
+        item("o", bytes: 2, scope: .sharedOthers),
+    ]
+    var query = ItemQuery()
+    query.library = .personal
+    #expect(ids(run(query, items)) == ["p", "u"])
+    query.library = .shared
+    #expect(ids(run(query, items)) == ["o"])
+}
+
 @Test func test_showFilters() {
     let items = [
         item("photo", bytes: 10), item("raw", bytes: 9, traits: .highQuality),
