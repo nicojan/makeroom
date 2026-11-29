@@ -1,0 +1,45 @@
+name: SizeSpike
+options:
+  bundleIdPrefix: com.nicojan
+settings:
+  base:
+    DEVELOPMENT_TEAM: 3CY4DX3K45
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Spike: reads item sizes and flags to compare with the Photos database."
+    INFOPLIST_KEY_UIFileSharingEnabled: YES
+    INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
+    INFOPLIST_KEY_UILaunchScreen_Generation: YES
+targets:
+  SizeSpike:
+    type: application
+    supportedDestinations: [iOS, macOS]
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nicojan.sizespike
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        MACOSX_DEPLOYMENT_TARGET: "14.0"
+        ENABLE_HARDENED_RUNTIME: NO
+  SizeSpikeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: SizeSpike
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nicojan.sizespike.uitests
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        TEST_TARGET_NAME: SizeSpike
+schemes:
+  SizeSpikeUI:
+    build:
+      targets:
+        SizeSpike: all
+        SizeSpikeUITests: [test]
+    test:
+      targets: [SizeSpikeUITests]
