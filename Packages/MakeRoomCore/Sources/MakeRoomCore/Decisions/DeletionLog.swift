@@ -41,6 +41,14 @@ public struct DeletionLog: Codable, Equatable, Sendable {
         DeletionLog(entries: entries.filter { now.timeIntervalSince($0.movedAt) < Self.retention })
     }
 
+    /// Like `unexpired(now:)`, minus entries whose item is present in the library right now, so an item that was
+    /// just moved (or has come back) is never counted both as in the library and as waiting in Recently Deleted.
+    public func unexpired(now: Date, excludingPresent presentIDs: Set<String>) -> DeletionLog {
+        DeletionLog(entries: entries.filter {
+            now.timeIntervalSince($0.movedAt) < Self.retention && !presentIDs.contains($0.id)
+        })
+    }
+
     /// Only entries that count against this person's storage.
     public func tally(role: SharedRole?) -> Tally {
         entries.filter { Counting.counts($0.scope, role: role) }

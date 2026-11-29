@@ -417,6 +417,45 @@ final class AppModelTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(400))
         XCTAssertNil(model.undo)
     }
+
+    // MARK: First paint and Recently Deleted counting
+
+    func test_libraryIsNotEmptyUntilAScanHasFinished() async {
+        let library = FakeLibrary([], cache: [])
+        let model = makeModel(library)
+        XCTAssertFalse(model.libraryIsEmpty, "before start")
+        await library.setDeniesAccess(true)
+        await model.start()
+        XCTAssertFalse(model.libraryIsEmpty, "a scan that never finished says nothing")
+        let done = makeModel(FakeLibrary([]))
+        await done.start()
+        XCTAssertTrue(done.libraryIsEmpty, "a finished full scan of 0 items")
+        let full = makeModel(FakeLibrary(items))
+        await full.start()
+        XCTAssertFalse(full.libraryIsEmpty)
+    }
+
+    func test_recentlyDeletedSkipsEntriesWhoseItemIsStillInTheLibrary() async throws {
+        let store = JSONFileStore<DeletionLog>(url: directory.appending(path: "deletions.json"))
+        let log = DeletionLog.empty.recording([items[0], items[1]], at: Date(timeIntervalSince1970: 4000))
+        try await store.save(log)
+        let library = FakeLibrary(items, cache: [items[0]])  // A is cached and present; B is not
+        await library.setDeniesAccess(true)  // no scan finishes, so nothing prunes the log
+        let model = makeModel(library)
+        await model.start()
+        XCTAssertEqual(model.recentlyDeleted, Tally(count: 1, bytes: 200), "only B is really waiting")
+    }
+
+    func test_justMovedItemsAreCountedOnceAfterTheMove() async {
+        let library = FakeLibrary(items)
+        let model = makeModel(library)
+        await model.start()
+        model.addToList(["A", "B"])
+        _ = await model.moveToRecentlyDeleted(model.deleteList)
+        XCTAssertEqual(model.recentlyDeleted, Tally(count: 2, bytes: 500))
+        XCTAssertEqual(model.summary.counted, Tally(count: 1, bytes: 100))
+    }
+
 }
 
 /// Holds a fake permission prompt open until the test lets it return.

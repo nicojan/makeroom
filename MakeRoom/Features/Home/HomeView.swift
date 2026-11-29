@@ -18,7 +18,7 @@ struct HomeView: View {
                     if let top = StartHere.topWin(wins) { startCard(top) }
                     HeadlineCard(
                         summary: summary, recentlyDeleted: moved, wording: wording, plan: model.settings.planBytes,
-                        isEmpty: model.items.isEmpty && moved.count == 0 && !model.scan.running
+                        isEmpty: model.libraryIsEmpty && moved.count == 0
                     ) { plan in
                         model.update { var copy = $0; copy.planBytes = plan; return copy }
                     }

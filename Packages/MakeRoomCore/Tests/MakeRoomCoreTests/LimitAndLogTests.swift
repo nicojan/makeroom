@@ -87,3 +87,15 @@ private func ten() -> [LibraryItem] { (0..<10).map { item("i\($0)", bytes: Int64
     let only = Counting.summarize([item("u", bytes: 5, scope: .unknown)], role: .participant)
     #expect(only.own == only.counted)
 }
+
+@Test func test_unexpiredExcludingPresentDropsItemsStillInTheLibrary() {
+    let items = [item("a", bytes: 100), item("b", bytes: 200), item("c", bytes: 300)]
+    let moved = queryNow.addingTimeInterval(-86_400)
+    let log = DeletionLog.empty.recording(items, at: moved)
+    let shown = log.unexpired(now: queryNow, excludingPresent: ["b"])
+    #expect(shown.entries.map(\.id) == ["a", "c"])
+    #expect(shown.tally(role: nil) == Tally(count: 2, bytes: 400))
+    // Expired entries stay gone whatever is present.
+    let late = queryNow.addingTimeInterval(31 * 86_400)
+    #expect(log.unexpired(now: late, excludingPresent: []).entries.isEmpty)
+}

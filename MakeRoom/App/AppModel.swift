@@ -13,6 +13,10 @@ enum AppTab: Hashable { case home, biggest, oneByOne }
 @Observable @MainActor
 final class AppModel {
     private(set) var items: [LibraryItem] = []
+    /// Bumps whenever `items` is rebuilt, so screens can memoize work on it without comparing 30,000 items.
+    private(set) var itemsVersion = 0
+    /// True once a scan or reconcile has finished. Before that, an empty library only means "not loaded yet".
+    private(set) var hasCompletedScan = false
     private(set) var decisions: DecisionStore = .empty
     private(set) var log: DeletionLog = .empty
     private(set) var settings = AppSettings()
@@ -53,6 +57,8 @@ final class AppModel {
     @ObservationIgnored private let settingsStore: JSONFileStore<AppSettings>
 
     @ObservationIgnored private var itemsByID: [String: LibraryItem] = [:]
+    /// Every id the library currently holds, burst members included.
+    @ObservationIgnored private var presentIDs: Set<String> = []
     @ObservationIgnored private var blockedStores: Set<String> = []
     @ObservationIgnored private var started = false
     @ObservationIgnored private var firstScanDone = false
@@ -245,6 +251,7 @@ final class AppModel {
         guard finished else { return }
         contributorsKnown = await scanner.contributorsKnown()
         await pruneAfterScan(fullScanTotal: isFull ? reportedTotal : nil)
+        hasCompletedScan = true
         if !firstScanDone {
             firstScanDone = true
             afterFirstScan?(self)
@@ -267,6 +274,8 @@ final class AppModel {
 
     private func refreshItems() {
         items = Array(itemsByID.values)
+        presentIDs = Set(items.flatMap(\.memberIDs))
+        itemsVersion += 1
         refreshDerived()
     }
 
@@ -305,7 +314,15 @@ final class AppModel {
     }
 
     /// What Make Room moved to Recently Deleted that has not yet expired. It still uses iCloud space.
-    var recentlyDeleted: Tally { log.unexpired(now: now()).tally(role: settings.role) }
+    /// Entries whose item is in the library right now (just moved and not yet pruned, or recovered) are left out,
+    /// so nothing is counted both as in the library and as waiting.
+    var recentlyDeleted: Tally {
+        _ = itemsVersion  // re-read when the library changes
+        return log.unexpired(now: now(), excludingPresent: presentIDs).tally(role: settings.role)
+    }
+
+    /// The library is known to hold nothing: a scan has finished and found no items.
+    var libraryIsEmpty: Bool { hasCompletedScan && items.isEmpty }
 
     // MARK: Navigation
 
