@@ -10,13 +10,11 @@ public actor JSONFileStore<Value: Codable & Sendable> {
     public func load() throws -> Value? {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode(Value.self, from: Data(contentsOf: url))
     }
 
     public func save(_ value: Value) throws {
         let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.sortedKeys]
         let data = try encoder.encode(value)
         try FileManager.default.createDirectory(

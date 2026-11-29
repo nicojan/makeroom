@@ -15,6 +15,25 @@ public struct ItemQuery: Codable, Hashable, Sendable {
 
     public init() {}
 
+    /// Tolerant: a missing field, or a value this version no longer understands, falls back to its default.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
+            (try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback
+        }
+        library = value(.library, library)
+        show = value(.show, show)
+        date = value(.date, date)
+        minBytes = value(.minBytes, minBytes)
+        minDuration = value(.minDuration, minDuration)
+        addedBy = value(.addedBy, addedBy)
+        favourites = value(.favourites, favourites)
+        stored = value(.stored, stored)
+        status = value(.status, status)
+        sort = value(.sort, sort)
+        grouping = value(.grouping, grouping)
+    }
+
     /// Filters that differ from their default; library, sort and grouping are not counted.
     public var activeFilterCount: Int {
         [
@@ -54,9 +73,8 @@ public struct ItemQuery: Codable, Hashable, Sendable {
     private func matchesShow(_ item: LibraryItem) -> Bool {
         switch show {
         case .everything: true
-        case .videos: item.kind == .video && !item.traits.contains(.screenRecording)
-        case .photos:
-            item.kind == .photo && item.traits.isDisjoint(with: [.livePhoto, .screenshot])
+        case .videos: item.kind == .video
+        case .photos: item.kind == .photo
         case .livePhotos: item.kind == .photo && item.traits.contains(.livePhoto)
         case .screenRecordings: item.traits.contains(.screenRecording)
         case .screenshots: item.traits.contains(.screenshot)
@@ -75,7 +93,7 @@ public struct ItemQuery: Codable, Hashable, Sendable {
         case .olderThanYears(let years):
             return calendar.date(byAdding: .year, value: -years, to: now).map { created < $0 } ?? false
         case .years(let from, let to):
-            return (from...max(from, to)).contains(calendar.component(.year, from: created))
+            return (min(from, to)...max(from, to)).contains(calendar.component(.year, from: created))
         }
     }
 

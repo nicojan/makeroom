@@ -35,7 +35,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
         defaultLibrary = try c.decodeIfPresent(LibraryFilter.self, forKey: .defaultLibrary)
         skipFavouritesInDecks = try c.decodeIfPresent(Bool.self, forKey: .skipFavouritesInDecks) ?? true
         autoplayOnCellular = try c.decodeIfPresent(Bool.self, forKey: .autoplayOnCellular) ?? false
-        savedShortcuts = try c.decodeIfPresent([SavedShortcut].self, forKey: .savedShortcuts) ?? []
+        savedShortcuts = (try c.decodeIfPresent([Lossy<SavedShortcut>].self, forKey: .savedShortcuts) ?? [])
+            .compactMap(\.value)
         hasSeenFirstAddMessage = try c.decodeIfPresent(Bool.self, forKey: .hasSeenFirstAddMessage) ?? false
     }
+}
+
+/// Decodes to nil instead of throwing, so one bad element does not fail the whole array.
+private struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
 }

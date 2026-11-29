@@ -65,6 +65,8 @@ func ids(_ result: QueryResult) -> [String] { result.items.map(\.id) }
     #expect(ids(run(query, items)) == ["a", "b"])
     query.date = .years(from: 2023, to: 2025)
     #expect(ids(run(query, items)) == ["b", "c", "d"])
+    query.date = .years(from: 2025, to: 2023)
+    #expect(ids(run(query, items)) == ["b", "c", "d"])
 }
 
 @Test func test_addedByMeIsPersonalPlusSharedMine() {
@@ -102,10 +104,10 @@ func ids(_ result: QueryResult) -> [String] { result.items.map(\.id) }
     var query = ItemQuery()
     func shown(_ show: ShowFilter) -> [String] { query.show = show; return ids(run(query, items)) }
     #expect(shown(.everything).count == 7)
-    #expect(shown(.photos) == ["photo", "raw"])
+    #expect(shown(.photos) == ["photo", "raw", "live", "shot"])
     #expect(shown(.livePhotos) == ["live"])
     #expect(shown(.screenshots) == ["shot"])
-    #expect(shown(.videos) == ["video"])
+    #expect(shown(.videos) == ["video", "rec"])
     #expect(shown(.screenRecordings) == ["rec"])
 }
 
