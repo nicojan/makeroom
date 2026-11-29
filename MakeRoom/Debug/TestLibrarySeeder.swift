@@ -8,7 +8,7 @@ private final class IDBox: @unchecked Sendable {
     var id: String?
 }
 
-enum SeederError: Error { case imageEncoding, videoWriter(String), noPlaceholder }
+enum SeederError: Error { case imageEncoding, videoWriter(String), noPlaceholder, resetIncomplete }
 
 /// Fills the Simulator's library with synthetic noise photos and videos for UI tests, and removes only
 /// what it created earlier (IDs tracked in a file inside Make Room's own Application Support folder).
@@ -24,15 +24,18 @@ enum TestLibrarySeeder {
         for index in 0..<photos {
             let data = try noisePhoto(width: 400 + 160 * index)
             let date = Date.now.addingTimeInterval(-Double(index) * 3600)
-            created.append(try await add(.photo, data: data, url: nil, date: date, favourite: index == 0))
+            let id = try await add(.photo, data: data, url: nil, date: date, favourite: index == 0)
+            created.append(id)
+            try await track([id])
         }
         for index in 0..<videos {
             let seconds = 2 + (index * 7) % 19
             let url = try await noiseVideo(seconds: seconds)
             let age = index == 0 ? Calendar.current.date(byAdding: .year, value: -3, to: .now) ?? .now : .now
-            created.append(try await add(.video, data: nil, url: url, date: age, favourite: false))
+            let id = try await add(.video, data: nil, url: url, date: age, favourite: false)
+            created.append(id)
+            try await track([id])
         }
-        try await track(created)
         return created
     }
 
@@ -47,6 +50,12 @@ enum TestLibrarySeeder {
         let live = PhotoDeleter.existing(among: tracked)
         if !live.isEmpty {
             try await PhotoDeleter().delete(ids: Array(live))
+        }
+        // Keep the tracking file unless every tracked asset is confirmed gone.
+        let leftover = PhotoDeleter.existing(among: tracked)
+        guard leftover.isEmpty else {
+            try await JSONFileStore<[String]>(url: trackingURL).save(Array(leftover))
+            throw SeederError.resetIncomplete
         }
         try? FileManager.default.removeItem(at: AppSupport.directory)
     }

@@ -21,6 +21,18 @@ enum AssetMapper {
         return ids.isDisjoint(with: personalIDs) ? ids : nil
     }
 
+    /// Stricter than `plausibleContributors`: with no known personal asset there is nothing to check the
+    /// set against, so it is not trusted and shared items stay unknown.
+    nonisolated static func trustedContributors(_ ids: Set<String>?, knownPersonalIDs: Set<String>) -> Set<String>? {
+        guard !knownPersonalIDs.isEmpty else { return nil }
+        return plausibleContributors(ids, personalIDs: knownPersonalIDs)
+    }
+
+    /// Whether a scan may run: anything short of full access would make a partial library look complete.
+    nonisolated static func hasFullAccess(_ status: PHAuthorizationStatus) -> Bool {
+        status == .authorized
+    }
+
     // MARK: Mapping
 
     nonisolated static func item(for asset: PHAsset, contributors: Set<String>?) -> LibraryItem {
@@ -90,12 +102,12 @@ extension AssetMapper {
     /// The library item for an asset; a burst frame becomes one item for the whole burst, represented by
     /// the user's pick (ties by id) so a scan and a reconcile agree on the id.
     nonisolated static func mergedItem(
-        for asset: PHAsset, options: PHFetchOptions, contributors: Set<String>?
+        for asset: PHAsset, contributors: Set<String>?
     ) -> LibraryItem {
         let single = item(for: asset, contributors: contributors)
         guard let burstID = asset.burstIdentifier else { return single }
         var frames: [PHAsset] = []
-        PHAsset.fetchAssets(withBurstIdentifier: burstID, options: options)
+        PHAsset.fetchAssets(withBurstIdentifier: burstID, options: burstFrameOptions())
             .enumerateObjects { frame, _, _ in frames.append(frame) }
         let ordered = frames.sorted {
             if $0.representsBurst != $1.representsBurst { return $0.representsBurst }
@@ -105,7 +117,16 @@ extension AssetMapper {
         return ScanOrder.mergingBurst(items) ?? single
     }
 
-    /// Hidden assets are always included; burst frames are folded into their representative.
+    /// For fetching burst frames and for fetching by ID: every frame (not just the representative and the
+    /// user's picks) and hidden items, so sizes, member IDs, deletes and existence checks see all of them.
+    nonisolated static func burstFrameOptions() -> PHFetchOptions {
+        let options = PHFetchOptions()
+        options.includeHiddenAssets = true
+        options.includeAllBurstAssets = true
+        return options
+    }
+
+    /// For listing the library: hidden assets included; burst frames are folded into their representative.
     nonisolated static func fetchOptions() -> PHFetchOptions {
         let options = PHFetchOptions()
         options.includeHiddenAssets = true

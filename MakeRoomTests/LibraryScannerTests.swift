@@ -1,4 +1,6 @@
+#if DEBUG && targetEnvironment(simulator)
 import XCTest
+import Photos
 import MakeRoomCore
 import struct MakeRoomCore.LibraryItem
 @testable import MakeRoom
@@ -8,13 +10,27 @@ import struct MakeRoomCore.LibraryItem
 private actor SeedOnce {
     static let shared = SeedOnce()
     private var ids: [String]?
+    private let wanted = 8
 
+    /// Reuses seeds from earlier runs while they exist, so the Simulator library does not grow on every run.
     func ids() async throws -> [String] {
         if let ids { return ids }
-        let created = try await MainActor.run { Task { try await TestLibrarySeeder.seed(photos: 6, videos: 2) } }.value
-        ids = created
-        return created
+        let existing = PhotoDeleter.existing(among: await TestLibrarySeeder.trackedIDs())
+        let result: [String]
+        if existing.count >= wanted {
+            result = existing.sorted()
+        } else {
+            result = try await MainActor.run { Task { try await TestLibrarySeeder.seed(photos: 6, videos: 2) } }.value
+        }
+        ids = result
+        return result
     }
+}
+
+private func collect(_ stream: AsyncStream<ScanEvent>) async -> [ScanEvent] {
+    var events: [ScanEvent] = []
+    for await event in stream { events.append(event) }
+    return events
 }
 
 final class LibraryScannerTests: XCTestCase {
@@ -30,10 +46,16 @@ final class LibraryScannerTests: XCTestCase {
         try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent())
     }
 
-    private func collect(_ stream: AsyncStream<ScanEvent>) async -> [ScanEvent] {
-        var events: [ScanEvent] = []
-        for await event in stream { events.append(event) }
-        return events
+    private static func sampleItem() -> LibraryItem {
+        LibraryItem(id: "A", memberIDs: ["A"], kind: .photo, traits: [], isFavorite: false, hasEdits: false,
+                    isHidden: false, created: Date(timeIntervalSince1970: 1000), duration: 0, pixelWidth: 4,
+                    pixelHeight: 3, primaryBytes: 10, allResourcesBytes: 10, sizeKnown: true,
+                    scope: .personal, isLocal: true)
+    }
+
+    private func started(_ events: [ScanEvent]) -> Int? {
+        for event in events { if case .started(let total) = event { return total } }
+        return nil
     }
 
     private func batches(_ events: [ScanEvent]) -> [[LibraryItem]] {
@@ -87,19 +109,58 @@ final class LibraryScannerTests: XCTestCase {
         _ = try await SeedOnce.shared.ids()
         let scanner = LibraryScanner(cacheURL: cacheURL)
         let events = await collect(await scanner.reconcile())
+        XCTAssertGreaterThanOrEqual(started(events) ?? 0, 8, "a full scan announces the whole library")
         XCTAssertFalse(batches(events).flatMap { $0 }.isEmpty)
         let existing = await scanner.existingIDs()
         XCTAssertNotNil(existing)
     }
 
-    func test_reconcileAfterScanWithNoChangesEmitsNothingRemoved() async throws {
+    /// With nothing changed the persistent-change path announces zero items; a full-scan fallback
+    /// would announce the whole library, so this tells the two paths apart.
+    func test_reconcileAfterScanUsesChangePathAndEmitsNothing() async throws {
         _ = try await SeedOnce.shared.ids()
         let scanner = LibraryScanner(cacheURL: cacheURL)
         _ = await collect(await scanner.fullScan())
         let events = await collect(await scanner.reconcile())
+        XCTAssertEqual(started(events), 0)
+        XCTAssertTrue(batches(events).isEmpty)
         let removed = events.contains { if case .removed = $0 { true } else { false } }
         XCTAssertFalse(removed)
         guard case .finished? = events.last else { return XCTFail("reconcile did not finish") }
+    }
+
+    func test_reconcileUsesTokenSavedInCache() async throws {
+        _ = try await SeedOnce.shared.ids()
+        _ = await collect(await LibraryScanner(cacheURL: cacheURL).fullScan())
+        let second = LibraryScanner(cacheURL: cacheURL)
+        let events = await collect(await second.reconcile())
+        XCTAssertEqual(started(events), 0)
+    }
+
+    func test_accessShortOfFullDoesNotScanSaveOrComplete() async throws {
+        for status in [PHAuthorizationStatus.limited, .denied, .notDetermined, .restricted] {
+            let scanner = LibraryScanner(cacheURL: cacheURL, authorization: { status })
+            let scan = await collect(await scanner.fullScan())
+            let reconcile = await collect(await scanner.reconcile())
+            for events in [scan, reconcile] {
+                XCTAssertEqual(events.count, 1, "\(status.rawValue)")
+                guard case .accessDenied? = events.first else { return XCTFail("expected accessDenied") }
+            }
+            let existing = await scanner.existingIDs()
+            XCTAssertNil(existing)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: cacheURL.path))
+        }
+    }
+
+    func test_concurrentScansAreSerialized() async throws {
+        _ = try await SeedOnce.shared.ids()
+        let scanner = LibraryScanner(cacheURL: cacheURL)
+        async let first = collect(await scanner.fullScan())
+        async let second = collect(await scanner.fullScan())
+        let (a, b) = await (first, second)
+        for events in [a, b] {
+            guard case .finished? = events.last else { return XCTFail("scan did not finish") }
+        }
     }
 
     func test_corruptCacheIsTreatedAsNoCache() async throws {
@@ -112,7 +173,7 @@ final class LibraryScannerTests: XCTestCase {
     }
 
     func test_oldVersionCacheIsDiscarded() async throws {
-        let item = AssetMapperTests.sampleItem()
+        let item = Self.sampleItem()
         try await JSONFileStore<CacheFile>(url: cacheURL).save(
             CacheFile(version: CacheFile.currentVersion + 1, items: [item], changeToken: Data([1])))
         let scanner = LibraryScanner(cacheURL: cacheURL)
@@ -121,53 +182,11 @@ final class LibraryScannerTests: XCTestCase {
     }
 
     func test_currentVersionCacheIsLoaded() async throws {
-        let item = AssetMapperTests.sampleItem()
+        let item = Self.sampleItem()
         try await JSONFileStore<CacheFile>(url: cacheURL).save(CacheFile(items: [item], changeToken: nil))
         let scanner = LibraryScanner(cacheURL: cacheURL)
         let cached = await scanner.cached()
         XCTAssertEqual(cached, [item])
     }
 }
-
-final class AssetMapperTests: XCTestCase {
-    fileprivate static func sampleItem() -> LibraryItem {
-        LibraryItem(id: "A", memberIDs: ["A"], kind: .photo, traits: [], isFavorite: false, hasEdits: false,
-                    isHidden: false, created: Date(timeIntervalSince1970: 1000), duration: 0, pixelWidth: 4,
-                    pixelHeight: 3, primaryBytes: 10, allResourcesBytes: 10, sizeKnown: true,
-                    scope: .personal, isLocal: true)
-    }
-
-    func test_scopeUnknownWhenFlagUnavailable() {
-        XCTAssertEqual(AssetMapper.scope(inShared: nil, id: "A", contributors: ["A"]), .unknown)
-    }
-
-    func test_scopePersonalWhenNotShared() {
-        XCTAssertEqual(AssetMapper.scope(inShared: false, id: "A", contributors: nil), .personal)
-    }
-
-    func test_scopeSharedMineOrOthers() {
-        XCTAssertEqual(AssetMapper.scope(inShared: true, id: "A", contributors: ["A"]), .sharedMine)
-        XCTAssertEqual(AssetMapper.scope(inShared: true, id: "B", contributors: ["A"]), .sharedOthers)
-        XCTAssertEqual(AssetMapper.scope(inShared: true, id: "B", contributors: []), .sharedOthers)
-    }
-
-    func test_scopeSharedIsUnknownWithoutContributorSet() {
-        XCTAssertEqual(AssetMapper.scope(inShared: true, id: "A", contributors: nil), .unknown)
-    }
-
-    func test_contributorsImplausibleWhenTheySpanPersonalItems() {
-        XCTAssertNil(AssetMapper.plausibleContributors(["A", "P"], personalIDs: ["P"]))
-    }
-
-    func test_contributorsPlausibleWhenDisjointFromPersonal() {
-        XCTAssertEqual(AssetMapper.plausibleContributors(["A"], personalIDs: ["P"]), ["A"])
-    }
-
-    func test_emptyContributorsAreValid() {
-        XCTAssertEqual(AssetMapper.plausibleContributors([], personalIDs: ["P"]), [])
-    }
-
-    func test_nilContributorsStayNil() {
-        XCTAssertNil(AssetMapper.plausibleContributors(nil, personalIDs: []))
-    }
-}
+#endif

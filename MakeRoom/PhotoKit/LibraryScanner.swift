@@ -7,6 +7,8 @@ enum ScanEvent: Sendable {
     case batch([LibraryItem])
     case removed([String])
     case finished
+    /// Photos access is not full: nothing was scanned, saved or removed.
+    case accessDenied
 }
 
 struct CacheFile: Codable, Sendable {
@@ -23,11 +25,20 @@ actor LibraryScanner {
     private let store: JSONFileStore<CacheFile>
     private var items: [String: LibraryItem] = [:]
     private var tokenData: Data?
+    private let authorization: @Sendable () -> PHAuthorizationStatus
+    private var loadTask: Task<CacheFile?, Never>?
+    private var running: Task<Void, Never>?
     private var loaded = false
     private var completed = false
 
-    init(cacheURL: URL) {
+    init(
+        cacheURL: URL,
+        authorization: @escaping @Sendable () -> PHAuthorizationStatus = {
+            PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        }
+    ) {
         store = JSONFileStore<CacheFile>(url: cacheURL)
+        self.authorization = authorization
     }
 
     /// Items from the last run; empty when there is no cache or it cannot be read (then a full scan is needed).
@@ -56,19 +67,28 @@ actor LibraryScanner {
         _ work: @escaping @Sendable (LibraryScanner, AsyncStream<ScanEvent>.Continuation) async -> Void
     ) -> AsyncStream<ScanEvent> {
         let (stream, continuation) = AsyncStream.makeStream(of: ScanEvent.self)
+        // One run at a time: a later call waits for the earlier one to end.
+        let previous = running
         let task = Task { [self] in
-            await work(self, continuation)
+            await previous?.value
+            if !Task.isCancelled { await work(self, continuation) }
             continuation.finish()
         }
+        running = task
         continuation.onTermination = { _ in task.cancel() }
         return stream
     }
 
     private func loadIfNeeded() async {
         guard !loaded else { return }
+        // Everyone awaits the same read; the result is applied once, and never over a finished scan.
+        let task = loadTask ?? Task { [store] in try? await store.load() }
+        loadTask = task
+        let file = await task.value
+        guard !loaded else { return }
         loaded = true
         // A missing, corrupt or old-format cache all mean "no cache": the next step is a full scan.
-        guard let file = try? await store.load(), file.version == CacheFile.currentVersion else { return }
+        guard let file, file.version == CacheFile.currentVersion else { return }
         items = Dictionary(file.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         tokenData = file.changeToken
     }
@@ -82,14 +102,18 @@ actor LibraryScanner {
     // MARK: Full scan
 
     private func runFullScan(_ out: AsyncStream<ScanEvent>.Continuation) async {
+        guard AssetMapper.hasFullAccess(authorization()) else {
+            out.yield(.accessDenied)
+            return
+        }
         loaded = true
         let token = Self.encode(PHPhotoLibrary.shared().currentChangeToken)
         let options = AssetMapper.fetchOptions()
         let fetch = PHAsset.fetchAssets(with: options)
         let survey = Self.survey(fetch)
         let contributors = survey.sawShared
-            ? AssetMapper.plausibleContributors(
-                HiddenPhotoKit.contributedByMeIDs(base: options), personalIDs: survey.personalIDs)
+            ? AssetMapper.trustedContributors(
+                HiddenPhotoKit.contributedByMeIDs(base: options), knownPersonalIDs: survey.personalIDs)
             : nil
         let ordered = ScanOrder.ordered(survey.stubs)
         out.yield(.started(total: ordered.count))
@@ -101,10 +125,10 @@ actor LibraryScanner {
             if Task.isCancelled { return }
             guard let index = survey.indexByID[stub.id] else { continue }
             let item: LibraryItem? = autoreleasepool {
-                AssetMapper.mergedItem(
-                    for: fetch.object(at: index), options: options, contributors: contributors)
+                AssetMapper.mergedItem(for: fetch.object(at: index), contributors: contributors)
             }
-            guard let item else { continue }
+            // A burst can be reached through more than one asset; keep the first item only.
+            guard let item, fresh[item.id] == nil else { continue }
             fresh[item.id] = item
             pending.append(item)
             if pending.count >= Self.batchSize || Date().timeIntervalSince(lastEmit) >= Self.batchInterval {
@@ -153,21 +177,27 @@ actor LibraryScanner {
     }
 
     private func runReconcile(_ out: AsyncStream<ScanEvent>.Continuation) async {
+        guard AssetMapper.hasFullAccess(authorization()) else {
+            out.yield(.accessDenied)
+            return
+        }
         await loadIfNeeded()
+        // Taken before reading the changes: a change landing meanwhile is replayed next time, never skipped.
+        let newToken = Self.encode(PHPhotoLibrary.shared().currentChangeToken)
         guard let stored = tokenData, let token = Self.decode(stored),
               let changes = Self.changes(since: token) else {
             // No token (first run, bad cache) or an expired one: only a full scan can be trusted.
             await runFullScan(out)
             return
         }
-        let newToken = Self.encode(PHPhotoLibrary.shared().currentChangeToken)
         let changed = changes.touched.union(changes.deleted)
         let affected = items.values.filter { !changed.isDisjoint(with: $0.memberIDs) }
         let survivors = affected.flatMap(\.memberIDs).filter { !changes.deleted.contains($0) }
         let seeds = Array(changes.touched.subtracting(changes.deleted).union(survivors))
         out.yield(.started(total: seeds.count))
 
-        let built = rebuild(seeds: seeds)
+        let knownPersonal = Set(items.values.filter { $0.scope == .personal }.map(\.id))
+        let built = rebuild(seeds: seeds, knownPersonal: knownPersonal)
         let builtIDs = Set(built.map(\.id))
         let removed = affected.map(\.id).filter { !builtIDs.contains($0) }.sorted()
         for id in removed { items[id] = nil }
@@ -181,9 +211,9 @@ actor LibraryScanner {
         out.yield(.finished)
     }
 
-    private func rebuild(seeds: [String]) -> [LibraryItem] {
+    private func rebuild(seeds: [String], knownPersonal: Set<String>) -> [LibraryItem] {
         guard !seeds.isEmpty else { return [] }
-        let options = AssetMapper.fetchOptions()
+        let options = AssetMapper.burstFrameOptions()
         let fetch = PHAsset.fetchAssets(withLocalIdentifiers: seeds, options: options)
         var assets: [PHAsset] = []
         var personal = Set<String>()
@@ -197,13 +227,14 @@ actor LibraryScanner {
             }
         }
         let contributors = sawShared
-            ? AssetMapper.plausibleContributors(
-                HiddenPhotoKit.contributedByMeIDs(base: options), personalIDs: personal)
+            ? AssetMapper.trustedContributors(
+                HiddenPhotoKit.contributedByMeIDs(base: AssetMapper.fetchOptions()),
+                knownPersonalIDs: knownPersonal.union(personal))
             : nil
         var built: [String: LibraryItem] = [:]
         for asset in assets {
             autoreleasepool {
-                let item = AssetMapper.mergedItem(for: asset, options: options, contributors: contributors)
+                let item = AssetMapper.mergedItem(for: asset, contributors: contributors)
                 built[item.id] = item
             }
         }
