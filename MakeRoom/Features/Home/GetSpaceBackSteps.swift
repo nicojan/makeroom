@@ -39,6 +39,7 @@ struct GetSpaceBackSteps: View {
                     Text("Open Photos").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
                 }
                 .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier(AXID.openPhotos)
                 if couldNotOpen { Text("Open Photos from your Home Screen.").font(.body) }
             }
         }

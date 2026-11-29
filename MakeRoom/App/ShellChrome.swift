@@ -6,11 +6,25 @@ extension View {
     func shellChrome() -> some View { modifier(ShellChrome()) }
 }
 
+private struct ShowsDeleteBarKey: EnvironmentKey { static let defaultValue = true }
+
+extension EnvironmentValues {
+    /// False inside the delete list itself, so a Preview opened from it never offers a second list on top of it.
+    var showsDeleteBar: Bool {
+        get { self[ShowsDeleteBarKey.self] }
+        set { self[ShowsDeleteBarKey.self] = newValue }
+    }
+}
+
 private struct ShellChrome: ViewModifier {
     @Environment(AppModel.self) private var model
+    @Environment(\.showsDeleteBar) private var showsDeleteBar
+    /// Held here, not on the bar: the bar leaves when the list empties, and the Done screen must stay.
+    @State private var showingList = false
 
     func body(content: Content) -> some View {
         content
+            .sheet(isPresented: $showingList) { DeleteListView() }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if model.scan.running { ScanBanner(done: model.scan.done, total: model.scan.total) }
             }
@@ -21,7 +35,7 @@ private struct ShellChrome: ViewModifier {
                             .id(toast.id)  // a new toast is a new view, so it is announced again
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    if !model.deleteList.isEmpty { DeleteBar() }
+                    if showsDeleteBar && !model.deleteList.isEmpty { DeleteBar { showingList = true } }
                 }
                 .animation(.default, value: model.undo)
             }
@@ -45,7 +59,7 @@ private struct ScanBanner: View {
 
 private struct DeleteBar: View {
     @Environment(AppModel.self) private var model
-    @State private var showingCheck = false
+    let onOpen: () -> Void
 
     var body: some View {
         let tally = model.deleteListTally
@@ -59,7 +73,6 @@ private struct DeleteBar: View {
         .padding(.horizontal, 12)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AXID.deleteBar)
-        .sheet(isPresented: $showingCheck) { DeleteCheckPlaceholder() }
     }
 
     private func summary(_ tally: Tally) -> some View {
@@ -69,31 +82,11 @@ private struct DeleteBar: View {
     }
 
     private var open: some View {
-        Button { showingCheck = true } label: {
+        Button(action: onOpen) {
             Text("Check & delete").frame(minHeight: 44)
         }
             .buttonStyle(.borderedProminent)
             .tint(.red)
             .accessibilityIdentifier(AXID.deleteBarOpen)
-    }
-}
-
-/// Stands in for the check-and-delete flow until its task lands. Internal so One by one can open it from a deck summary.
-struct DeleteCheckPlaceholder: View {
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            Color.clear
-                .navigationTitle("Check & delete")
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Close") { dismiss() }
-                            .frame(minWidth: 44, minHeight: 44)
-                            .accessibilityIdentifier(AXID.deleteCheckClose)
-                    }
-                }
-        }
-        .accessibilityIdentifier(AXID.deleteCheck)
     }
 }

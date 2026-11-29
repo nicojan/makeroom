@@ -50,7 +50,7 @@ struct HomeView: View {
                     .accessibilityIdentifier(AXID.homeSettings)
                 }
             }
-            .sheet(isPresented: $showingSettings) { SettingsPlaceholder() }
+            .sheet(isPresented: $showingSettings) { SettingsView() }
             .accessibilityIdentifier(AXID.screenHome)
         }
         .shellChrome()
@@ -62,23 +62,6 @@ struct HomeView: View {
             case .show(let query): model.showBiggest(query)
             case .oneByOne(let kind): model.startDeck(kind)
             }
-        }
-    }
-}
-
-/// Stands in for Settings until its task lands.
-private struct SettingsPlaceholder: View {
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            Color.clear
-                .navigationTitle("Settings")
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Close") { dismiss() }.frame(minWidth: 44, minHeight: 44)
-                    }
-                }
         }
     }
 }

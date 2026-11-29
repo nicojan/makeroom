@@ -47,7 +47,7 @@ struct OneByOneHome: View {
                 self.launch = nil
             }, onRelaunch: { self.launch = $0 })
         }
-        .sheet(isPresented: $showingCheck) { DeleteCheckPlaceholder() }
+        .sheet(isPresented: $showingCheck) { DeleteListView() }
         .onAppear(perform: takePending)
         .onChange(of: app.pendingDeck) { _, _ in takePending() }
         .task(id: PeriodsKey(items: app.itemsVersion, decisions: launch == nil ? app.decisionsVersion : -1, options: options)) {

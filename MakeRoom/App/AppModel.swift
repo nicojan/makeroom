@@ -329,10 +329,14 @@ final class AppModel {
     }
 
     private func refreshItems() {
-        items = Array(itemsByID.values)
         #if DEBUG && targetEnvironment(simulator)
-        items = Self.applyingSharedOthers(items, count: debugSharedOthers)
+        // The override belongs on the lookup itself, so the delete list and Preview read the same items as the rest.
+        if debugSharedOthers > 0 {
+            let changed = Self.applyingSharedOthers(Array(itemsByID.values), count: debugSharedOthers)
+            itemsByID = Dictionary(changed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        }
         #endif
+        items = Array(itemsByID.values)
         presentIDs = Set(items.flatMap(\.memberIDs))
         itemsVersion += 1
         summary = Counting.summarize(items, role: settings.role)
@@ -622,6 +626,34 @@ final class AppModel {
         await flush()
         return outcome
     }
+
+    /// What the library holds right now: reconciles first, then asks the scanner for every id it has. Falls back to
+    /// what the app already holds only when no scan has ever finished. The delete list checks itself against this.
+    func freshExistingIDs() async -> Set<String> {
+        await reconcileNow()
+        return await scanner.existingIDs() ?? presentIDs
+    }
+
+    // MARK: Settings actions
+
+    /// Scans the whole library again from scratch. What is on screen stays until the scan replaces it.
+    func rescanLibrary() async {
+        guard access == .full || access == .limited else { return }
+        await beginScanning(hasCache: false)
+    }
+
+    /// Takes everything off the delete list, with Undo. The items themselves are untouched.
+    func clearDeleteList() {
+        takeOff(deleteList.map(\.id), undoable: true)
+    }
+
+    /// Forgets every item the person kept, with Undo.
+    func resetKept() {
+        takeOffKept(decisions.keptIDsNewestFirst)
+    }
+
+    /// How many items are kept.
+    var keptCount: Int { decisions.keptIDsNewestFirst.count }
 
     // MARK: Persistence
 

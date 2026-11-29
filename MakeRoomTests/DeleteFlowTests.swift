@@ -1,0 +1,356 @@
+import MakeRoomCore
+import Photos
+import struct MakeRoomCore.LibraryItem
+import XCTest
+@testable import MakeRoom
+
+/// What the fake deleter does on each call, in order. Calls past the script's end succeed.
+private enum Step: Equatable {
+    case ok, cancel, fail(String)
+    /// Says it worked and removes nothing.
+    case lie
+    /// Removes only the first id, and says it all worked.
+    case halfLie
+}
+
+/// A library in memory that is both the scanner and the deleter, so what is deleted is what the scanner then reports.
+private actor FlowLibrary: LibraryScanning, AssetDeleting {
+    private var items: [String: LibraryItem]
+    private var gone: [String] = []
+    private var script: [Step]
+    private(set) var calls: [[String]] = []
+    private(set) var fullScans = 0
+
+    init(_ items: [LibraryItem], script: [Step] = []) {
+        self.items = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        self.script = script
+    }
+
+    /// Someone deleted these in Photos; the next reconcile says so.
+    func removeBehindTheAppsBack(_ ids: [String]) {
+        for id in ids { items[id] = nil }
+        gone += ids
+    }
+
+    func setScript(_ script: [Step]) { self.script = script }
+
+    func cached() async -> [LibraryItem] { Array(items.values) }
+    func fullScan() async -> AsyncStream<ScanEvent> {
+        fullScans += 1
+        return AsyncStream { $0.finish() }
+    }
+    func reconcile() async -> AsyncStream<ScanEvent> {
+        let removed = gone
+        gone = []
+        return AsyncStream { continuation in
+            if !removed.isEmpty { continuation.yield(.removed(removed)) }
+            continuation.yield(.finished)
+            continuation.finish()
+        }
+    }
+    func existingIDs() async -> Set<String>? { Set(items.values.flatMap(\.memberIDs)) }
+    func contributorsKnown() async -> Bool { true }
+    func commitEmptyLibrary() async -> Bool { false }
+
+    func delete(ids: [String]) async throws(DeleteError) {
+        calls.append(ids)
+        let step = script.isEmpty ? Step.ok : script.removeFirst()
+        switch step {
+        case .ok: remove(ids)
+        case .cancel: throw .cancelled
+        case .fail(let message): throw .failed(message)
+        case .lie: break
+        case .halfLie: remove(Array(ids.prefix(1)))
+        }
+    }
+
+    private func remove(_ ids: [String]) {
+        let wanted = Set(ids)
+        for item in items.values where !wanted.isDisjoint(with: item.memberIDs) { items[item.id] = nil }
+        gone += ids
+    }
+}
+
+private func entry(
+    _ id: String, bytes: Int64, scope: LibraryScope = .personal, favourite: Bool = false, kind: MediaKind = .photo
+) -> LibraryItem {
+    LibraryItem(id: id, memberIDs: [id], kind: kind, traits: [], isFavorite: favourite, hasEdits: false,
+                isHidden: false, created: Date(timeIntervalSince1970: 1_700_000_000), duration: 0, pixelWidth: 4,
+                pixelHeight: 3, primaryBytes: bytes, allResourcesBytes: bytes, sizeKnown: true, scope: scope, isLocal: true)
+}
+
+@MainActor
+final class DeleteFlowTests: XCTestCase {
+    private var directory: URL!
+    private var library: FlowLibrary!
+
+    override func setUp() async throws {
+        directory = FileManager.default.temporaryDirectory
+            .appending(path: "deleteflow-\(UUID().uuidString)", directoryHint: .isDirectory)
+    }
+
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: directory) }
+
+    private let four = [entry("A", bytes: 400), entry("B", bytes: 300, favourite: true),
+                        entry("C", bytes: 200, scope: .sharedOthers), entry("D", bytes: 100, kind: .video)]
+
+    private func makeApp(_ items: [LibraryItem], script: [Step] = [], sharedOthers: Int = 0) async -> AppModel {
+        library = FlowLibrary(items, script: script)
+        let app = AppModel(
+            scanner: library, deleter: library, storeDirectory: directory,
+            authorization: { .authorized }, requestAuthorization: { .authorized }, watchesLibrary: false)
+        #if DEBUG && targetEnvironment(simulator)
+        app.debugSharedOthers = sharedOthers
+        #endif
+        await app.start()
+        return app
+    }
+
+    private func makeFlow(_ app: AppModel, maxPerRequest: Int = DeletePlanner.maxPerRequest,
+                          albums: [String: Int] = [:]) -> DeleteFlow {
+        DeleteFlow(app: app, maxPerRequest: maxPerRequest) { ids in
+            Dictionary(uniqueKeysWithValues: ids.map { ($0, albums[$0] ?? 0) })
+        }
+    }
+
+    private func plan(_ flow: DeleteFlow, file: StaticString = #filePath, line: UInt = #line) -> DeleteFlow.Plan? {
+        guard case .confirming(let plan) = flow.phase else {
+            XCTFail("expected the confirmation, got \(flow.phase)", file: file, line: line)
+            return nil
+        }
+        return plan
+    }
+
+    // MARK: Carry 5: the shared-others override reaches the list
+
+    func test_theSharedOthersOverrideReachesTheDeleteList() async {
+        let app = await makeApp(four, sharedOthers: 1)
+        app.addToList(["A"])
+        XCTAssertEqual(app.item(id: "A")?.scope, .sharedOthers)
+        XCTAssertEqual(app.deleteList.map(\.scope), [.sharedOthers], "the list reads the same items the screens do")
+    }
+
+    // MARK: Confirmation 1
+
+    func test_beginRecomputesFromTheLibraryAndShowsTheSummary() async {
+        let app = await makeApp(four)
+        app.addToList(["A", "B", "C", "D"])
+        let flow = makeFlow(app, albums: ["A": 2, "D": 1])
+        await flow.begin()
+        guard let plan = plan(flow) else { return }
+        XCTAssertEqual(plan.listed.map(\.id), ["A", "B", "C", "D"], "largest first")
+        XCTAssertEqual(plan.summary.total.count, 4)
+        XCTAssertEqual(plan.summary.favourites, 1)
+        XCTAssertEqual(plan.summary.fromOthers, 1)
+        XCTAssertEqual(plan.summary.inAlbums, 2)
+        XCTAssertEqual(plan.summary.videos, 1)
+        XCTAssertEqual(plan.summary.requestCount, 1)
+    }
+
+    func test_beginDropsItemsDeletedInPhotosSinceTheListWasMade() async {
+        let app = await makeApp(four)
+        app.addToList(["A", "B"])
+        await library.removeBehindTheAppsBack(["A"])
+        let flow = makeFlow(app)
+        await flow.begin()
+        guard let plan = plan(flow) else { return }
+        XCTAssertEqual(plan.listed.map(\.id), ["B"])
+        XCTAssertEqual(plan.summary.total.bytes, 300, "totals are recomputed at the moment Delete is tapped")
+    }
+
+    func test_beginWithNothingLeftStaysOnTheList() async {
+        let app = await makeApp(four)
+        app.addToList(["A"])
+        await library.removeBehindTheAppsBack(["A"])
+        let flow = makeFlow(app)
+        await flow.begin()
+        XCTAssertEqual(flow.phase, .list)
+    }
+
+    func test_cancellingTheSheetDeletesNothing() async {
+        let app = await makeApp(four)
+        app.addToList(["A", "B"])
+        let flow = makeFlow(app)
+        await flow.begin()
+        flow.cancelConfirmation()
+        XCTAssertEqual(flow.phase, .list)
+        let calls = await library.calls
+        XCTAssertTrue(calls.isEmpty)
+        XCTAssertEqual(app.deleteList.count, 2)
+    }
+
+    func test_theSplitCountComesFromTheRequestLimit() async {
+        let app = await makeApp(four)
+        app.addToList(["A", "B", "C", "D"])
+        let flow = makeFlow(app, maxPerRequest: 2)
+        await flow.begin()
+        XCTAssertEqual(plan(flow)?.summary.requestCount, 2)
+    }
+
+    // MARK: Moving
+
+    func test_aCompleteRunEndsOnDoneWithWhatReallyLeft() async {
+        let app = await makeApp(four)
+        app.addToList(["A", "B"])
+        let flow = makeFlow(app)
+        await flow.begin()
+        await flow.confirmMove()
+        XCTAssertEqual(flow.phase, .done(DeleteFlow.Done(count: 2, bytes: 700, fromOthers: 0)))
+        XCTAssertTrue(app.deleteList.isEmpty)
+        XCTAssertEqual(app.recentlyDeleted.count, 2)
+    }
+
+    func test_cancellingTheIOSAlertGoesBackToTheListWithWhatIsLeft() async {
+        let app = await makeApp(four, script: [.ok, .cancel])
+        app.addToList(["A", "B", "C"])
+        let flow = makeFlow(app, maxPerRequest: 1)
+        await flow.begin()
+        await flow.confirmMove()
+        XCTAssertEqual(flow.phase, .list, "a cancel is not an error")
+        XCTAssertEqual(app.deleteList.map(\.id), ["B", "C"], "the first batch moved, the rest stay on the list")
+        XCTAssertEqual(app.recentlyDeleted.count, 1)
+    }
+
+    func test_cancellingTheFirstAlertLeavesEverythingOnTheList() async {
+        let app = await makeApp(four, script: [.cancel])
+        app.addToList(["A", "B"])
+        let flow = makeFlow(app)
+        await flow.begin()
+        await flow.confirmMove()
+        XCTAssertEqual(flow.phase, .list)
+        XCTAssertEqual(app.deleteList.count, 2)
+        XCTAssertEqual(app.recentlyDeleted.count, 0)
+    }
+
+    func test_aRunThatSaysItWorkedButDeletedNothingIsNotDone() async {
+        let app = await makeApp(four, script: [.lie])
+        app.addToList(["A", "B"])
+        let flow = makeFlow(app)
+        await flow.begin()
+        await flow.confirmMove()
+        XCTAssertEqual(flow.phase, .list, "the library still holds them, so nothing is claimed moved")
+        XCTAssertEqual(app.deleteList.map(\.id), ["A", "B"], "they are back on the list, not lost from it")
+        XCTAssertEqual(app.recentlyDeleted.count, 0)
+    }
+
+    func test_aPartialRunCountsOnlyWhatLeftTheLibrary() async {
+        let app = await makeApp(four, script: [.halfLie])
+        app.addToList(["A", "B"])
+        let flow = makeFlow(app)
+        await flow.begin()
+        await flow.confirmMove()
+        XCTAssertEqual(flow.phase, .list)
+        XCTAssertEqual(app.deleteList.map(\.id), ["B"])
+        XCTAssertEqual(app.recentlyDeleted.count, 1)
+    }
+
+    func test_doneNamesItemsAddedByOthers() async {
+        let app = await makeApp(four)
+        app.addToList(["C", "D"])
+        let flow = makeFlow(app)
+        await flow.begin()
+        await flow.confirmMove()
+        XCTAssertEqual(flow.phase, .done(DeleteFlow.Done(count: 2, bytes: 300, fromOthers: 1)))
+    }
+
+    // MARK: Failure and smaller groups
+
+    func test_aFailureOffersSmallerGroupsOnlyWhileTheyAreSmaller() async {
+        let app = await makeApp(four, script: [.fail("no")])
+        app.addToList(["A", "B", "C", "D"])
+        let flow = makeFlow(app, maxPerRequest: 4)
+        await flow.begin()
+        await flow.confirmMove()
+        guard case .failed(let failure) = flow.phase else { return XCTFail("\(flow.phase)") }
+        XCTAssertEqual(failure.remaining.count, 4)
+        XCTAssertEqual(failure.previousMax, 4, "the size of the request that failed, not the configured limit")
+        XCTAssertEqual(failure.smallerGroups?.requestCount, 2)
+        let calls = await library.calls
+        XCTAssertEqual(calls.count, 1, "never retried by itself")
+    }
+
+    func test_aFailureOfOneItemOffersNoSmallerGroups() async {
+        let app = await makeApp(four, script: [.fail("no")])
+        app.addToList(["A"])
+        let flow = makeFlow(app)
+        await flow.begin()
+        await flow.confirmMove()
+        guard case .failed(let failure) = flow.phase else { return XCTFail("\(flow.phase)") }
+        XCTAssertEqual(failure.previousMax, 1)
+        XCTAssertNil(failure.smallerGroups, "one item cannot be split; retryPlan at 1 is a fixed point")
+    }
+
+    func test_smallerGroupsAsksAgainAndThenMovesInTheNewGroups() async {
+        let app = await makeApp(four, script: [.fail("no"), .ok, .ok])
+        app.addToList(["A", "B", "C", "D"])
+        let flow = makeFlow(app, maxPerRequest: 4)
+        await flow.begin()
+        await flow.confirmMove()
+        await flow.retrySmaller()
+        guard let again = plan(flow) else { return }
+        XCTAssertTrue(again.isRetry)
+        XCTAssertEqual(again.summary.requestCount, 2)
+        XCTAssertEqual(again.maxPerRequest, 2)
+        await flow.confirmMove()
+        XCTAssertEqual(flow.phase, .done(DeleteFlow.Done(count: 4, bytes: 1000, fromOthers: 1)))
+        let calls = await library.calls
+        XCTAssertEqual(calls.map(\.count), [4, 2, 2])
+    }
+
+    func test_aSecondFailureShrinksAgainFromTheSizeThatFailed() async {
+        let app = await makeApp(four, script: [.fail("no"), .fail("no")])
+        app.addToList(["A", "B", "C", "D"])
+        let flow = makeFlow(app, maxPerRequest: 4)
+        await flow.begin()
+        await flow.confirmMove()
+        await flow.retrySmaller()
+        await flow.confirmMove()
+        guard case .failed(let failure) = flow.phase else { return XCTFail("\(flow.phase)") }
+        XCTAssertEqual(failure.previousMax, 2)
+        XCTAssertEqual(failure.smallerGroups?.requestCount, 4)
+    }
+
+    func test_backToTheListAfterAFailureKeepsEverything() async {
+        let app = await makeApp(four, script: [.fail("no")])
+        app.addToList(["A", "B"])
+        let flow = makeFlow(app)
+        await flow.begin()
+        await flow.confirmMove()
+        flow.backToList()
+        XCTAssertEqual(flow.phase, .list)
+        XCTAssertEqual(app.deleteList.count, 2)
+    }
+
+    // MARK: Settings actions
+
+    func test_clearingTheDeleteListTakesEverythingOffAndUndoPutsItBack() async {
+        let app = await makeApp(four)
+        app.addToList(["A", "B", "C"])
+        app.clearDeleteList()
+        XCTAssertTrue(app.deleteList.isEmpty)
+        XCTAssertEqual(app.item(id: "A")?.id, "A", "the items themselves are untouched")
+        app.performUndo()
+        XCTAssertEqual(app.deleteList.map(\.id), ["A", "B", "C"])
+    }
+
+    func test_resettingKeptItemsForgetsThemAndUndoBringsThemBack() async {
+        let app = await makeApp(four)
+        app.keep(["A", "B"])
+        app.addToList(["C"])
+        XCTAssertEqual(app.keptCount, 2)
+        app.resetKept()
+        XCTAssertEqual(app.keptCount, 0)
+        XCTAssertEqual(app.deleteList.map(\.id), ["C"], "the delete list is not touched")
+        app.performUndo()
+        XCTAssertEqual(app.keptCount, 2)
+    }
+
+    func test_scanningAgainRunsAFullScan() async {
+        let app = await makeApp(four)
+        let before = await library.fullScans
+        await app.rescanLibrary()
+        let after = await library.fullScans
+        XCTAssertEqual(after, before + 1)
+        XCTAssertEqual(app.items.count, 4, "what was on screen stays")
+    }
+}

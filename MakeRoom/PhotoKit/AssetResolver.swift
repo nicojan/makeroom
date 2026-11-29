@@ -66,3 +66,22 @@ actor AssetResolver {
         }
     }
 }
+
+extension DeleteFlow {
+    /// 1 for each of these ids that is in at least one album, 0 for the rest. Goes through the albums once instead of
+    /// asking about every item, so a long delete list costs the number of albums.
+    nonisolated static func photoKitAlbumCounts(_ ids: [String]) async -> [String: Int] {
+        await Task.detached(priority: .userInitiated) {
+            let wanted = Set(ids)
+            var inAlbums = Set<String>()
+            PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil)
+                .enumerateObjects { album, _, _ in
+                    PHAsset.fetchAssets(in: album, options: AssetMapper.burstFrameOptions())
+                        .enumerateObjects { asset, _, _ in
+                            if wanted.contains(asset.localIdentifier) { inAlbums.insert(asset.localIdentifier) }
+                        }
+                }
+            return Dictionary(ids.map { ($0, inAlbums.contains($0) ? 1 : 0) }, uniquingKeysWith: { first, _ in first })
+        }.value
+    }
+}

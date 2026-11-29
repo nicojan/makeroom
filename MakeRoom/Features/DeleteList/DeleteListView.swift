@@ -1,0 +1,183 @@
+import MakeRoomCore
+import SwiftUI
+import struct MakeRoomCore.LibraryItem
+
+/// Your delete list: the only screen that deletes anything. Presented as a sheet from the delete bar, from a deck's
+/// summary and from nowhere else.
+struct DeleteListView: View {
+    @Environment(AppModel.self) private var app
+    @State private var flow: DeleteFlow?
+
+    var body: some View {
+        Group {
+            if let flow { DeleteListScreen(flow: flow) } else { Color.clear }
+        }
+        .background(ScreenMarker(id: AXID.deleteCheck))
+        .task { if flow == nil { flow = DeleteFlow(app: app) } }
+    }
+}
+
+private struct DeleteListScreen: View {
+    let flow: DeleteFlow
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var filter: CalloutKind?
+    @State private var preview: PreviewRequest?
+
+    private var busy: Bool {
+        switch flow.phase {
+        case .checking, .moving: true
+        default: false
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            content
+                .navigationTitle("Your delete list")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    if !isDone {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Close") { dismiss() }
+                                .frame(minWidth: 44, minHeight: 44)
+                                .disabled(busy)
+                                .accessibilityIdentifier(AXID.deleteCheckClose)
+                        }
+                    }
+                }
+        }
+        .interactiveDismissDisabled(busy)
+        .sheet(isPresented: confirmationShown) {
+            if case .confirming(let plan) = flow.phase {
+                ConfirmSheet(plan: plan, onMove: { Task { await flow.confirmMove() } }, onCancel: flow.cancelConfirmation)
+            }
+        }
+        .fullScreenCover(item: $preview) { request in
+            PreviewPager(request: request) { preview = nil }
+                .environment(\.showsDeleteBar, false)
+        }
+        .task(id: app.decisionsVersion) { await flow.loadAlbumCounts(for: app.deleteList.map(\.id)) }
+    }
+
+    private var isDone: Bool {
+        if case .done = flow.phase { true } else { false }
+    }
+
+    /// The sheet is shown exactly while the flow is asking. Any other way of closing it is a cancel.
+    private var confirmationShown: Binding<Bool> {
+        Binding(
+            get: { if case .confirming = flow.phase { true } else { false } },
+            set: { if !$0 { flow.cancelConfirmation() } })
+    }
+
+    @ViewBuilder private var content: some View {
+        switch flow.phase {
+        case .list, .confirming:
+            ListContent(flow: flow, filter: $filter, onOpen: { preview = $0 })
+        case .checking:
+            DeleteProgressPanel(title: "Checking your list…", identifier: AXID.deleteListChecking)
+        case .moving:
+            DeleteProgressPanel(
+                title: "Moving to Recently Deleted…",
+                detail: "iOS will ask you to confirm. Nothing moves until you say yes there.",
+                identifier: AXID.deleteListMoving)
+        case .failed(let failure):
+            DeleteFailedView(
+                failure: failure, onSmallerGroups: { Task { await flow.retrySmaller() } }, onBack: flow.backToList)
+        case .done(let done):
+            DoneView(done: done) { dismiss() }
+        }
+    }
+}
+
+/// The list itself: header, callouts, one row per item, and the buttons at the bottom.
+private struct ListContent: View {
+    let flow: DeleteFlow
+    @Binding var filter: CalloutKind?
+    let onOpen: (PreviewRequest) -> Void
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let listed = app.deleteList
+        let tally = app.deleteListTally
+        let rules = CalloutFilter(
+            albumCounts: flow.albumCounts, decisions: app.decisions, now: Date(), calendar: .current)
+        let callouts = rules.callouts(for: listed)
+        let active = callouts.contains { $0.kind == filter } ? filter : nil
+        let shown = rules.items(listed, matching: active)
+        Group {
+            if listed.isEmpty {
+                Text("Your delete list is empty. Tap Delete on anything in Biggest or One by one and it will show up here.")
+                    .font(.title3).multilineTextAlignment(.center)
+                    .padding(24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier(AXID.deleteListEmpty)
+            } else {
+                List {
+                    Section {
+                        top(tally: tally, callouts: callouts, active: active, listedCount: listed.count)
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
+                    }
+                    Section {
+                        ForEach(shown) { item in
+                            DeleteListRow(item: item, contributorsKnown: app.contributorsKnown) {
+                                onOpen(request(shown, startID: item.id))
+                            }
+                        }
+                    }
+                }
+                .listStyle(.plain)
+            }
+        }
+        .undoToastInset()
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !listed.isEmpty { buttons(count: tally.count) } }
+    }
+
+    private func top(tally: Tally, callouts: [Callout], active: CalloutKind?, listedCount: Int) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(MatchLine.text(count: tally.count, bytes: tally.bytes, unknownSize: 0))
+                .font(.title3.bold())
+                .accessibilityIdentifier(AXID.deleteListHeader)
+            ForEach(callouts) { callout in
+                CalloutButton(callout: callout, isOn: callout.kind == active) {
+                    filter = callout.kind == active ? nil : callout.kind
+                }
+            }
+            if active != nil {
+                Text("Delete still moves all \(listedCount) items on your list, not just these.").font(.body)
+                Button { filter = nil } label: {
+                    Text("Show the whole list").font(.body.weight(.semibold)).frame(minHeight: 44)
+                }
+                .accessibilityIdentifier(AXID.deleteListShowAll)
+            }
+        }
+    }
+
+    private func buttons(count: Int) -> some View {
+        VStack(spacing: 8) {
+            Button { Task { await flow.begin() } } label: {
+                Text("Delete \(count) items").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.red)
+            .accessibilityIdentifier(AXID.deleteListDelete)
+            Button { app.clearDeleteList() } label: {
+                Text("Take all off the list").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier(AXID.deleteListTakeAll)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.bar)
+    }
+
+    private func request(_ items: [LibraryItem], startID: String) -> PreviewRequest {
+        PreviewRequest(
+            items: items,
+            indexByID: Dictionary(items.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first }),
+            startID: startID)
+    }
+}

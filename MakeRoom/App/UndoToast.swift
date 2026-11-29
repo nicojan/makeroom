@@ -35,3 +35,24 @@ struct UndoToast: View {
         .onAppear { AccessibilityNotification.Announcement(model.message).post() }
     }
 }
+
+extension View {
+    /// The undo toast above the bottom edge, for screens in a sheet that have no tab chrome of their own.
+    func undoToastInset() -> some View { modifier(UndoToastInset()) }
+}
+
+private struct UndoToastInset: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .bottom, spacing: 8) {
+                if let toast = model.undo {
+                    UndoToast(model: toast, onUndo: model.performUndo)
+                        .id(toast.id)  // a new toast is a new view, so it is announced again
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.default, value: model.undo)
+    }
+}
