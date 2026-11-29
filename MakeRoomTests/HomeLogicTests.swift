@@ -11,6 +11,31 @@ final class HomeLogicTests: XCTestCase {
         XCTAssertEqual(Set([HeadlineWording.iCloud, .thisPhone, .library].map(\.text)).count, 3)
     }
 
+    func testRecentlyDeletedStillCountsInTotalAndPlan() {
+        let total = HomeTotals.total(counted: Tally(count: 5, bytes: 40_000_000_000), recentlyDeleted: Tally(count: 2, bytes: 15_000_000_000))
+        XCTAssertEqual(total, Tally(count: 7, bytes: 55_000_000_000))
+        XCTAssertEqual(PlanStatus.make(planBytes: 50_000_000_000, countedBytes: total.bytes), .over(5_000_000_000))
+        XCTAssertEqual(PlanStatus.make(planBytes: 50_000_000_000, countedBytes: 40_000_000_000), .left(10_000_000_000))
+    }
+
+    func testPlanOnlyForICloudOrUnknown() {
+        XCTAssertTrue(HeadlineWording.iCloud.showsPlan)
+        XCTAssertTrue(HeadlineWording.library.showsPlan)
+        XCTAssertFalse(HeadlineWording.thisPhone.showsPlan)
+    }
+
+    func testOwnRowEqualsHeadlineWhenAllScopesUnknown() {
+        func unknown(_ id: String, _ bytes: Int64) -> LibraryItem {
+            LibraryItem(id: id, memberIDs: [id], kind: .photo, traits: [], isFavorite: false, hasEdits: false,
+                        isHidden: false, created: nil, duration: 0, pixelWidth: 1, pixelHeight: 1,
+                        primaryBytes: bytes, allResourcesBytes: bytes, sizeKnown: true, scope: .unknown, isLocal: nil)
+        }
+        let summary = Counting.summarize([unknown("a", 10), unknown("b", 20)], role: nil)
+        XCTAssertFalse(summary.hasSharedLibrary)
+        XCTAssertEqual(summary.own, summary.counted)
+        XCTAssertEqual(summary.own.bytes, 30)
+    }
+
     func testPlanStatusLeftOverAndEdges() {
         XCTAssertNil(PlanStatus.make(planBytes: nil, countedBytes: 5))
         XCTAssertNil(PlanStatus.make(planBytes: 0, countedBytes: 5))
@@ -28,7 +53,10 @@ final class HomeLogicTests: XCTestCase {
         let us = Locale(identifier: "en_US")
         XCTAssertEqual(PlanSize.parseGB("75", locale: us), 75_000_000_000)
         XCTAssertEqual(PlanSize.parseGB(" 2.5 ", locale: us), 2_500_000_000)
-        for bad in ["", "  ", "0", "-3", "abc", "1e99", "nan", "inf", "2000000"] {
+        XCTAssertEqual(PlanSize.parseGB("1", locale: us), 1_000_000_000)
+        XCTAssertEqual(PlanSize.parseGB("2,5", locale: Locale(identifier: "de_DE")), 2_500_000_000)
+        XCTAssertEqual(PlanSize.label(1_500_000_000_000, locale: Locale(identifier: "de_DE")), "1,5 TB")
+        for bad in ["", "  ", "0", "0.5", "-3", "abc", "1e99", "nan", "inf", "2000000"] {
             XCTAssertNil(PlanSize.parseGB(bad, locale: us), bad)
         }
     }

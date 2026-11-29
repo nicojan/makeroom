@@ -1,4 +1,5 @@
 #if DEBUG && targetEnvironment(simulator)
+import MakeRoomCore
 import SwiftUI
 
 /// Launch flags for UI tests. Compiled only into Debug Simulator builds.
@@ -8,6 +9,7 @@ struct UITestOptions: Equatable {
     var seed: (photos: Int, videos: Int)?
     var harness: String?
     var addLargest: Int?
+    var videoShortcut = false
 
     static func parse(_ args: [String]) -> UITestOptions {
         var options = UITestOptions()
@@ -19,22 +21,35 @@ struct UITestOptions: Equatable {
         if let value = value(after: "-uitest-add-largest", in: args), let count = Int(value), count > 0 {
             options.addLargest = count
         }
+        options.videoShortcut = args.contains("-uitest-video-shortcut")
         options.harness = value(after: "-uitest-scanner-harness", in: args)
         return options
     }
 
     static func == (lhs: UITestOptions, rhs: UITestOptions) -> Bool {
         lhs.reset == rhs.reset && lhs.harness == rhs.harness && lhs.addLargest == rhs.addLargest
+            && lhs.videoShortcut == rhs.videoShortcut
             && lhs.seed?.photos == rhs.seed?.photos && lhs.seed?.videos == rhs.seed?.videos
     }
 
+    /// `-uitest-video-shortcut`: once the first scan finishes, a saved shortcut "Test videos" (videos only) exists.
     /// `-uitest-add-largest N`: once the first scan finishes, the N largest items go on the delete list.
     @MainActor
     func configure(_ model: AppModel) {
-        guard let count = addLargest else { return }
+        guard addLargest != nil || videoShortcut else { return }
+        let count = addLargest
+        let videoShortcut = videoShortcut
         model.afterFirstScan = { model in
-            let largest = model.items.sorted { $0.primaryBytes > $1.primaryBytes }.prefix(count).map(\.id)
-            model.addToList(Array(largest))
+            if let count {
+                let largest = model.items.sorted { $0.primaryBytes > $1.primaryBytes }.prefix(count).map(\.id)
+                model.addToList(Array(largest))
+            }
+            if videoShortcut {
+                var query = ItemQuery()
+                query.show = .videos
+                let shortcut = SavedShortcut(name: "Test videos", query: query)
+                model.update { var copy = $0; copy.savedShortcuts = [shortcut]; return copy }
+            }
         }
     }
 

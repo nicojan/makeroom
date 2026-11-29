@@ -4,32 +4,51 @@ import SwiftUI
 /// The big number, the optional plan size, and the video/photo bar with a text legend.
 struct HeadlineCard: View {
     let summary: LibrarySummary
+    let recentlyDeleted: Tally
     let wording: HeadlineWording
     let plan: Int64?
+    let isEmpty: Bool
     let onPlanChange: (Int64?) -> Void
 
     var body: some View {
-        let size = ByteFormat.string(summary.counted.bytes)
+        let total = HomeTotals.total(counted: summary.counted, recentlyDeleted: recentlyDeleted)
+        let size = ByteFormat.string(total.bytes)
         VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(wording.text).font(.headline)
-                Text(size).font(.largeTitle.bold())
+            if isEmpty {
+                Text("No photos or videos yet.").font(.title3.weight(.semibold))
+            } else {
+                headline(size)
+                if recentlyDeleted.count > 0 {
+                    Text("Includes \(ByteFormat.string(recentlyDeleted.bytes)) in Recently Deleted")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                if wording.showsPlan { planSection(total.bytes) }
+                SplitBar(videos: summary.videos.bytes, photos: summary.photos.bytes)
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(wording.text), \(size)")
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier(AXID.homeHeadline)
-            PlanSizeMenu(plan: plan, onChange: onPlanChange)
-            if let status = PlanStatus.make(planBytes: plan, countedBytes: summary.counted.bytes) {
-                Text(status.text)
-                    .font(.title3.weight(.semibold))
-                    .accessibilityIdentifier(AXID.homePlanStatus)
-                Text("Photos only. Other iCloud data also counts.").font(.subheadline).foregroundStyle(.secondary)
-            }
-            SplitBar(videos: summary.videos.bytes, photos: summary.photos.bytes)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardBackground()
+    }
+
+    private func headline(_ size: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(wording.text).font(.headline)
+            Text(size).font(.largeTitle.bold())
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(wording.text), \(size)")
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier(AXID.homeHeadline)
+    }
+
+    @ViewBuilder private func planSection(_ bytes: Int64) -> some View {
+        PlanSizeMenu(plan: plan, onChange: onPlanChange)
+        if let status = PlanStatus.make(planBytes: plan, countedBytes: bytes) {
+            Text(status.text)
+                .font(.title3.weight(.semibold))
+                .accessibilityIdentifier(AXID.homePlanStatus)
+            Text("Photos only. Other iCloud data also counts.").font(.subheadline).foregroundStyle(.secondary)
+        }
     }
 }
 

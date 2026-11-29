@@ -12,6 +12,8 @@ public struct ItemQuery: Codable, Hashable, Sendable {
     public var status = StatusFilter.hideKept
     public var sort = SortOrder.sizeDesc
     public var grouping = Grouping.none
+    /// Keep only the first N items after sorting (the "100 largest" list). nil means no limit.
+    public var limit: Int?
 
     public init() {}
 
@@ -32,6 +34,7 @@ public struct ItemQuery: Codable, Hashable, Sendable {
         status = value(.status, status)
         sort = value(.sort, sort)
         grouping = value(.grouping, grouping)
+        limit = (try? c.decodeIfPresent(Int.self, forKey: .limit)).flatMap { $0 }.flatMap { $0 > 0 ? $0 : nil }
     }
 
     /// Filters that differ from their default; library, sort and grouping are not counted.
@@ -54,9 +57,10 @@ public struct ItemQuery: Codable, Hashable, Sendable {
     }
 
     public func apply(_ items: [LibraryItem], decisions: DecisionStore, now: Date, calendar: Calendar) -> QueryResult {
-        let sorted = items
+        let ordered = items
             .filter { matches($0, decision: decisions.decision(for: $0.id), now: now, calendar: calendar) }
             .sorted(by: ordering)
+        let sorted = limit.map { Array(ordered.prefix(max($0, 0))) } ?? ordered
         return QueryResult(sections: sections(from: sorted, calendar: calendar))
     }
 

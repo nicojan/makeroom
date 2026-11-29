@@ -14,12 +14,32 @@ enum HeadlineWording: Equatable {
         }
     }
 
+    /// A plan size is an iCloud plan, so it only makes sense when iCloud Photos is on or unknown.
+    var showsPlan: Bool { self != .thisPhone }
+
     var text: String {
         switch self {
         case .iCloud: String(localized: "Counts against your iCloud")
         case .thisPhone: String(localized: "On this iPhone")
         case .library: String(localized: "Photo library")
         }
+    }
+}
+
+enum CloudPhotos {
+    /// Whether iCloud Photos is on. Simulator UI tests can force it with `-uitest-cloud-photos on|off|unknown`.
+    static func current() -> Bool? {
+        #if DEBUG && targetEnvironment(simulator)
+        let args = ProcessInfo.processInfo.arguments
+        if let index = args.firstIndex(of: "-uitest-cloud-photos"), index + 1 < args.count {
+            switch args[index + 1] {
+            case "on": return true
+            case "off": return false
+            default: return nil
+            }
+        }
+        #endif
+        return HiddenPhotoKit.isCloudPhotosEnabled()
     }
 }
 
@@ -42,15 +62,21 @@ enum PlanStatus: Equatable {
     }
 }
 
+enum HomeTotals {
+    /// What counts against the person's storage: the library plus what Make Room moved to Recently Deleted
+    /// that has not been emptied yet.
+    static func total(counted: Tally, recentlyDeleted: Tally) -> Tally { counted + recentlyDeleted }
+}
+
 enum PlanSize {
-    /// "50 GB", "2 TB": whole numbers where possible, as people read them on their iCloud plan.
-    static func label(_ bytes: Int64) -> String {
+    /// "50 GB", "2 TB", "2,5 TB": whole numbers where possible, formatted for the person's language.
+    static func label(_ bytes: Int64, locale: Locale = .current) -> String {
         let (unit, size): (String, Double) = bytes >= 1_000_000_000_000 ? ("TB", 1e12) : ("GB", 1e9)
-        let value = Double(bytes) / size
-        let text = value.rounded() == value ? String(Int64(value)) : String(format: "%.1f", value)
+        let text = (Double(bytes) / size).formatted(.number.precision(.fractionLength(0...1)).grouping(.never).locale(locale))
         return "\(text) \(unit)"
     }
 
+    static let minCustomGB = 1.0
     static let maxCustomGB = 1_000_000.0
 
     /// A custom size typed in GB. Rejects empty, zero, negative, non-numbers and absurd values.
@@ -58,7 +84,7 @@ enum PlanSize {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty,
               let value = (try? Double(trimmed, format: .number.locale(locale))) ?? Double(trimmed),
-              value.isFinite, value > 0, value <= maxCustomGB else { return nil }
+              value.isFinite, value >= minCustomGB, value <= maxCustomGB else { return nil }
         return Int64((value * 1e9).rounded())
     }
 }

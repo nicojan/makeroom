@@ -12,7 +12,7 @@ struct LibraryRows: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            row("Your own photos and videos", summary.personal, id: AXID.homeRowOwn)
+            row("Your own photos and videos", summary.own, id: AXID.homeRowOwn)
             if summary.hasSharedLibrary { shared }
             if summary.hidden.count > 0 {
                 Text("Hidden: \(ByteFormat.string(summary.hidden.bytes)) · See them in Photos")

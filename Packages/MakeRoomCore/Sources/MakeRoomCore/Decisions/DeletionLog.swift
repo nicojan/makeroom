@@ -36,6 +36,11 @@ public struct DeletionLog: Codable, Equatable, Sendable {
         })
     }
 
+    /// Drops entries 30 days old or more, by time alone (no library lookup). For showing what is still waiting.
+    public func unexpired(now: Date) -> DeletionLog {
+        DeletionLog(entries: entries.filter { now.timeIntervalSince($0.movedAt) < Self.retention })
+    }
+
     /// Only entries that count against this person's storage.
     public func tally(role: SharedRole?) -> Tally {
         entries.filter { Counting.counts($0.scope, role: role) }

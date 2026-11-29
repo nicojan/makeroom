@@ -32,12 +32,12 @@ struct PlanSizeMenu: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Type how many GB of iCloud storage you pay for.")
+            Text("Type how many GB of iCloud storage you pay for. You can find this in Settings. Tap your name, then iCloud. You can skip this.")
         }
         .alert("That doesn’t look like a size", isPresented: $customInvalid) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Type a number, like 100.")
+            Text("Type a number of 1 or more, like 100.")
         }
     }
 

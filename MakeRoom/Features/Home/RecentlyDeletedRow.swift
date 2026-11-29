@@ -8,9 +8,14 @@ struct RecentlyDeletedRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Moved to Recently Deleted with Make Room").font(.headline)
-            Text(ByteFormat.string(tally.bytes)).font(.title2.bold())
-            Text("Still uses space until emptied").font(.body)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Moved to Recently Deleted with Make Room").font(.headline)
+                Text(ByteFormat.string(tally.bytes)).font(.title2.bold())
+                Text("Still uses space until emptied").font(.body)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier(AXID.homeRecentlyDeleted)
             Button { showingSteps = true } label: {
                 Text("How to empty").font(.body.weight(.semibold)).frame(minHeight: 44)
             }
@@ -19,8 +24,6 @@ struct RecentlyDeletedRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardBackground()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(AXID.homeRecentlyDeleted)
         .sheet(isPresented: $showingSteps) { GetSpaceBackSheet() }
     }
 }

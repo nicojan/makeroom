@@ -4,6 +4,8 @@ import SwiftUI
 struct GetSpaceBackSteps: View {
     var showsOpenPhotos = true
     @Environment(\.openURL) private var openURL
+    @ScaledMetric(relativeTo: .body) private var circle: CGFloat = 32
+    @State private var couldNotOpen = false
 
     private static let steps: [LocalizedStringKey] = [
         "Open the Photos app.",
@@ -18,7 +20,7 @@ struct GetSpaceBackSteps: View {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Text("\(index + 1)")
                         .font(.body.weight(.bold))
-                        .frame(width: 32, height: 32)
+                        .frame(width: circle, height: circle)
                         .background(Color.accentColor.opacity(0.15), in: Circle())
                         .accessibilityHidden(true)
                     Text(step).font(.body)
@@ -31,11 +33,13 @@ struct GetSpaceBackSteps: View {
                 .font(.body)
             if showsOpenPhotos {
                 Button {
-                    if let url = URL(string: "photos-redirect://") { openURL(url) }
+                    guard let url = URL(string: "photos-redirect://") else { return }
+                    openURL(url) { accepted in couldNotOpen = !accepted }
                 } label: {
                     Text("Open Photos").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
                 }
                 .buttonStyle(.borderedProminent)
+                if couldNotOpen { Text("Open Photos from your Home Screen.").font(.body) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

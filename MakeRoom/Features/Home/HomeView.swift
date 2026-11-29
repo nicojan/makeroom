@@ -6,18 +6,20 @@ struct HomeView: View {
     @Environment(AppModel.self) private var model
     @State private var putOffRoleQuestion = false
     @State private var showingSettings = false
-    private let wording = HeadlineWording(cloudPhotos: HiddenPhotoKit.isCloudPhotosEnabled())
+    private let wording = HeadlineWording(cloudPhotos: CloudPhotos.current())
 
     var body: some View {
         let summary = model.summary
-        let wins = BiggestWins.rows(
-            items: model.items, decisions: model.decisions, role: model.settings.role,
-            shortcuts: model.settings.savedShortcuts, now: .now, calendar: .current)
+        let wins = model.wins
+        let moved = model.recentlyDeleted
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     if let top = StartHere.topWin(wins) { startCard(top) }
-                    HeadlineCard(summary: summary, wording: wording, plan: model.settings.planBytes) { plan in
+                    HeadlineCard(
+                        summary: summary, recentlyDeleted: moved, wording: wording, plan: model.settings.planBytes,
+                        isEmpty: model.items.isEmpty && moved.count == 0 && !model.scan.running
+                    ) { plan in
                         model.update { var copy = $0; copy.planBytes = plan; return copy }
                     }
                     LibraryRows(
@@ -27,7 +29,6 @@ struct HomeView: View {
                             putOffThisLaunch: putOffRoleQuestion),
                         onRole: { role in model.update { var copy = $0; copy.role = role; return copy } },
                         onNotSure: { putOffRoleQuestion = true })
-                    let moved = model.log.tally(role: model.settings.role)
                     if moved.count > 0 { RecentlyDeletedRow(tally: moved) }
                     if !wins.isEmpty {
                         WinsSection(rows: wins, onShow: model.showBiggest, onOneByOne: model.startDeck)
@@ -42,9 +43,10 @@ struct HomeView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showingSettings = true } label: {
-                        Image(systemName: "gearshape").frame(minWidth: 44, minHeight: 44)
+                        Label("Settings", systemImage: "gearshape")
+                            .labelStyle(.titleAndIcon)
+                            .frame(minHeight: 44)
                     }
-                    .accessibilityLabel("Settings")
                     .accessibilityIdentifier(AXID.homeSettings)
                 }
             }

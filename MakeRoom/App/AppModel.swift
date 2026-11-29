@@ -19,6 +19,8 @@ final class AppModel {
     private(set) var access: AccessState
     private(set) var scan: (done: Int, total: Int, running: Bool) = (0, 0, false)
     private(set) var summary: LibrarySummary
+    /// Biggest wins rows. Recomputed at most twice a second while scanning, and once at the end and on changes.
+    private(set) var wins: [WinRow] = []
     private(set) var deleteList: [LibraryItem] = []
     private(set) var deleteListTally: Tally = .zero
     private(set) var undo: UndoToast.Model?
@@ -59,6 +61,8 @@ final class AppModel {
     @ObservationIgnored private var saveDebounce: Task<Void, Never>?
     @ObservationIgnored private var reconcileDebounce: Task<Void, Never>?
     @ObservationIgnored private var undoTimer: Task<Void, Never>?
+    @ObservationIgnored private var winsTask: Task<Void, Never>?
+    @ObservationIgnored private var winsComputedAt: ContinuousClock.Instant?
     @ObservationIgnored private var observer: LibraryChangeObserver?
 
     init(
@@ -237,6 +241,7 @@ final class AppModel {
             }
         }
         if isFull { scan = (scan.done, scan.total, false) }
+        computeWins()
         guard finished else { return }
         contributorsKnown = await scanner.contributorsKnown()
         await pruneAfterScan(fullScanTotal: isFull ? reportedTotal : nil)
@@ -269,7 +274,38 @@ final class AppModel {
         summary = Counting.summarize(items, role: settings.role)
         deleteList = DeletePlanner.listedItems(items: items, decisions: decisions)
         deleteListTally = deleteList.reduce(Tally.zero) { $0.adding($1) }
+        refreshWins()
     }
+
+    private static let winsInterval: Duration = .milliseconds(500)
+
+    private func refreshWins() {
+        if scan.running, let last = winsComputedAt {
+            let wait = Self.winsInterval - (ContinuousClock.now - last)
+            if wait > .zero {
+                guard winsTask == nil else { return }
+                winsTask = Task { [weak self] in
+                    try? await Task.sleep(for: wait)
+                    guard !Task.isCancelled else { return }
+                    self?.computeWins()
+                }
+                return
+            }
+        }
+        computeWins()
+    }
+
+    private func computeWins() {
+        winsTask?.cancel()
+        winsTask = nil
+        winsComputedAt = ContinuousClock.now
+        wins = BiggestWins.rows(
+            items: items, decisions: decisions, role: settings.role, shortcuts: settings.savedShortcuts,
+            now: now(), calendar: .current)
+    }
+
+    /// What Make Room moved to Recently Deleted that has not yet expired. It still uses iCloud space.
+    var recentlyDeleted: Tally { log.unexpired(now: now()).tally(role: settings.role) }
 
     // MARK: Navigation
 

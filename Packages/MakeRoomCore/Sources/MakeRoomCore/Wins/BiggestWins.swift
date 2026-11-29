@@ -85,8 +85,11 @@ public enum BiggestWins {
 
     private static func largest(_ context: Context) -> WinRow? {
         let pool = context.biggest
-        guard pool.count >= minimumLibrarySize, let query = context.scoped(ItemQuery()) else { return nil }
         let count = min(largestCount, pool.count)
+        var base = ItemQuery()
+        base.sort = .sizeDesc
+        base.limit = count
+        guard pool.count >= minimumLibrarySize, let query = context.scoped(base) else { return nil }
         let top = pool
             .sorted { $0.primaryBytes != $1.primaryBytes ? $0.primaryBytes > $1.primaryBytes : $0.id < $1.id }
             .prefix(count)

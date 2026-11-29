@@ -14,11 +14,7 @@ private func expectRowsMatchLists(_ rows: [WinRow], _ items: [LibraryItem], _ de
     for row in rows {
         guard case .show(let query) = row.action else { continue }
         let result = run(query, items, decisions)
-        if case .largest(let count) = row.kind {
-            #expect(result.runningTotal(through: count - 1) == row.tally)
-        } else {
-            #expect(result.total == row.tally)
-        }
+        #expect(result.total == row.tally)
     }
 }
 

@@ -9,9 +9,14 @@ public struct LibrarySummary: Equatable, Sendable {
     public let shared: Tally
     public let sharedMine: Tally
     public let sharedOthers: Tally
+    /// Items whose library could not be told (never shown as shared).
+    public let unknown: Tally
     public let hidden: Tally
     public let unknownSizeCount: Int
     public let hasSharedLibrary: Bool
+
+    /// The person's own library as lists show it: personal plus items of unknown scope.
+    public var own: Tally { personal + unknown }
 }
 
 public enum Counting {
@@ -26,7 +31,7 @@ public enum Counting {
 
     public static func summarize(_ items: [LibraryItem], role: SharedRole?) -> LibrarySummary {
         var counted = Tally.zero, videos = Tally.zero, photos = Tally.zero
-        var personal = Tally.zero, sharedMine = Tally.zero, sharedOthers = Tally.zero
+        var personal = Tally.zero, unknown = Tally.zero, sharedMine = Tally.zero, sharedOthers = Tally.zero
         var hidden = Tally.zero
         var unknownSizeCount = 0
 
@@ -39,7 +44,7 @@ public enum Counting {
             case .personal: personal = personal.adding(item)
             case .sharedMine: sharedMine = sharedMine.adding(item)
             case .sharedOthers: sharedOthers = sharedOthers.adding(item)
-            case .unknown: break
+            case .unknown: unknown = unknown.adding(item)
             }
             guard counts(item.scope, role: role) else { continue }
             counted = counted.adding(item)
@@ -54,7 +59,7 @@ public enum Counting {
         return LibrarySummary(
             counted: counted, videos: videos, photos: photos,
             personal: personal, shared: sharedMine + sharedOthers,
-            sharedMine: sharedMine, sharedOthers: sharedOthers,
+            sharedMine: sharedMine, sharedOthers: sharedOthers, unknown: unknown,
             hidden: hidden, unknownSizeCount: unknownSizeCount,
             hasSharedLibrary: items.contains { $0.scope == .sharedMine || $0.scope == .sharedOthers }
         )

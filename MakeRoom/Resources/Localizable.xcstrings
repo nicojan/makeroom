@@ -644,7 +644,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "算在建立共享圖庫的人的空間"
+            "value" : "算在共享圖庫建立者的空間"
           }
         }
       }
@@ -692,7 +692,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "方案大小（GB）"
+            "value" : "輸入你的方案大小"
           }
         }
       }
@@ -745,22 +745,6 @@
         }
       }
     },
-    "Type how many GB of iCloud storage you pay for." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Type how many GB of iCloud storage you pay for."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "請輸入你購買的 iCloud 儲存空間有幾 GB。"
-          }
-        }
-      }
-    },
     "That doesn’t look like a size" : {
       "localizations" : {
         "en" : {
@@ -793,22 +777,6 @@
         }
       }
     },
-    "Type a number, like 100." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Type a number, like 100."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "請輸入數字，例如 100。"
-          }
-        }
-      }
-    },
     "of %@" : {
       "localizations" : {
         "en" : {
@@ -820,7 +788,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "共 %@"
+            "value" : "方案 %@"
           }
         }
       }
@@ -836,7 +804,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "共 %@。更改方案大小"
+            "value" : "方案 %@。更改方案大小"
           }
         }
       }
@@ -996,7 +964,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "往下捲到「工具」，再點「最近刪除」。"
+            "value" : "捲到最下面，點「最近刪除」。"
           }
         }
       }
@@ -1108,7 +1076,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用 Make Room 移到「最近刪除」"
+            "value" : "已用 Make Room 移到「最近刪除」的項目"
           }
         }
       }
@@ -1156,7 +1124,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "隱藏：%@ · 到「照片」查看"
+            "value" : "已隱藏：%@ · 到「照片」查看"
           }
         }
       }
@@ -1253,22 +1221,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "帶我去看"
-          }
-        }
-      }
-    },
-    "Biggest wins" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Biggest wins"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最大的項目"
           }
         }
       }
@@ -1569,6 +1521,150 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "More ideas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More ideas"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他建議"
+          }
+        }
+      }
+    },
+    "Includes %@ in Recently Deleted" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Includes %@ in Recently Deleted"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "包含「最近刪除」裡的 %@"
+          }
+        }
+      }
+    },
+    "No photos or videos yet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No photos or videos yet."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "還沒有照片或影片。"
+          }
+        }
+      }
+    },
+    "Open Photos from your Home Screen." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Photos from your Home Screen."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請從主畫面打開「照片」。"
+          }
+        }
+      }
+    },
+    "Show %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示 %@"
+          }
+        }
+      }
+    },
+    "One by one: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One by one: %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "逐一查看：%@"
+          }
+        }
+      }
+    },
+    "Show me: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show me: %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "帶我去看：%@"
+          }
+        }
+      }
+    },
+    "Type how many GB of iCloud storage you pay for. You can find this in Settings. Tap your name, then iCloud. You can skip this." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type how many GB of iCloud storage you pay for. You can find this in Settings. Tap your name, then iCloud. You can skip this."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請輸入你購買的 iCloud 儲存空間有幾 GB。可以在「設定」裡查看：點你的名字，再點「iCloud」。這一步可以略過。"
+          }
+        }
+      }
+    },
+    "Type a number of 1 or more, like 100." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type a number of 1 or more, like 100."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請輸入 1 以上的數字，例如 100。"
           }
         }
       }
