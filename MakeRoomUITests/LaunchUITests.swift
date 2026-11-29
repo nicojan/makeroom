@@ -2,9 +2,10 @@ import XCTest
 
 final class LaunchUITests: XCTestCase {
     @MainActor
-    func testLaunchShowsAppName() {
+    func testLaunchShowsHomeTab() {
         let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["Make Room"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 10))
     }
 }

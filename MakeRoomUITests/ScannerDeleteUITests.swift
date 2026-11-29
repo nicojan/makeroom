@@ -16,9 +16,9 @@ final class ScannerDeleteUITests: XCTestCase {
     @MainActor
     private func resetLibrary() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uitest-reset"]
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-uitest-reset"]
         app.launch()
-        waitForUI(timeout: 120, tapping: Self.confirm) { app.staticTexts["Make Room"].exists }
+        waitForUI(timeout: 120, tapping: Self.confirm) { app.tabBars.buttons["Home"].exists }
         app.terminate()
     }
 

@@ -1,0 +1,32 @@
+import MakeRoomCore
+import SwiftUI
+
+/// A short-lived bar offering to take back the last bulk change.
+struct UndoToast: View {
+    struct Model: Identifiable, Equatable {
+        let id = UUID()
+        let message: String
+        let snapshot: DecisionStore
+    }
+
+    let model: Model
+    let onUndo: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(model.message)
+                .font(.body)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Undo", action: onUndo)
+                .font(.body.weight(.semibold))
+                .frame(minWidth: 44, minHeight: 44)
+                .accessibilityIdentifier(AXID.undoButton)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 4)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 12)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(AXID.undoToast)
+    }
+}

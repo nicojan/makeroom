@@ -2,13 +2,26 @@ import SwiftUI
 
 @main
 struct MakeRoomApp: App {
+    @State private var model = MakeRoomApp.makeModel()
+
     var body: some Scene {
         WindowGroup {
             #if DEBUG && targetEnvironment(simulator)
-            UITestBootstrap { RootView() }
+            UITestBootstrap { RootView().environment(model) }
             #else
-            RootView()
+            RootView().environment(model)
             #endif
         }
+    }
+
+    private static func makeModel() -> AppModel {
+        let model = AppModel(
+            scanner: LibraryScanner(cacheURL: AppSupport.scanCacheURL),
+            deleter: PhotoDeleter(),
+            storeDirectory: AppSupport.directory)
+        #if DEBUG && targetEnvironment(simulator)
+        UITestOptions.parse(ProcessInfo.processInfo.arguments).configure(model)
+        #endif
+        return model
     }
 }

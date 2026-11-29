@@ -18,6 +18,16 @@ struct CacheFile: Codable, Sendable {
     var changeToken: Data?
 }
 
+/// What `AppModel` needs from a scanner, so tests can stand in a fake.
+protocol LibraryScanning: Sendable {
+    func cached() async -> [LibraryItem]
+    func fullScan() async -> AsyncStream<ScanEvent>
+    func reconcile() async -> AsyncStream<ScanEvent>
+    func existingIDs() async -> Set<String>?
+}
+
+extension LibraryScanner: LibraryScanning {}
+
 actor LibraryScanner {
     private static let batchSize = 250
     private static let batchInterval: TimeInterval = 0.5
