@@ -10,6 +10,8 @@ private actor FakeLibrary: LibraryScanning {
     private var completed = false
     private let cache: [LibraryItem]
     var deniesAccess = false
+    /// A reconcile that has no usable change token and scans everything instead, as the real one does.
+    var reconcileFallsBack = false
 
     init(_ items: [LibraryItem], cache: [LibraryItem] = []) {
         library = items
@@ -17,6 +19,8 @@ private actor FakeLibrary: LibraryScanning {
     }
 
     func setDeniesAccess(_ value: Bool) { deniesAccess = value }
+    func setReconcileFallsBack(_ value: Bool) { reconcileFallsBack = value }
+    func contributorsKnown() async -> Bool { false }
     func removeExternally(_ ids: Set<String>) { library.removeAll { ids.contains($0.id) } }
 
     func cached() async -> [LibraryItem] { cache }
@@ -26,6 +30,7 @@ private actor FakeLibrary: LibraryScanning {
         completed = true
         let snapshot = library
         return AsyncStream { c in
+            c.yield(.fullScanBegan)
             c.yield(.started(total: snapshot.count))
             if !snapshot.isEmpty { c.yield(.batch(snapshot)) }
             c.yield(.finished)
@@ -35,10 +40,13 @@ private actor FakeLibrary: LibraryScanning {
 
     func reconcile() -> AsyncStream<ScanEvent> {
         if deniesAccess { return AsyncStream { $0.yield(.accessDenied); $0.finish() } }
+        if reconcileFallsBack { return fullScan() }
         let live = Set(library.map(\.id))
         let gone = cache.map(\.id).filter { !live.contains($0) }
         completed = true
         return AsyncStream { c in
+            // Like the real reconcile, `started` carries a count of changes, not of library items.
+            c.yield(.started(total: gone.count))
             if !gone.isEmpty { c.yield(.removed(gone)) }
             c.yield(.finished)
             c.finish()
@@ -48,13 +56,25 @@ private actor FakeLibrary: LibraryScanning {
     func existingIDs() async -> Set<String>? { completed ? Set(library.flatMap(\.memberIDs)) : nil }
 }
 
+private final class CallCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func next() -> Int { lock.withLock { count += 1; return count } }
+}
+
 private struct FakeDeleter: AssetDeleting {
-    enum Mode: Sendable { case succeed, cancel }
+    enum Mode: Sendable { case succeed, cancel, cancelAfter(Int) }
     let library: FakeLibrary
     let mode: Mode
+    private let calls = CallCounter()
 
     func delete(ids: [String]) async throws(DeleteError) {
-        if mode == .cancel { throw .cancelled }
+        let made = calls.next()
+        switch mode {
+        case .cancel: throw .cancelled
+        case .cancelAfter(let allowed) where made > allowed: throw .cancelled
+        default: break
+        }
         await library.removeExternally(Set(ids))
     }
 }
@@ -144,6 +164,8 @@ final class AppModelTests: XCTestCase {
         first.addToList(["A"])
         await first.flush()
 
+        // A is gone and the library was scanned before, so a wrongful prune would drop its decision.
+        await library.removeExternally(["A"])
         await library.setDeniesAccess(true)
         let second = makeModel(library, status: .limited)
         await second.start()
@@ -152,15 +174,78 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(second.scan.running)
     }
 
-    func test_emptyLibraryThatReportedZeroPrunesButNeverOnUnreportedEmpty() async {
+    func test_partialMoveLogsOnlyMovedAndKeepsRestOnList() async {
+        let library = FakeLibrary(items)
+        let model = makeModel(library, mode: .cancelAfter(1))
+        await model.start()
+        model.addToList(["A", "B"])
+        let outcome = await model.moveToRecentlyDeleted(model.deleteList, maxPerRequest: 1)
+        XCTAssertEqual(outcome.requestsMade, 2)
+        XCTAssertTrue(outcome.cancelled)
+        XCTAssertEqual(outcome.moved.map(\.id), ["A"])
+        XCTAssertEqual(model.log.entries.map(\.id), ["A"])
+        XCTAssertEqual(model.deleteList.map(\.id), ["B"])
+        XCTAssertNil(model.decisions.decision(for: "A"))
+        XCTAssertNotNil(model.decisions.decision(for: "B"))
+    }
+
+    func test_flushBeforeStoresLoadedWritesNothing() async throws {
+        let library = FakeLibrary(items)
+        let first = makeModel(library)
+        await first.start()
+        first.addToList(["A"])
+        await first.flush()
+
+        let early = makeModel(library)
+        early.addToList(["B"])
+        await early.flush()  // stores not loaded yet: must not overwrite what is saved
+
+        let second = makeModel(library)
+        await second.start()
+        XCTAssertEqual(second.deleteList.map(\.id), ["A"])
+    }
+
+    func test_reconcileReportingZeroChangesNeverWipesDecisions() async {
         let library = FakeLibrary([])
         let model = makeModel(library)
         await model.start()
-        XCTAssertEqual(model.access, .full)
         model.addToList(["Z"])
-        await model.reconcileNow()
-        // A reconcile that reported no total must not wipe decisions on an empty set.
+        await model.reconcileNow()  // started(total: 0) here means zero changes, not an empty library
         XCTAssertNotNil(model.decisions.decision(for: "Z"))
+    }
+
+    func test_fullScanReportingZeroPrunesDecisions() async {
+        let first = makeModel(FakeLibrary(items))
+        await first.start()
+        first.addToList(["A"])
+        await first.flush()
+
+        let second = makeModel(FakeLibrary([]))
+        await second.start()
+        XCTAssertNil(second.decisions.decision(for: "A"))
+    }
+
+    func test_reconcileFallingBackToFullScanShowsBanner() async {
+        let library = FakeLibrary(items, cache: [items[0]])
+        await library.setReconcileFallsBack(true)
+        let model = makeModel(library)
+        await model.start()  // cache present, so it reconciles; the fake falls back to a full scan
+        XCTAssertEqual(model.scan.total, 3)
+        XCTAssertEqual(model.scan.done, 3)
+        XCTAssertFalse(model.scan.running)
+    }
+
+    func test_becomingActiveRereadsPhotosAccess() async {
+        let status = StatusBox(.authorized)
+        let library = FakeLibrary(items)
+        let model = AppModel(scanner: library, deleter: FakeDeleter(library: library, mode: .succeed),
+                             storeDirectory: directory, authorization: { status.value },
+                             requestAuthorization: { status.value }, watchesLibrary: false)
+        await model.start()
+        XCTAssertEqual(model.access, .full)
+        status.value = .denied
+        model.appDidBecomeActive()
+        XCTAssertEqual(model.access, .denied)
     }
 
     func test_unreadableStoreIsMovedAsideNotWiped() async throws {
@@ -175,16 +260,62 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(names.contains("decisions.json"))
     }
 
-    func test_bulkActionOffersUndoAndUndoRestores() async {
+    func test_undoOnlyOffersWhenCallerAsks() async {
         let model = makeModel(FakeLibrary(items))
         await model.start()
         model.addToList(["A", "B"])
+        XCTAssertNil(model.undo)
+        model.keep(["A"], undoable: true)
         XCTAssertNotNil(model.undo)
-        model.keep(["A", "B"])
-        XCTAssertTrue(model.deleteList.isEmpty)
+    }
+
+    func test_undoRevertsOnlyItsOwnItems() async {
+        let model = makeModel(FakeLibrary(items))
+        await model.start()
+        model.addToList(["C"])
+        model.keep(["A", "B"], undoable: true)
+        model.addToList(["C"])  // a later change to another item
+        model.keep(["C"])
+        model.performUndo()
+        XCTAssertNil(model.decisions.decision(for: "A"))
+        XCTAssertNil(model.decisions.decision(for: "B"))
+        guard case .kept? = model.decisions.decision(for: "C") else { return XCTFail("later change was lost") }
+        XCTAssertNil(model.undo)
+    }
+
+    func test_undoRestoresPreviousDecisionNotJustClears() async {
+        let model = makeModel(FakeLibrary(items))
+        await model.start()
+        model.addToList(["A", "B"])
+        model.keep(["A", "B"], undoable: true)
         model.performUndo()
         XCTAssertEqual(model.deleteList.map(\.id), ["A", "B"])
-        XCTAssertNil(model.undo)
+    }
+
+    func test_undoDoesNotResurrectPrunedItems() async {
+        let library = FakeLibrary(items)
+        let model = makeModel(library)
+        await model.start()
+        model.addToList(["A", "B"])
+        model.takeOff(["A", "B"], undoable: true)
+        await library.removeExternally(["B"])
+        await model.reconcileNow()
+        model.performUndo()
+        XCTAssertEqual(model.deleteList.map(\.id), ["A"])
+        XCTAssertNil(model.decisions.decision(for: "B"))
+    }
+
+    func test_voiceOverKeepsUndoLonger() async throws {
+        let library = FakeLibrary(items)
+        let model = AppModel(scanner: library, deleter: FakeDeleter(library: library, mode: .succeed),
+                             storeDirectory: directory, authorization: { .authorized },
+                             requestAuthorization: { .authorized }, watchesLibrary: false,
+                             undoDuration: .milliseconds(50), voiceOverDuration: .seconds(5),
+                             voiceOverRunning: { true })
+        await model.start()
+        model.keep(["A", "B"], undoable: true)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNotNil(model.undo)
     }
 
     func test_undoDisappearsAfterItsDuration() async throws {
@@ -194,9 +325,19 @@ final class AppModelTests: XCTestCase {
                              requestAuthorization: { .authorized }, watchesLibrary: false,
                              undoDuration: .milliseconds(50))
         await model.start()
-        model.addToList(["A", "B"])
+        model.addToList(["A", "B"], undoable: true)
         XCTAssertNotNil(model.undo)
         try await Task.sleep(for: .milliseconds(400))
         XCTAssertNil(model.undo)
+    }
+}
+
+private final class StatusBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: PHAuthorizationStatus
+    init(_ status: PHAuthorizationStatus) { stored = status }
+    var value: PHAuthorizationStatus {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
     }
 }

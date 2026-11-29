@@ -33,7 +33,7 @@ private struct ScanBanner: View {
 
     var body: some View {
         Text("Still scanning: \(done.formatted()) of \(total.formatted()) · order may change")
-            .font(.footnote)
+            .font(.subheadline)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
             .padding(.horizontal, 16)

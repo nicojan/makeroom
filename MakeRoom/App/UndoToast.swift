@@ -1,4 +1,3 @@
-import MakeRoomCore
 import SwiftUI
 
 /// A short-lived bar offering to take back the last bulk change.
@@ -6,7 +5,10 @@ struct UndoToast: View {
     struct Model: Identifiable, Equatable {
         let id = UUID()
         let message: String
-        let snapshot: DecisionStore
+        /// Takes back exactly what the action changed, and nothing made after it.
+        let undoAction: @MainActor () -> Void
+
+        static func == (lhs: Model, rhs: Model) -> Bool { lhs.id == rhs.id }
     }
 
     let model: Model
@@ -28,5 +30,6 @@ struct UndoToast: View {
         .padding(.horizontal, 12)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AXID.undoToast)
+        .onAppear { AccessibilityNotification.Announcement(model.message).post() }
     }
 }

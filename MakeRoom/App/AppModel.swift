@@ -3,6 +3,7 @@ import MakeRoomCore
 import Observation
 import Photos
 import UIKit
+import struct MakeRoomCore.LibraryItem
 
 enum AccessState: Equatable { case notDetermined, full, limited, denied }
 
