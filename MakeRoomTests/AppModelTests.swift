@@ -776,6 +776,10 @@ final class AppModelTests: XCTestCase {
         while await library.reconcileCalls < baseline + count, Date() < deadline {
             try await Task.sleep(for: .milliseconds(50))
         }
+        let reached = await library.reconcileCalls
+        if reached < baseline + count {
+            XCTFail("timed out waiting for \(count) reconcile(s) after \(baseline); saw \(reached - baseline)")
+        }
     }
 
     /// The scanner applied this reconcile and saved its token the moment it ran; the app must still get its items
@@ -819,7 +823,7 @@ final class AppModelTests: XCTestCase {
         try await waitForReconciles(library, baseline: calls, count: 2)
         try await Task.sleep(for: .seconds(1))
         let total = await library.reconcileCalls
-        XCTAssertEqual(total - calls, 2, "one running plus one waiting, however many requests came in")
+        XCTAssertEqual(total, calls + 2, "one running plus one waiting, however many requests came in")
     }
 
     func test_twoConsecutiveEmptyScansTellTheScannerToDropItsCache() async {
