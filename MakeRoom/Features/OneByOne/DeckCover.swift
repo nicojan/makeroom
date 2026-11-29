@@ -50,7 +50,9 @@ struct DeckCover: View {
         let id = request.startID
         return DeckRoute(
             canDelete: { deck.outcome(for: .delete, cardID: id) != .refused },
-            decide: { deck.decide($0, for: id) })
+            decide: { deck.decide($0, for: id) },
+            needsWarning: { deck.needsWarning(for: id) },
+            answer: { deck.answer($0, for: id) })
     }
 
     // MARK: Content
@@ -69,7 +71,7 @@ struct DeckCover: View {
                 if let reason = deck.emptyReason { empty(reason) } else { playing(deck) }
             }
         }
-        .sheet(item: Binding(get: { deck.warning }, set: { _ in })) { _ in
+        .sheet(item: Binding(get: { deck.warning }, set: { if $0 == nil { deck.dismissWarning() } })) { _ in
             SharedWarningSheet(
                 onDelete: { deck.answerWarning(.delete) },
                 onKeep: { deck.answerWarning(.keep) },

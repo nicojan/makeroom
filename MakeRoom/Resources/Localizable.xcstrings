@@ -4649,22 +4649,6 @@
         }
       }
     },
-    "It's in the Shared Library. Deleting it removes it for everyone there. Only the person who added it can recover it, and they'll get a notice. Nothing is deleted yet." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "It's in the Shared Library. Deleting it removes it for everyone there. Only the person who added it can recover it, and they'll get a notice. Nothing is deleted yet."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "它在共享圖庫裡。刪除後大家都看不到。只有加入的人能把它救回來，對方也會收到通知。目前還沒有刪除任何東西。"
-          }
-        }
-      }
-    },
     "This deck: %lld on your delete list · %@" : {
       "localizations" : {
         "en" : {
@@ -4677,6 +4661,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "這一輪：%1$lld 個已加入刪除清單 · %2$@"
+          }
+        }
+      }
+    },
+    "It's in the Shared Library. Deleting it removes it for everyone there. Only the person who added it can get it back, and they'll get a notice. Nothing is deleted yet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It's in the Shared Library. Deleting it removes it for everyone there. Only the person who added it can get it back, and they'll get a notice. Nothing is deleted yet."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它在共享圖庫裡。刪除後大家都看不到。只有加入的人能把它救回來，對方也會收到通知。目前還沒有刪除任何東西。"
           }
         }
       }

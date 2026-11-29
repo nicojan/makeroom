@@ -206,19 +206,82 @@ final class DeckModelTests: XCTestCase {
         XCTAssertEqual(act(deck, .skip), .done, "the next card is free again")
     }
 
-    func test_aWarningAnswerCannotLandOnAnotherCard() async {
+    /// The card the warning was for goes away (deleted in Photos) before the sheet is answered, and the next card
+    /// has loaded by then. The answer was for A: it must not decide anything for B.
+    private func deckWithAWarningForACardThatThenVanishes() async -> (AppModel, DeckModel) {
         let app = await makeApp(sharedLibrary)
         let deck = await makeDeck(app)
         loaded(deck)
         act(deck, .delete)
         XCTAssertEqual(deck.warning?.id, "A")
-        // The card the warning was for goes away (deleted in Photos) before it is answered.
         await scanner.queueRemoval(["A"])
         await app.reconcileNow()
         deck.itemsChanged()
+        XCTAssertEqual(deck.current?.id, "B")
+        loaded(deck)
+        return (app, deck)
+    }
+
+    func test_aDeleteAnswerCannotLandOnAnotherCard() async {
+        let (app, deck) = await deckWithAWarningForACardThatThenVanishes()
         deck.answerWarning(.delete)
         XCTAssertTrue(app.deleteList.isEmpty, "the answer was for A, and B must not be deleted by it")
+        XCTAssertEqual(deck.current?.id, "B")
         XCTAssertNil(deck.warning)
+    }
+
+    func test_aKeepAnswerCannotLandOnAnotherCard() async {
+        let (app, deck) = await deckWithAWarningForACardThatThenVanishes()
+        deck.answerWarning(.keep)
+        XCTAssertTrue(app.decisions.keptIDsNewestFirst.isEmpty, "B must not be kept by an answer meant for A")
+        XCTAssertEqual(deck.current?.id, "B")
+    }
+
+    func test_aDontAskAnswerCannotLandOnAnotherCardEither() async {
+        let (app, deck) = await deckWithAWarningForACardThatThenVanishes()
+        deck.answerWarning(.dontAskAgain)
+        XCTAssertTrue(app.deleteList.isEmpty)
+        XCTAssertEqual(act(deck, .delete), .needsWarning, "and the deck was not silenced")
+    }
+
+    func test_aRefusedSwipeEndDoesNotReleaseAnotherCardsClaim() async {
+        let app = await makeApp(library)
+        let deck = await makeDeck(app)
+        loaded(deck)
+        XCTAssertTrue(deck.beginLeaving("A"))
+        XCTAssertEqual(deck.decide(.keep, for: "B", viaSwipe: true), .refused)
+        XCTAssertEqual(deck.leaving, "A", "B's stale swipe must not clear A's claim")
+        XCTAssertEqual(deck.decide(.keep, for: "A", viaSwipe: true), .done)
+        XCTAssertNil(deck.leaving)
+    }
+
+    func test_dismissingTheWarningSheetDecidesNothingAndFreesTheDeck() async {
+        let app = await makeApp(sharedLibrary)
+        let deck = await makeDeck(app)
+        loaded(deck)
+        XCTAssertEqual(act(deck, .delete), .needsWarning)
+        deck.dismissWarning()
+        XCTAssertNil(deck.warning)
+        XCTAssertTrue(app.deleteList.isEmpty)
+        XCTAssertEqual(act(deck, .delete), .needsWarning, "the next Delete asks again")
+        deck.dismissWarning()
+        XCTAssertEqual(act(deck, .skip), .done, "everything works after a dismissal")
+        XCTAssertTrue(deck.canUndo)
+    }
+
+    func test_aWarningInsideSeeItBiggerNeverTouchesTheDecksOwnSheet() async {
+        let app = await makeApp(sharedLibrary)
+        let deck = await makeDeck(app)
+        loaded(deck)
+        XCTAssertTrue(deck.needsWarning(for: "A"))
+        XCTAssertNil(deck.warning, "asking must not raise the deck's sheet")
+        deck.answer(.dontAskAgain, for: "A")
+        XCTAssertEqual(app.deleteList.map(\.id), ["A"])
+        XCTAssertEqual(deck.current?.id, "B")
+        loaded(deck)
+        XCTAssertFalse(deck.needsWarning(for: "B"))
+        deck.answer(.delete, for: "A")  // a late answer for the old card
+        XCTAssertEqual(app.deleteList.map(\.id), ["A"])
     }
 
     // MARK: From a Home row

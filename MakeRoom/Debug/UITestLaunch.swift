@@ -4,7 +4,8 @@ import SwiftUI
 
 /// Launch flags for UI tests. Compiled only into Debug Simulator builds.
 /// `-uitest-reset`, `-uitest-seed photos:videos`, `-uitest-scanner-harness reconcile|delete`,
-/// `-uitest-fail-loads` (every full-size load, card picture and player item fails).
+/// `-uitest-fail-loads` (every full-size load, card picture and player item fails),
+/// `-uitest-shared-others N` (the N largest items read as added by someone else in a Shared Library).
 struct UITestOptions: Equatable {
     var reset = false
     var seed: (photos: Int, videos: Int)?
@@ -12,6 +13,7 @@ struct UITestOptions: Equatable {
     var addLargest: Int?
     var videoShortcut = false
     var failLoads = false
+    var sharedOthers = 0
 
     static func parse(_ args: [String]) -> UITestOptions {
         var options = UITestOptions()
@@ -25,6 +27,9 @@ struct UITestOptions: Equatable {
         }
         options.videoShortcut = args.contains("-uitest-video-shortcut")
         options.failLoads = args.contains("-uitest-fail-loads")
+        if let value = value(after: "-uitest-shared-others", in: args), let count = Int(value), count > 0 {
+            options.sharedOthers = count
+        }
         options.harness = value(after: "-uitest-scanner-harness", in: args)
         return options
     }
@@ -32,6 +37,7 @@ struct UITestOptions: Equatable {
     static func == (lhs: UITestOptions, rhs: UITestOptions) -> Bool {
         lhs.reset == rhs.reset && lhs.harness == rhs.harness && lhs.addLargest == rhs.addLargest
             && lhs.videoShortcut == rhs.videoShortcut && lhs.failLoads == rhs.failLoads
+            && lhs.sharedOthers == rhs.sharedOthers
             && lhs.seed?.photos == rhs.seed?.photos && lhs.seed?.videos == rhs.seed?.videos
     }
 
@@ -39,6 +45,7 @@ struct UITestOptions: Equatable {
     /// `-uitest-add-largest N`: once the first scan finishes, the N largest items go on the delete list.
     @MainActor
     func configure(_ model: AppModel) {
+        if sharedOthers > 0 { model.debugSharedOthers = sharedOthers }
         guard addLargest != nil || videoShortcut else { return }
         let count = addLargest
         let videoShortcut = videoShortcut

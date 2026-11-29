@@ -17,8 +17,9 @@ public struct DeckStep: Hashable, Sendable {
 
 /// A one-by-one pass over a fixed list of cards. Every method returns a new session.
 ///
-/// The UI must call `markingSharedWarningShown()` after it shows the shared-photo sheet; `needsSharedWarning`
-/// stays true until then, and undo does not reset it.
+/// Someone else's shared photo needs the shared-photo warning every time it is about to be deleted. The UI calls
+/// `markingSharedWarningShown()` only when the person chooses "Don't ask again this deck"; from then on
+/// `needsSharedWarning` is false for the rest of the deck, and undo does not switch the warning back on.
 public struct DeckSession: Sendable {
     private struct Entry: Sendable {
         let step: DeckStep
@@ -92,12 +93,13 @@ public struct DeckSession: Sendable {
         return next == cursor ? self : moved(to: next, history: history)
     }
 
-    /// True until the warning has been shown once in this deck, for someone else's shared photo.
-    public func needsSharedWarning(for item: LibraryItem, dontAskThisDeck: Bool) -> Bool {
-        item.scope == .sharedOthers && !dontAskThisDeck && !hasWarnedShared
+    /// True for someone else's shared photo, until the warning has been switched off for this deck.
+    public func needsSharedWarning(for item: LibraryItem) -> Bool {
+        item.scope == .sharedOthers && !hasWarnedShared
     }
 
-    /// Record that the shared-photo warning was shown. Undo does not clear it.
+    /// Switch the shared-photo warning off for the rest of this deck ("Don't ask again this deck"). Undo does not
+    /// clear it.
     public func markingSharedWarningShown() -> DeckSession {
         DeckSession(cards: cards, cursor: cursor, history: history, hasWarnedShared: true)
     }

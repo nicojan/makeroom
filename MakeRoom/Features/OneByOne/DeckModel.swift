@@ -136,7 +136,7 @@ final class DeckModel {
         if leaving == nil && viaSwipe { return .refused }
         if action == .delete {
             guard phase == .loaded else { return .refused }
-            if session.needsSharedWarning(for: card, dontAskThisDeck: false) { return .needsWarning }
+            if session.needsSharedWarning(for: card) { return .needsWarning }
         }
         return .done
     }
@@ -152,7 +152,8 @@ final class DeckModel {
     @discardableResult
     func decide(_ action: CardAction, for cardID: String, viaSwipe: Bool = false) -> Outcome {
         let result = outcome(for: action, cardID: cardID, viaSwipe: viaSwipe)
-        if viaSwipe, result != .done { leaving = nil }
+        // A refused swipe end releases only its own claim, never another card's.
+        if viaSwipe, result != .done, leaving == cardID { leaving = nil }
         switch result {
         case .done: apply(action)
         case .needsWarning:
@@ -163,11 +164,29 @@ final class DeckModel {
         return result
     }
 
-    /// The warning sheet's answers. An answer for a card that is no longer on screen decides nothing.
+    /// Whether Delete on this card must ask first, without raising the deck's own sheet. "See it bigger" asks inside
+    /// the Preview, because a sheet cannot open under a cover that is closing.
+    func needsWarning(for cardID: String) -> Bool {
+        guard let session, let card = session.current, stage == .playing, card.id == cardID, warning == nil,
+              leaving == nil, phase == .loaded
+        else { return false }
+        return session.needsSharedWarning(for: card)
+    }
+
+    /// The deck's own sheet was closed some other way than answering it (swiping it down, a system dismissal).
+    /// Nothing is decided and nothing is switched off: the next Delete asks again.
+    func dismissWarning() { warning = nil }
+
+    /// The deck's own warning sheet's answers.
     func answerWarning(_ answer: WarningAnswer) {
-        let asked = warning
+        guard let asked = warning else { return }
         warning = nil
-        guard let asked, let session, current?.id == asked.id else { return }
+        self.answer(answer, for: asked.id)
+    }
+
+    /// An answer for one card. An answer for a card that is no longer on screen decides nothing.
+    func answer(_ answer: WarningAnswer, for cardID: String) {
+        guard current?.id == cardID, stage == .playing, let session else { return }
         switch answer {
         case .delete: apply(.delete)
         case .keep: apply(.keep)

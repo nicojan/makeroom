@@ -23,6 +23,9 @@ struct PreviewRequest: Identifiable, Equatable {
 struct DeckRoute {
     let canDelete: () -> Bool
     let decide: (CardAction) -> DeckModel.Outcome
+    /// Whether Delete must ask about the Shared Library first. The Preview asks itself, in its own sheet.
+    let needsWarning: () -> Bool
+    let answer: (WarningAnswer) -> Void
 }
 
 /// Look closer: one item full screen, paging sideways through the list. Keep and Delete are buttons here, never
@@ -36,6 +39,7 @@ struct PreviewPager: View {
     @Environment(AppModel.self) private var model
     @State private var currentID: String?
     @State private var showingInfo = false
+    @State private var showingWarning = false
 
     private var items: [LibraryItem] { request.items }
     private var current: LibraryItem? {
@@ -54,6 +58,11 @@ struct PreviewPager: View {
         .accessibilityIdentifier(AXID.previewScreen)
         .sheet(isPresented: $showingInfo) {
             if let current { ItemInfo(item: current, contributorsKnown: model.contributorsKnown).presentationDetents([.medium, .large]) }
+        }
+        .sheet(isPresented: $showingWarning) {
+            // Closing it some other way decides nothing; Delete asks again.
+            SharedWarningSheet(
+                onDelete: { answer(.delete) }, onKeep: { answer(.keep) }, onDontAsk: { answer(.dontAskAgain) })
         }
         .onAppear { if currentID == nil { currentID = request.startID } }
     }
@@ -137,7 +146,11 @@ struct PreviewPager: View {
         Button {
             if let deck {
                 // Through the deck: it may ask about the Shared Library first, and it moves to the next card.
-                if deck.decide(.delete) != .refused { onClose() }
+                if deck.needsWarning() {
+                    showingWarning = true
+                } else if deck.decide(.delete) != .refused {
+                    onClose()
+                }
             } else if let item {
                 model.toggleOnListFromViewer(item.id)
             }
@@ -158,6 +171,13 @@ struct PreviewPager: View {
         .accessibilityHint(onList ? Text("Takes it off your delete list") : Text("Adds it to your delete list. Nothing is deleted yet."))
         .accessibilityAddTraits(onList ? .isSelected : [])
         .accessibilityIdentifier(AXID.previewDelete)
+    }
+
+    /// The Preview's own warning sheet was answered: the deck decides, and the Preview closes on the next card.
+    private func answer(_ answer: WarningAnswer) {
+        showingWarning = false
+        deck?.answer(answer)
+        onClose()
     }
 
     /// After Keep the viewer moves on to the next item, or closes when that was the last one.

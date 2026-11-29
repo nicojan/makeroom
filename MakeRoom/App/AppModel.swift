@@ -42,6 +42,12 @@ final class AppModel {
     /// A deck Home asked One by one to open. One by one takes it with `takePendingDeck()`.
     private(set) var pendingDeck: DeckKind?
 
+    #if DEBUG && targetEnvironment(simulator)
+    /// `-uitest-shared-others N`: the N largest items read as someone else's in a Shared Library, and the app
+    /// knows who added what. Debug Simulator builds only; compiled out of Release and SizesOnly.
+    @ObservationIgnored var debugSharedOthers = 0
+    #endif
+
     /// Runs once, after the first scan or reconcile finishes. Debug builds use it for UI test setup.
     @ObservationIgnored var afterFirstScan: (@MainActor (AppModel) -> Void)?
 
@@ -142,7 +148,7 @@ final class AppModel {
         settings = await load(settingsStore, name: Self.settingsName, fallback: AppSettings())
         storesLoaded = true
         let cached = await scanner.cached()
-        contributorsKnown = await scanner.contributorsKnown()
+        contributorsKnown = await knownContributors()
         itemsByID = Dictionary(cached.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         refreshItems()
         await beginScanning(hasCache: !cached.isEmpty)
@@ -276,7 +282,7 @@ final class AppModel {
         if isFull { scan = (scan.done, scan.total, false) }
         requestWins()
         guard finished else { return }
-        contributorsKnown = await scanner.contributorsKnown()
+        contributorsKnown = await knownContributors()
         // A full scan found nothing over a cache that had items. The scanner owns the rule (Ruling 29): it counts
         // consecutive empty full scans across every run it completes, including runs this side stopped reading,
         // and drops its cache only after two in a row with nothing in between. The library is treated as empty
@@ -313,8 +319,20 @@ final class AppModel {
 
     // MARK: Derived state
 
+    private func knownContributors() async -> Bool {
+        let real = await scanner.contributorsKnown()
+        #if DEBUG && targetEnvironment(simulator)
+        return real || debugSharedOthers > 0
+        #else
+        return real
+        #endif
+    }
+
     private func refreshItems() {
         items = Array(itemsByID.values)
+        #if DEBUG && targetEnvironment(simulator)
+        items = Self.applyingSharedOthers(items, count: debugSharedOthers)
+        #endif
         presentIDs = Set(items.flatMap(\.memberIDs))
         itemsVersion += 1
         summary = Counting.summarize(items, role: settings.role)
@@ -328,6 +346,23 @@ final class AppModel {
         refreshList()
         requestWins()
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+    private static func applyingSharedOthers(_ items: [LibraryItem], count: Int) -> [LibraryItem] {
+        guard count > 0 else { return items }
+        let chosen = Set(items.sorted { $0.primaryBytes != $1.primaryBytes ? $0.primaryBytes > $1.primaryBytes : $0.id < $1.id }
+            .prefix(count).map(\.id))
+        return items.map { item in
+            guard chosen.contains(item.id) else { return item }
+            return LibraryItem(
+                id: item.id, memberIDs: item.memberIDs, kind: item.kind, traits: item.traits, isFavorite: item.isFavorite,
+                hasEdits: item.hasEdits, isHidden: item.isHidden, created: item.created, duration: item.duration,
+                pixelWidth: item.pixelWidth, pixelHeight: item.pixelHeight, primaryBytes: item.primaryBytes,
+                allResourcesBytes: item.allResourcesBytes, sizeKnown: item.sizeKnown, scope: .sharedOthers,
+                isLocal: item.isLocal)
+        }
+    }
+    #endif
 
     private func refreshList() {
         deleteList = DeletePlanner.listedItems(decisions: decisions) { [itemsByID] in itemsByID[$0] }

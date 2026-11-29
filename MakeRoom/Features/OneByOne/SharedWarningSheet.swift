@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Shown once per deck, the first time Delete is chosen for a Shared Library item someone else added.
-/// It has to be answered: closing it by accident must not turn a later tap into a silent delete.
+/// Shown each time Delete is chosen for a Shared Library item someone else added, until the person picks
+/// "Don't ask again this deck". Closing it decides nothing: the next Delete asks again.
 struct SharedWarningSheet: View {
     let onDelete: () -> Void
     let onKeep: () -> Void
@@ -10,7 +10,7 @@ struct SharedWarningSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Someone else added this one").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            Text("It's in the Shared Library. Deleting it removes it for everyone there. Only the person who added it can recover it, and they'll get a notice. Nothing is deleted yet.")
+            Text("It's in the Shared Library. Deleting it removes it for everyone there. Only the person who added it can get it back, and they'll get a notice. Nothing is deleted yet.")
                 .font(.body)
             Button(action: onDelete) {
                 Text("Delete").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
@@ -29,7 +29,7 @@ struct SharedWarningSheet: View {
         }
         .padding(24)
         .presentationDetents([.medium, .large])
-        .interactiveDismissDisabled()
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AXID.deckSharedWarning)
     }
 }
