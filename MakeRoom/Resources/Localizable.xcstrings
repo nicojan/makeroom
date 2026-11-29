@@ -295,18 +295,34 @@
         }
       }
     },
-    "Picture of the question your iPhone will ask. The top choice, Allow Full Access, is the one to tap." : {
+    "Photo access is turned off by a Screen Time or device setting." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Picture of the question your iPhone will ask. The top choice, Allow Full Access, is the one to tap."
+            "value" : "Photo access is turned off by a Screen Time or device setting."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iPhone 將會詢問的畫面示意圖。最上面的「允許完整取用權」就是要點的選項。"
+            "value" : "照片取用權被「螢幕使用時間」或裝置設定關閉了。"
+          }
+        }
+      }
+    },
+    "Picture of the question your iPhone will ask. Allow Full Access, the one with the box around it, is the one to tap." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picture of the question your iPhone will ask. Allow Full Access, the one with the box around it, is the one to tap."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 將會詢問的畫面示意圖。要點的是「允許完整取用權」，也就是有框起來的那一個。"
           }
         }
       }
@@ -375,18 +391,34 @@
         }
       }
     },
-    "To find the biggest photos and videos, it needs to see all of them. Open Settings, tap Photos, then choose Full Access." : {
+    "This is only a picture." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To find the biggest photos and videos, it needs to see all of them. Open Settings, tap Photos, then choose Full Access."
+            "value" : "This is only a picture."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要找出最大的照片和影片，必須看得到全部的照片。請打開「設定」，點「照片」，再選擇「完整取用權」。"
+            "value" : "這只是示意圖"
+          }
+        }
+      }
+    },
+    "To find your biggest photos and videos, Make Room needs to see all of them. Open Settings, tap Photos, then choose Full Access." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To find your biggest photos and videos, Make Room needs to see all of them. Open Settings, tap Photos, then choose Full Access."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要找出你最大的照片和影片，Make Room 必須看得到全部的照片。請打開「設定」，點「照片」，再選擇「完整取用權」。"
           }
         }
       }

@@ -5,6 +5,16 @@ struct AccessHelpView: View {
     let access: AccessState
     @Environment(\.openURL) private var openURL
 
+    private var headline: LocalizedStringKey {
+        access == .limited ? "Make Room can only see some of your photos" : "Make Room can’t see your photos"
+    }
+
+    private var explanation: LocalizedStringKey {
+        access == .restricted
+            ? "Photo access is turned off by a Screen Time or device setting."
+            : "To find your biggest photos and videos, Make Room needs to see all of them. Open Settings, tap Photos, then choose Full Access."
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             Spacer()
@@ -12,10 +22,10 @@ struct AccessHelpView: View {
                 .font(.system(size: 44))
                 .foregroundStyle(Color.accentColor)
                 .accessibilityHidden(true)
-            Text(access == .limited ? "Make Room can only see some of your photos" : "Make Room can’t see your photos")
+            Text(headline)
                 .font(.title.bold())
                 .accessibilityAddTraits(.isHeader)
-            Text("To find the biggest photos and videos, it needs to see all of them. Open Settings, tap Photos, then choose Full Access.")
+            Text(explanation)
                 .font(.body)
             Spacer()
             Button {

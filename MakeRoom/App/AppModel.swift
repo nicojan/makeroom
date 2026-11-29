@@ -5,7 +5,7 @@ import Photos
 import UIKit
 import struct MakeRoomCore.LibraryItem
 
-enum AccessState: Equatable { case notDetermined, full, limited, denied }
+enum AccessState: Equatable { case notDetermined, full, limited, denied, restricted }
 
 /// Everything the screens read and change: the library, the user's decisions, settings, and the scan.
 @Observable @MainActor
@@ -93,6 +93,7 @@ final class AppModel {
         case .authorized: .full
         case .limited: .limited
         case .notDetermined: .notDetermined
+        case .restricted: .restricted
         default: .denied
         }
     }
@@ -124,8 +125,14 @@ final class AppModel {
     func appDidBecomeActive() {
         guard started else { return }
         // The user may have changed the Photos permission in Settings while the app was away.
+        let before = access
         access = Self.accessState(authorization())
-        if access == .full || access == .limited { scheduleReconcile() }
+        if access == .full, before != .full {
+            // Access was just granted in Settings: start the scan and the library observer like a first grant.
+            Task { await beginScanning(hasCache: !itemsByID.isEmpty) }
+        } else if access == .full || access == .limited {
+            scheduleReconcile()
+        }
     }
 
     /// Called when the app leaves the foreground: nothing should wait on the debounce.

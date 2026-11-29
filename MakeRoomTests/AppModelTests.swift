@@ -256,6 +256,29 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.access, .denied)
     }
 
+    func test_grantingFullAccessInSettingsStartsTheScan() async throws {
+        let status = StatusBox(.notDetermined)
+        let library = FakeLibrary(items)
+        let model = AppModel(scanner: library, deleter: FakeDeleter(library: library, mode: .succeed),
+                             storeDirectory: directory, authorization: { status.value },
+                             requestAuthorization: { status.value }, watchesLibrary: false)
+        await model.start()
+        XCTAssertEqual(model.access, .notDetermined)
+        XCTAssertTrue(model.items.isEmpty)
+        status.value = .authorized
+        model.appDidBecomeActive()
+        XCTAssertEqual(model.access, .full)
+        let deadline = Date().addingTimeInterval(5)
+        while model.items.isEmpty, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(model.items.count, items.count, "returning from Settings with Full access must scan")
+    }
+
+    func test_restrictedAccessIsItsOwnState() async {
+        let library = FakeLibrary(items)
+        let model = makeModel(library, status: .restricted)
+        XCTAssertEqual(model.access, .restricted)
+    }
+
     func test_unreadableStoreIsMovedAsideNotWiped() async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let bad = directory.appending(path: "decisions.json")

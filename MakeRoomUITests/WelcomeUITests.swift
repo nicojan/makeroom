@@ -1,14 +1,28 @@
 import XCTest
 
-/// Each test resets the Photos permission so the real system prompt appears.
+/// Each test resets the Photos permission so the real system prompt appears, and gives access back in
+/// tearDown so the other UI test classes (which need it) do not depend on the order the classes run in.
+@MainActor
 final class WelcomeUITests: XCTestCase {
-    @MainActor private var springboard: XCUIApplication { XCUIApplication(bundleIdentifier: "com.apple.springboard") }
+    private var springboard: XCUIApplication { XCUIApplication(bundleIdentifier: "com.apple.springboard") }
+
+    /// Set when our own code tapped the intended prompt button, so a pass cannot come from XCTest's
+    /// default interruption handler (which denies by itself).
+    private final class TapRecord { var tapped = false }
 
     override func setUp() {
         continueAfterFailure = false
     }
 
-    @MainActor
+    /// Registers the clean-up that gives Photos access back; call it first in every test.
+    private func restoreAccessWhenDone() {
+        addTeardownBlock { [self] in
+            let app = launchFresh()
+            _ = continueAndAnswer(app, with: "Allow Full Access")
+            app.terminate()
+        }
+    }
+
     private func launchFresh() -> XCUIApplication {
         let app = XCUIApplication()
         app.resetAuthorizationStatus(for: .photos)
@@ -18,39 +32,33 @@ final class WelcomeUITests: XCTestCase {
     }
 
     /// Taps Continue and answers the system prompt with `label`. The monitor covers the case where XCTest
-    /// meets the alert while the tap is still in flight (its default handler would answer "Don’t Allow").
-    @MainActor
-    private func continueAndAnswer(_ app: XCUIApplication, with label: String) {
+    /// meets the alert while the tap is still in flight; the fallback taps it directly. Returns whether
+    /// one of the two really tapped `label`.
+    private func continueAndAnswer(_ app: XCUIApplication, with label: String) -> Bool {
+        let record = TapRecord()
         let monitor = addUIInterruptionMonitor(withDescription: "Photos prompt") { alert in
-            let choice = alert.buttons[label]
+            let choice = alert.buttons[label].firstMatch
             guard choice.exists else { return false }
             choice.tap()
+            record.tapped = true
             return true
         }
         defer { removeUIInterruptionMonitor(monitor) }
         let button = app.buttons["welcome.continue"]
         XCTAssertTrue(button.waitForExistence(timeout: 20))
         button.tap()
-        // Usually the monitor answers during the tap. If not, answer the alert directly.
-        let choice = springboard.alerts.buttons[label].firstMatch
-        if choice.waitForExistence(timeout: 3) { choice.tap() }
-    }
-
-    @MainActor
-    private func systemButton(_ label: String) -> XCUIElement {
-        let candidates = [springboard.alerts.buttons[label].firstMatch, springboard.buttons[label].firstMatch]
-        let deadline = Date().addingTimeInterval(20)
-        while Date() < deadline {
-            if let hit = candidates.first(where: { $0.exists }) { return hit }
-            Thread.sleep(forTimeInterval: 0.3)
+        if !record.tapped {
+            let choice = springboard.alerts.buttons[label].firstMatch
+            if choice.waitForExistence(timeout: 3) {
+                choice.tap()
+                record.tapped = true
+            }
         }
-        let seen = springboard.buttons.allElementsBoundByIndex.map(\.label)
-        XCTFail("No system button \(label). Seen: \(seen)\n\(springboard.debugDescription)")
-        return candidates[0]
+        return record.tapped
     }
 
-    @MainActor
     func testFirstRunShowsWelcomeAndPrivacyLine() {
+        restoreAccessWhenDone()
         let app = launchFresh()
         XCTAssertTrue(app.otherElements["screen.welcome"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts["Your photos stay on your iPhone. Nothing is sent anywhere."].exists)
@@ -60,17 +68,18 @@ final class WelcomeUITests: XCTestCase {
         XCTAssertFalse(app.tabBars.buttons["Home"].exists)
     }
 
-    @MainActor
     func testAllowFullAccessLeadsToHome() {
+        restoreAccessWhenDone()
         let app = launchFresh()
-        continueAndAnswer(app, with: "Allow Full Access")
+        XCTAssertTrue(continueAndAnswer(app, with: "Allow Full Access"), "the test must tap Allow Full Access itself")
         XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 30))
+        XCTAssertFalse(app.buttons["Open Settings"].exists)
     }
 
-    @MainActor
     func testDontAllowShowsOpenSettings() {
+        restoreAccessWhenDone()
         let app = launchFresh()
-        continueAndAnswer(app, with: "Don’t Allow")
+        XCTAssertTrue(continueAndAnswer(app, with: "Don’t Allow"), "the test must tap Don’t Allow itself")
         XCTAssertTrue(app.buttons["Open Settings"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.tabBars.buttons["Home"].exists)
     }

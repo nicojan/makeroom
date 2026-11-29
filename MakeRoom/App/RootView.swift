@@ -11,7 +11,7 @@ struct RootView: View {
             switch model.access {
             case .full: tabs
             case .notDetermined: WelcomeView()
-            case .limited, .denied: AccessHelpView(access: model.access)
+            case .limited, .denied, .restricted: AccessHelpView(access: model.access)
             }
         }
         .task { await model.start() }
