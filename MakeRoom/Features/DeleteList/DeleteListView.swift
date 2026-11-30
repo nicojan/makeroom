@@ -33,12 +33,8 @@ private struct DeleteListScreen: View {
     @State private var filter: CalloutKind?
     @State private var preview: PreviewRequest?
 
-    private var busy: Bool {
-        switch flow.phase {
-        case .checking, .moving: true
-        default: false
-        }
-    }
+    /// Only the wait for iOS's own alert holds the person here. Checking only reads, and a stalled move can be left.
+    private var busy: Bool { flow.phase == .moving }
 
     var body: some View {
         NavigationStack {
@@ -59,7 +55,7 @@ private struct DeleteListScreen: View {
         .interactiveDismissDisabled(busy)
         .sheet(isPresented: confirmationShown) {
             if case .confirming(let plan) = flow.phase {
-                ConfirmSheet(plan: plan, onMove: { Task { await flow.confirmMove() } }, onCancel: flow.cancelConfirmation)
+                ConfirmSheet(plan: plan, contributorsKnown: app.contributorsKnown, onMove: { Task { await flow.confirmMove() } }, onCancel: flow.cancelConfirmation)
             }
         }
         .fullScreenCover(item: $preview) { request in
@@ -91,11 +87,16 @@ private struct DeleteListScreen: View {
                 title: "Moving to Recently Deleted…",
                 detail: "iOS will ask you to confirm. Nothing moves until you say yes there.",
                 identifier: AXID.deleteListMoving)
+        case .stalled:
+            DeleteProgressPanel(
+                title: "iOS has not answered yet",
+                detail: "You can close this screen. If nothing changes, close Make Room and open it again.",
+                identifier: AXID.deleteListStalled, showsSpinner: false)
         case .failed(let failure):
             DeleteFailedView(
                 failure: failure, onSmallerGroups: { Task { await flow.retrySmaller() } }, onBack: flow.backToList)
         case .done(let done):
-            DoneView(done: done) { dismiss() }
+            DoneView(done: done, contributorsKnown: app.contributorsKnown) { dismiss() }
         }
     }
 }
@@ -151,7 +152,7 @@ private struct ListContent: View {
                 .font(.title3.bold())
                 .accessibilityIdentifier(AXID.deleteListHeader)
             ForEach(callouts) { callout in
-                CalloutButton(callout: callout, isOn: callout.kind == active) {
+                CalloutButton(callout: callout, contributorsKnown: app.contributorsKnown, isOn: callout.kind == active) {
                     filter = callout.kind == active ? nil : callout.kind
                 }
             }

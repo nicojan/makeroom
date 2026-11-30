@@ -1081,22 +1081,6 @@
         }
       }
     },
-    "Still uses space until emptied" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Still uses space until emptied"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "清空之前仍然佔用空間"
-          }
-        }
-      }
-    },
     "How to empty" : {
       "localizations" : {
         "en" : {
@@ -1487,22 +1471,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "其他建議"
-          }
-        }
-      }
-    },
-    "Includes %@ in Recently Deleted" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Includes %@ in Recently Deleted"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "包含「最近刪除」裡的 %@"
           }
         }
       }
@@ -2809,7 +2777,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%@ (%lld size unknown)"
+                  "value" : "%@ (%lld sizes unknown)"
                 }
               }
             }
@@ -5340,22 +5308,6 @@
         }
       }
     },
-    "You can get them back in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied (items others added: when they empty it, or after 30 days)." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You can get them back in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied (items others added: when they empty it, or after 30 days)."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "這些項目在「照片」裡 30 天內都能救回來。清空「最近刪除」之後，你的 iCloud 空間才會回來（其他人加入的項目：等對方清空，或 30 天後）。"
-          }
-        }
-      }
-    },
     "iOS will ask you %lld times. Tap Delete each time to move everything." : {
       "localizations" : {
         "en" : {
@@ -6310,7 +6262,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "有 %lld 個項目的大小不明。"
+                  "value" : "有 %lld 個項目無法得知大小。"
                 }
               }
             }
@@ -6344,7 +6296,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "有 %lld 個項目的大小不明，上面的大小沒有把它們算進去。"
+                  "value" : "有 %lld 個項目無法得知大小，上面的大小沒有把它們算進去。"
                 }
               }
             }
@@ -6398,6 +6350,254 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Delete list: %lld items · size unknown" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Delete list: %lld item · size unknown"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Delete list: %lld items · size unknown"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "刪除清單：%lld 個項目 · 無法得知大小"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld are in the Shared Library. If someone else added them, they stay in their Recently Deleted." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld is in the Shared Library. If someone else added it, it stays in their Recently Deleted."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld are in the Shared Library. If someone else added them, they stay in their Recently Deleted."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 個在共享圖庫裡。如果是其他人加入的，會留在對方的「最近刪除」裡。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld in the Shared Library" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld in the Shared Library"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld in the Shared Library"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 個在共享圖庫裡"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "If someone else added any of the Shared Library items, those stay in their Recently Deleted until they empty it, or for 30 days." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If someone else added any of the Shared Library items, those stay in their Recently Deleted until they empty it, or for 30 days."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共享圖庫的項目如果是其他人加入的，會留在對方的「最近刪除」裡，直到對方清空，或滿 30 天。"
+          }
+        }
+      }
+    },
+    "This includes bursts, so iOS will ask about %lld photos." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This includes bursts, so iOS will ask about %lld photo."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This includes bursts, so iOS will ask about %lld photos."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "這裡面有連拍照片，所以 iOS 會詢問 %lld 張照片。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "iOS has not answered yet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS has not answered yet"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS 還沒有回應"
+          }
+        }
+      }
+    },
+    "You can close this screen. If nothing changes, close Make Room and open it again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can close this screen. If nothing changes, close Make Room and open it again."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你可以關閉這個畫面。如果一直沒有變化，請關閉 Make Room，再重新打開。"
+          }
+        }
+      }
+    },
+    "Includes up to %@ in Recently Deleted" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Includes up to %@ in Recently Deleted"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最多包含「最近刪除」裡的 %@"
+          }
+        }
+      }
+    },
+    "If you haven't emptied Recently Deleted yet, this still uses space." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you haven't emptied Recently Deleted yet, this still uses space."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果你還沒清空「最近刪除」，這些項目仍會佔用空間。"
+          }
+        }
+      }
+    },
+    "This one is in the Shared Library" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This one is in the Shared Library"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這個項目在共享圖庫裡"
+          }
+        }
+      }
+    },
+    "It's in the Shared Library. If someone else added it, deleting it removes it for everyone there. Only the person who added it can get it back, and they'll get a notice. Nothing is deleted yet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It's in the Shared Library. If someone else added it, deleting it removes it for everyone there. Only the person who added it can get it back, and they'll get a notice. Nothing is deleted yet."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它在共享圖庫裡。如果是其他人加入的，刪除後大家都看不到。只有加入的人能把它救回來，對方也會收到通知。目前還沒有刪除任何東西。"
           }
         }
       }

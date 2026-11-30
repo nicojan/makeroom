@@ -5,10 +5,11 @@ struct DeleteProgressPanel: View {
     let title: LocalizedStringKey
     var detail: LocalizedStringKey?
     let identifier: String
+    var showsSpinner = true
 
     var body: some View {
         VStack(spacing: 16) {
-            ProgressView()
+            if showsSpinner { ProgressView() }
             Text(title).font(.title3.bold()).multilineTextAlignment(.center)
             if let detail { Text(detail).font(.body).multilineTextAlignment(.center) }
         }

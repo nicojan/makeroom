@@ -18,6 +18,12 @@ final class DeleteFlow {
         let isRetry: Bool
         /// Listed items whose size the library could not tell. Their bytes are in no total.
         let unknownSizes: Int
+
+        /// How many photos iOS will name in its own alert: every id sent, burst frames included. Nil when no listed
+        /// item is a burst, because then it equals the item count the sheet already shows.
+        var burstPhotoCount: Int? {
+            listed.contains { $0.memberIDs.count > 1 } ? listed.reduce(0) { $0 + $1.memberIDs.count } : nil
+        }
     }
 
     struct Done: Equatable {
@@ -48,6 +54,8 @@ final class DeleteFlow {
         case checking
         case confirming(Plan)
         case moving
+        /// iOS has not answered for a long time. The move may still finish; if it does, the phase moves on.
+        case stalled
         case failed(Failure)
         case done(Done)
     }
@@ -59,17 +67,25 @@ final class DeleteFlow {
     @ObservationIgnored private let app: AppModel
     @ObservationIgnored private let maxPerRequest: Int
     @ObservationIgnored private let albumLookup: ([String]) async -> [String: Int]
+    /// Which of these ids the library can still fetch. An instant lookup by id; it never waits for a scan.
+    @ObservationIgnored private let existence: ([String]) async -> Set<String>
+    @ObservationIgnored private let stallAfter: Duration
+    @ObservationIgnored private var watchdog: Task<Void, Never>?
     /// What has really left the library since the person last tapped Delete on the list.
     @ObservationIgnored private var movedThisRound: [LibraryItem] = []
 
     init(
         app: AppModel,
         maxPerRequest: Int = DeletePlanner.maxPerRequest,
-        albumCounts: @escaping ([String]) async -> [String: Int] = DeleteFlow.photoKitAlbumCounts
+        stallAfter: Duration = .seconds(60),
+        albumCounts: @escaping ([String]) async -> [String: Int] = DeleteFlow.photoKitAlbumCounts,
+        existence: @escaping ([String]) async -> Set<String> = { PhotoDeleter.existing(among: $0) }
     ) {
         self.app = app
         self.maxPerRequest = maxPerRequest
+        self.stallAfter = stallAfter
         albumLookup = albumCounts
+        self.existence = existence
     }
 
     // MARK: List
@@ -89,6 +105,8 @@ final class DeleteFlow {
     /// Delete was tapped. Recomputes everything from the library as it is now, then asks in the app.
     func begin() async {
         guard phase == .list else { return }
+        // An earlier request is still waiting on iOS: do not send a second one for the same items.
+        guard !app.moveInFlight else { phase = .stalled; return }
         movedThisRound = []
         await prepare(only: nil, maxPerRequest: maxPerRequest, isRetry: false)
     }
@@ -108,9 +126,10 @@ final class DeleteFlow {
 
     private func prepare(only candidates: Set<String>?, maxPerRequest: Int, isRetry: Bool) async {
         phase = .checking
-        let existing = await app.freshExistingIDs()
-        let listed = DeletePlanner.listedItems(decisions: app.decisions) { app.item(id: $0) }
-            .filter { Self.isPresent($0, in: existing) && (candidates?.contains($0.id) ?? true) }
+        let candidatesListed = DeletePlanner.listedItems(decisions: app.decisions) { app.item(id: $0) }
+            .filter { candidates?.contains($0.id) ?? true }
+        let existing = await existence(candidatesListed.flatMap(\.memberIDs))
+        let listed = candidatesListed.filter { Self.isPresent($0, in: existing) }
         guard !listed.isEmpty else {
             phase = movedThisRound.isEmpty ? .list : .done(doneSummary())
             return
@@ -129,9 +148,11 @@ final class DeleteFlow {
     func confirmMove() async {
         guard case .confirming(let plan) = phase else { return }
         phase = .moving
+        startWatchdog()
         let outcome = await app.moveToRecentlyDeleted(plan.listed, maxPerRequest: plan.maxPerRequest)
+        watchdog?.cancel()
         // Ask the library what is really gone instead of believing the outcome.
-        let existing = await app.freshExistingIDs()
+        let existing = await existence(plan.listed.flatMap(\.memberIDs))
         let stayed = plan.listed.filter { Self.isPresent($0, in: existing) }
         let gone = plan.listed.filter { !Self.isPresent($0, in: existing) }
         // Reported as moved but still in the library: never lose them from the list.
@@ -141,6 +162,17 @@ final class DeleteFlow {
         let known = Set(movedThisRound.map(\.id))
         movedThisRound += gone.filter { !known.contains($0.id) }
         conclude(outcome, plan: plan, stayed: stayed, goneThisRun: gone.count)
+    }
+
+    /// If iOS has not answered after `stallAfter`, say so and let the person leave. The move itself is not cancelled.
+    private func startWatchdog() {
+        watchdog?.cancel()
+        let wait = stallAfter
+        watchdog = Task { [weak self] in
+            try? await Task.sleep(for: wait)
+            guard !Task.isCancelled, let self, phase == .moving else { return }
+            phase = .stalled
+        }
     }
 
     private func conclude(_ outcome: DeleteOutcome, plan: Plan, stayed: [LibraryItem], goneThisRun: Int) {

@@ -11,6 +11,8 @@ private enum Step: Equatable {
     case lie
     /// Removes only the first id, and says it all worked.
     case halfLie
+    /// Waits (as iOS's alert does) until `release()`, then removes the ids.
+    case hold
 }
 
 /// A library in memory that is both the scanner and the deleter, so what is deleted is what the scanner then reports.
@@ -20,6 +22,9 @@ private actor FlowLibrary: LibraryScanning, AssetDeleting {
     private var script: [Step]
     private(set) var calls: [[String]] = []
     private(set) var fullScans = 0
+    private var held: CheckedContinuation<Void, Never>?
+    private var reconcileHeld: CheckedContinuation<Void, Never>?
+    private var blocksReconcile = false
 
     init(_ items: [LibraryItem], script: [Step] = []) {
         self.items = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
@@ -32,6 +37,13 @@ private actor FlowLibrary: LibraryScanning, AssetDeleting {
         gone += ids
     }
 
+    /// Lets a `.hold` step finish.
+    func release() { held?.resume(); held = nil }
+
+    /// From now on a reconcile waits, like one queued behind a first full scan, until `unblockReconcile()`.
+    func blockReconciles() { blocksReconcile = true }
+    func unblockReconcile() { blocksReconcile = false; reconcileHeld?.resume(); reconcileHeld = nil }
+
     func setScript(_ script: [Step]) { self.script = script }
 
     func cached() async -> [LibraryItem] { Array(items.values) }
@@ -40,6 +52,7 @@ private actor FlowLibrary: LibraryScanning, AssetDeleting {
         return AsyncStream { $0.finish() }
     }
     func reconcile() async -> AsyncStream<ScanEvent> {
+        if blocksReconcile { await withCheckedContinuation { reconcileHeld = $0 } }
         let removed = gone
         gone = []
         return AsyncStream { continuation in
@@ -61,6 +74,9 @@ private actor FlowLibrary: LibraryScanning, AssetDeleting {
         case .fail(let message): throw .failed(message)
         case .lie: break
         case .halfLie: remove(Array(ids.prefix(1)))
+        case .hold:
+            await withCheckedContinuation { held = $0 }
+            remove(ids)
         }
     }
 
@@ -120,10 +136,19 @@ final class DeleteFlowTests: XCTestCase {
     }
 
     private func makeFlow(_ app: AppModel, maxPerRequest: Int = DeletePlanner.maxPerRequest,
-                          albums: [String: Int] = [:]) -> DeleteFlow {
-        DeleteFlow(app: app, maxPerRequest: maxPerRequest) { ids in
-            Dictionary(uniqueKeysWithValues: ids.map { ($0, albums[$0] ?? 0) })
-        }
+                          albums: [String: Int] = [:], stallAfter: Duration = .seconds(60)) -> DeleteFlow {
+        let library = library!
+        return DeleteFlow(
+            app: app, maxPerRequest: maxPerRequest, stallAfter: stallAfter,
+            albumCounts: { ids in Dictionary(uniqueKeysWithValues: ids.map { ($0, albums[$0] ?? 0) }) },
+            existence: { ids in
+                let all = await library.existingIDs() ?? []
+                return Set(ids).intersection(all)
+            })
+    }
+
+    private func waitUntil(_ condition: @MainActor () -> Bool) async {
+        for _ in 0..<200 where !condition() { try? await Task.sleep(for: .milliseconds(20)) }
     }
 
     private func plan(_ flow: DeleteFlow, file: StaticString = #filePath, line: UInt = #line) -> DeleteFlow.Plan? {
@@ -423,5 +448,66 @@ final class DeleteFlowTests: XCTestCase {
         XCTAssertEqual(app.deleteList.map(\.id), ["B"])
         XCTAssertEqual(app.keptCount, 0, "Keep it on the list only takes the item off")
         XCTAssertNil(app.decisions.decision(for: "A"))
+    }
+
+    // MARK: Final fix F5: bursts
+
+    func test_planCountsEveryBurstFrameForTheIOSAlert() async {
+        let app = await makeApp([burst("X", frames: 30, bytes: 900), entry("S", bytes: 20)])
+        app.addToList(["X", "S"])
+        let flow = makeFlow(app)
+        await flow.begin()
+        XCTAssertEqual(plan(flow)?.burstPhotoCount, 31, "30 frames plus the single, as iOS will count them")
+    }
+
+    func test_planHasNoBurstLineWithoutBursts() async {
+        let app = await makeApp(four)
+        app.addToList(["A", "B"])
+        let flow = makeFlow(app)
+        await flow.begin()
+        XCTAssertNil(plan(flow)?.burstPhotoCount)
+    }
+
+    // MARK: Final fix F1: never trapped on a spinner
+
+    func test_theCheckDoesNotWaitForAScanThatIsStillRunning() async {
+        let app = await makeApp(four)
+        app.addToList(["A", "B"])
+        await library.blockReconciles()
+        let flow = makeFlow(app)
+        await flow.begin()
+        XCTAssertNotNil(plan(flow), "the check is an instant lookup by id, not a wait for the scan")
+        await library.unblockReconcile()
+    }
+
+    func test_aMoveThatIOSNeverAnswersShowsTheMessageAndStillLandsLate() async {
+        let app = await makeApp(four, script: [.hold])
+        app.addToList(["A", "B"])
+        let flow = makeFlow(app, stallAfter: .milliseconds(50))
+        await flow.begin()
+        let move = Task { await flow.confirmMove() }
+        await waitUntil { flow.phase == .stalled }
+        XCTAssertEqual(flow.phase, .stalled, "after the watchdog the person is told and may close")
+        await library.release()
+        await move.value
+        XCTAssertEqual(flow.phase, .done(DeleteFlow.Done(count: 2, bytes: 700, fromOthers: 0)))
+        XCTAssertEqual(app.recentlyDeleted.count, 2, "logged once, not twice")
+        XCTAssertTrue(app.deleteList.isEmpty)
+    }
+
+    func test_aSecondFlowDoesNotSendAnotherRequestWhileOneIsWaiting() async {
+        let app = await makeApp(four, script: [.hold])
+        app.addToList(["A", "B"])
+        let first = makeFlow(app)
+        await first.begin()
+        let move = Task { await first.confirmMove() }
+        await waitUntil { app.moveInFlight }
+        let second = makeFlow(app)
+        await second.begin()
+        XCTAssertEqual(second.phase, .stalled)
+        await library.release()
+        await move.value
+        let calls = await library.calls
+        XCTAssertEqual(calls.count, 1)
     }
 }

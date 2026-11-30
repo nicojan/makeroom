@@ -4,13 +4,15 @@ import SwiftUI
 /// The words under the confirmation title, from what the plan holds.
 enum ConfirmText {
     /// "52 videos · 9 photos · 3 favourites · 5 from others in the Shared Library". Only parts with something in them.
-    static func breakdown(_ summary: DeleteSummary) -> String {
+    static func breakdown(_ summary: DeleteSummary, contributorsKnown: Bool = true) -> String {
         var parts: [String] = []
         if summary.videos > 0 { parts.append(String(localized: "\(summary.videos) videos")) }
         if summary.photos > 0 { parts.append(String(localized: "\(summary.photos) photos")) }
         if summary.favourites > 0 { parts.append(String(localized: "\(summary.favourites) favourites")) }
         if summary.fromOthers > 0 {
-            parts.append(String(localized: "\(summary.fromOthers) from others in the Shared Library"))
+            parts.append(contributorsKnown
+                ? String(localized: "\(summary.fromOthers) from others in the Shared Library")
+                : String(localized: "\(summary.fromOthers) in the Shared Library"))
         }
         return parts.joined(separator: " · ")
     }
@@ -29,11 +31,23 @@ enum ConfirmText {
         return String(localized: "Size unknown for \(unknown) items. They are not counted in the size above.")
     }
 
-    /// What happens to the items afterwards: two whole sentences, the second one naming items others added.
-    static func body(fromOthers: Int) -> String {
-        fromOthers > 0
-            ? String(localized: "You can get them back in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied (items others added: when they empty it, or after 30 days).")
-            : String(localized: "You can get them back in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied.")
+    /// What happens to the items afterwards: two whole sentences.
+    static var body: String {
+        String(localized: "You can get them back in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied.")
+    }
+
+    /// A third whole sentence, only when the list holds Shared Library items someone else may have added.
+    static func othersLine(known: Bool) -> String {
+        known
+            ? String(localized: "Items other people added stay in their Recently Deleted until they empty it, or for 30 days.")
+            : String(localized: "If someone else added any of the Shared Library items, those stay in their Recently Deleted until they empty it, or for 30 days.")
+    }
+
+    /// Only when the list holds bursts: how many photos iOS will ask about, which is more than the items listed.
+    /// `iosPhotoCount` is the number of ids sent (every burst frame), or nil when no item is a burst.
+    static func burstLine(iosPhotoCount: Int?) -> String? {
+        guard let iosPhotoCount else { return nil }
+        return String(localized: "This includes bursts, so iOS will ask about \(iosPhotoCount) photos.")
     }
 
     /// Only when iOS will ask more than once.
@@ -43,8 +57,10 @@ enum ConfirmText {
 /// Confirmation 1: the in-app sheet. Moving only starts from its red button; iOS's own alert is confirmation 2.
 struct ConfirmSheet: View {
     let plan: DeleteFlow.Plan
+    var contributorsKnown = true
     let onMove: () -> Void
     let onCancel: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let summary = plan.summary
@@ -54,7 +70,7 @@ struct ConfirmSheet: View {
                     .font(.title2.bold())
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier(AXID.confirmTitle)
-                Text(ConfirmText.breakdown(summary))
+                Text(ConfirmText.breakdown(summary, contributorsKnown: contributorsKnown))
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier(AXID.confirmBreakdown)
@@ -64,7 +80,11 @@ struct ConfirmSheet: View {
                 if plan.isRetry {
                     Text("Make Room will send them in smaller groups this time.").font(.body)
                 }
-                Text(ConfirmText.body(fromOthers: summary.fromOthers)).font(.body)
+                Text(ConfirmText.body).font(.body)
+                if summary.fromOthers > 0 { Text(ConfirmText.othersLine(known: contributorsKnown)).font(.body) }
+                if let line = ConfirmText.burstLine(iosPhotoCount: plan.burstPhotoCount) {
+                    Text(line).font(.body).accessibilityIdentifier(AXID.confirmBursts)
+                }
                 if ConfirmText.asksMoreThanOnce(summary) {
                     Text("iOS will ask you \(summary.requestCount) times. Tap Delete each time to move everything.")
                         .font(.body.weight(.semibold))
@@ -75,7 +95,7 @@ struct ConfirmSheet: View {
             .padding(24)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { buttons }
-        .presentationDetents([.medium, .large])
+        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AXID.confirmSheet)
     }

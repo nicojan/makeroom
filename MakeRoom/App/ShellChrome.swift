@@ -79,7 +79,8 @@ private struct DeleteBar: View {
     }
 
     private func summary(_ tally: Tally) -> some View {
-        Text("Delete list: \(tally.count) items · \(ByteFormat.string(tally.bytes))")
+        Text(MatchLine.deleteBar(
+            count: tally.count, bytes: tally.bytes, unknownSize: DeleteListHeader.unknownSizes(in: model.deleteList)))
             .font(.body)
             .accessibilityIdentifier(AXID.deleteBarSummary)
     }

@@ -29,12 +29,17 @@ final class BiggestLogicTests: XCTestCase {
     func test_matchLineShowsCountSizeAndUnknowns() {
         XCTAssertEqual(MatchLine.text(count: 38, bytes: 74_000_000_000, unknownSize: 0), "38 items · 74.0 GB")
         XCTAssertEqual(MatchLine.text(count: 1, bytes: 5_000_000, unknownSize: 0), "1 item · 5.0 MB")
-        XCTAssertEqual(MatchLine.text(count: 38, bytes: 74_000_000_000, unknownSize: 4), "38 items · 74.0 GB (4 size unknown)")
+        XCTAssertEqual(MatchLine.text(count: 38, bytes: 74_000_000_000, unknownSize: 4), "38 items · 74.0 GB (4 sizes unknown)")
     }
 
     func test_matchLineDropsTheSizeWhenEveryOneIsUnknown() {
         XCTAssertEqual(MatchLine.text(count: 61, bytes: 0, unknownSize: 61), "61 items · size unknown")
         XCTAssertEqual(MatchLine.text(count: 1, bytes: 0, unknownSize: 1), "1 item · size unknown")
+    }
+
+    func test_deleteBarNeverShowsAZeroSizeWhenNoSizeIsKnown() {
+        XCTAssertEqual(MatchLine.deleteBar(count: 2, bytes: 0, unknownSize: 2), "Delete list: 2 items · size unknown")
+        XCTAssertEqual(MatchLine.deleteBar(count: 3, bytes: 4_000_000, unknownSize: 1), "Delete list: 3 items · 4.0 MB")
     }
 
     func test_deleteListHeaderGetsTheRealUnknownCount() {

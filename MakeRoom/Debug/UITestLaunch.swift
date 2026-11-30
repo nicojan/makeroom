@@ -7,7 +7,8 @@ import SwiftUI
 /// `-uitest-fail-loads` (every full-size load, card picture and player item fails),
 /// `-uitest-add-favourites` (once scanned, every favourite goes on the delete list),
 /// `-uitest-dark` (the whole app is drawn in dark mode; the Simulator's own appearance switch does not reach it),
-/// `-uitest-shared-others N` (the N largest items read as added by someone else in a Shared Library).
+/// `-uitest-shared-others N` (the N largest items read as added by someone else in a Shared Library),
+/// `-uitest-contributors-unknown` (with it, the app cannot tell who added them, as when the contributor list is unavailable).
 struct UITestOptions: Equatable {
     var reset = false
     var seed: (photos: Int, videos: Int)?
@@ -17,6 +18,7 @@ struct UITestOptions: Equatable {
     var videoShortcut = false
     var failLoads = false
     var sharedOthers = 0
+    var contributorsUnknown = false
     var dark = false
 
     static func parse(_ args: [String]) -> UITestOptions {
@@ -33,6 +35,7 @@ struct UITestOptions: Equatable {
         options.videoShortcut = args.contains("-uitest-video-shortcut")
         options.failLoads = args.contains("-uitest-fail-loads")
         options.dark = args.contains("-uitest-dark")
+        options.contributorsUnknown = args.contains("-uitest-contributors-unknown")
         if let value = value(after: "-uitest-shared-others", in: args), let count = Int(value), count > 0 {
             options.sharedOthers = count
         }
@@ -44,7 +47,7 @@ struct UITestOptions: Equatable {
         lhs.reset == rhs.reset && lhs.harness == rhs.harness && lhs.addLargest == rhs.addLargest
             && lhs.addFavourites == rhs.addFavourites
             && lhs.videoShortcut == rhs.videoShortcut && lhs.failLoads == rhs.failLoads
-            && lhs.sharedOthers == rhs.sharedOthers && lhs.dark == rhs.dark
+            && lhs.sharedOthers == rhs.sharedOthers && lhs.contributorsUnknown == rhs.contributorsUnknown && lhs.dark == rhs.dark
             && lhs.seed?.photos == rhs.seed?.photos && lhs.seed?.videos == rhs.seed?.videos
     }
 
@@ -54,6 +57,7 @@ struct UITestOptions: Equatable {
     @MainActor
     func configure(_ model: AppModel) {
         if sharedOthers > 0 { model.debugSharedOthers = sharedOthers }
+        model.debugContributorsUnknown = contributorsUnknown
         guard addLargest != nil || videoShortcut || addFavourites else { return }
         let count = addLargest
         let videoShortcut = videoShortcut
@@ -106,9 +110,11 @@ struct UITestBootstrap<Content: View>: View {
 
     /// A reset starts from a clean app too: no saved decisions, log, settings or scan cache.
     private static func removeAppFiles() {
-        for name in ["decisions.json", "deletions.json", "settings.json", "scan-cache.json"] {
+        for name in ["decisions.json", "deletions.json", "settings.json"] {
             try? FileManager.default.removeItem(at: AppSupport.directory.appending(path: name))
         }
+        try? FileManager.default.removeItem(at: AppSupport.scanCacheURL)
+        AppSupport.removeLegacyScanCache()
     }
 
     private func prepare() async {

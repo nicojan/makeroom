@@ -62,6 +62,7 @@ struct PreviewPager: View {
         .sheet(isPresented: $showingWarning) {
             // Closing it some other way decides nothing; Delete asks again.
             SharedWarningSheet(
+                contributorsKnown: model.contributorsKnown,
                 onDelete: { answer(.delete) }, onKeep: { answer(.keep) }, onDontAsk: { answer(.dontAskAgain) })
         }
         .onAppear { if currentID == nil { currentID = request.startID } }

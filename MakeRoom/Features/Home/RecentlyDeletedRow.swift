@@ -11,7 +11,7 @@ struct RecentlyDeletedRow: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Moved to Recently Deleted with Make Room").font(.headline)
                 Text(ByteFormat.string(tally.bytes)).font(.title2.bold())
-                Text("Still uses space until emptied").font(.body)
+                Text("If you haven't emptied Recently Deleted yet, this still uses space.").font(.body)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)

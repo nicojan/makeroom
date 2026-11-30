@@ -83,4 +83,10 @@ enum MatchLine {
         guard unknownSize > 0 else { return base }
         return String(localized: "\(base) (\(unknownSize) size unknown)")
     }
+
+    /// The delete bar: the same rule, so a list with no known size never shows "0 KB".
+    static func deleteBar(count: Int, bytes: Int64, unknownSize: Int) -> String {
+        if bytes == 0 && unknownSize > 0 { return String(localized: "Delete list: \(count) items · size unknown") }
+        return String(localized: "Delete list: \(count) items · \(ByteFormat.string(bytes))")
+    }
 }

@@ -4,6 +4,7 @@ import SwiftUI
 /// After the items have really left the library. It says they are in Recently Deleted, never that space is free.
 struct DoneView: View {
     let done: DeleteFlow.Done
+    var contributorsKnown = true
     let onClose: () -> Void
 
     var body: some View {
@@ -19,8 +20,7 @@ struct DoneView: View {
                     .accessibilityIdentifier(AXID.doneTitle)
                 Text("You can get them back from Recently Deleted in the Photos app for 30 days.").font(.body)
                 if done.fromOthers > 0 {
-                    Text("Items other people added stay in their Recently Deleted until they empty it, or for 30 days.")
-                        .font(.body)
+                    Text(ConfirmText.othersLine(known: contributorsKnown)).font(.body)
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Need the space right now?").font(.headline)

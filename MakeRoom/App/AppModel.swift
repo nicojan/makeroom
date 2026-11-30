@@ -46,6 +46,8 @@ final class AppModel {
     /// `-uitest-shared-others N`: the N largest items read as someone else's in a Shared Library, and the app
     /// knows who added what. Debug Simulator builds only; compiled out of Release and SizesOnly.
     @ObservationIgnored var debugSharedOthers = 0
+    /// `-uitest-contributors-unknown`: the app cannot tell who added shared items, even with `debugSharedOthers`.
+    @ObservationIgnored var debugContributorsUnknown = false
     #endif
 
     /// Runs once, after the first scan or reconcile finishes. Debug builds use it for UI test setup.
@@ -71,6 +73,8 @@ final class AppModel {
     @ObservationIgnored private(set) var presentIDs: Set<String> = []
     @ObservationIgnored private var blockedStores: Set<String> = []
     @ObservationIgnored private var started = false
+    /// A move to Recently Deleted has been sent and has not finished (iOS may still be asking).
+    @ObservationIgnored private(set) var moveInFlight = false
     @ObservationIgnored private var firstScanDone = false
     @ObservationIgnored private var storesLoaded = false
     @ObservationIgnored private var saveTask: Task<Void, Never>?
@@ -322,7 +326,7 @@ final class AppModel {
     private func knownContributors() async -> Bool {
         let real = await scanner.contributorsKnown()
         #if DEBUG && targetEnvironment(simulator)
-        return real || debugSharedOthers > 0
+        return !debugContributorsUnknown && (real || debugSharedOthers > 0)
         #else
         return real
         #endif
@@ -614,6 +618,8 @@ final class AppModel {
         _ listed: [LibraryItem], maxPerRequest: Int = DeletePlanner.maxPerRequest
     ) async -> DeleteOutcome {
         clearUndo()
+        moveInFlight = true
+        defer { moveInFlight = false }
         let outcome = await DeletePlanner.run(DeletePlanner.batches(listed, maxPerRequest: maxPerRequest), using: deleter)
         if !outcome.moved.isEmpty {
             log = log.recording(outcome.moved, at: now())
@@ -625,13 +631,6 @@ final class AppModel {
         await reconcileNow()
         await flush()
         return outcome
-    }
-
-    /// What the library holds right now: reconciles first, then asks the scanner for every id it has. Falls back to
-    /// what the app already holds only when no scan has ever finished. The delete list checks itself against this.
-    func freshExistingIDs() async -> Set<String> {
-        await reconcileNow()
-        return await scanner.existingIDs() ?? presentIDs
     }
 
     // MARK: Settings actions

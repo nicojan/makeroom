@@ -6,8 +6,8 @@ final class SharedWarningUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
     @MainActor
-    private func openDeck() -> XCUIApplication {
-        let app = SeededLaunch.launch(extraArguments: ["-uitest-shared-others", "3"], testCase: self).app
+    private func openDeck(extra: [String] = []) -> XCUIApplication {
+        let app = SeededLaunch.launch(extraArguments: ["-uitest-shared-others", "3"] + extra, testCase: self).app
         app.tabBars.buttons["One by one"].tap()
         let biggest = app.buttons[AXID.oneByOneBiggestFirst]
         XCTAssertTrue(biggest.waitForExistence(timeout: 10))
@@ -22,10 +22,12 @@ final class SharedWarningUITests: XCTestCase {
         XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)), "the card loaded")
     }
 
+    @MainActor
     private func position(_ app: XCUIApplication) -> Int? {
         SeededLaunch.position(SeededLaunch.any(app, AXID.deckPosition).label)?.index
     }
 
+    @MainActor
     private func listCount(_ app: XCUIApplication) -> Int? {
         let summary = SeededLaunch.listSummary(app)
         guard summary.exists else { return nil }
@@ -40,6 +42,25 @@ final class SharedWarningUITests: XCTestCase {
         let gone = NSPredicate(format: "exists == false")
         expectation(for: gone, evaluatedWith: warning(app))
         waitForExpectations(timeout: 8)
+    }
+
+    // MARK: Wording
+
+    @MainActor
+    func testWarningNamesWhoAddedItWhenTheAppKnows() {
+        let app = openDeck()
+        SeededLaunch.button(app, AXID.deckDelete).tap()
+        XCTAssertTrue(warning(app).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Someone else added this one"].exists)
+    }
+
+    @MainActor
+    func testWarningSaysOnlyWhatIsTrueWhenTheAppCannotTellWhoAddedIt() {
+        let app = openDeck(extra: ["-uitest-contributors-unknown"])
+        SeededLaunch.button(app, AXID.deckDelete).tap()
+        XCTAssertTrue(warning(app).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["This one is in the Shared Library"].exists)
+        XCTAssertFalse(app.staticTexts["Someone else added this one"].exists, "the app cannot tell, so it must not claim it")
     }
 
     // MARK: Buttons and swipes

@@ -25,11 +25,14 @@ enum CalloutKind: CaseIterable, Hashable {
         }
     }
 
-    func sentence(_ count: Int) -> LocalizedStringKey {
+    /// `contributorsKnown` false means the app cannot tell who added a Shared Library item (Ruling 22), so the
+    /// "others" sentence says only what is true: the item is shared, and if someone else added it, where it goes.
+    func sentence(_ count: Int, contributorsKnown: Bool = true) -> LocalizedStringKey {
         switch self {
         case .favourites: "\(count) favourites are on this list."
         case .inAlbums: "\(count) are in albums. They will disappear from those albums."
-        case .addedByOthers: "\(count) were added by others. They stay in their Recently Deleted."
+        case .addedByOthers where contributorsKnown: "\(count) were added by others. They stay in their Recently Deleted."
+        case .addedByOthers: "\(count) are in the Shared Library. If someone else added them, they stay in their Recently Deleted."
         case .addedBeforeToday: "\(count) were added to this list before today."
         }
     }
@@ -81,6 +84,7 @@ struct CalloutFilter {
 /// One callout as a labelled button (at least 44 pt tall). Selected while its filter is on.
 struct CalloutButton: View {
     let callout: Callout
+    var contributorsKnown = true
     let isOn: Bool
     let action: () -> Void
 
@@ -89,7 +93,7 @@ struct CalloutButton: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: callout.kind.symbol).accessibilityHidden(true).frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(callout.kind.sentence(callout.count)).font(.body).multilineTextAlignment(.leading)
+                    Text(callout.kind.sentence(callout.count, contributorsKnown: contributorsKnown)).font(.body).multilineTextAlignment(.leading)
                     Text(isOn ? "Showing these" : "Show these").font(.subheadline.weight(.semibold))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -104,7 +108,7 @@ struct CalloutButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(callout.kind.sentence(callout.count)))
+        .accessibilityLabel(Text(callout.kind.sentence(callout.count, contributorsKnown: contributorsKnown)))
         .accessibilityHint(Text(isOn ? "Tap to show the whole list again" : "Tap to show just these"))
         .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityIdentifier(callout.kind.identifier)

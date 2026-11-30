@@ -33,6 +33,7 @@ final class AccessibilityUITests: XCTestCase {
             if confirm.exists { confirm.tap() }
             Thread.sleep(forTimeInterval: 0.5)
         }
+        XCTAssertTrue(bar.exists, "the delete bar never appeared within 180 s of launch (\(lang.rawValue))")
         return app
     }
 
@@ -55,7 +56,6 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(ids.count, minimum, "\(screen): expected buttons, found \(ids.sorted())", file: file, line: line)
         attach(app, screen)
         for button in buttons {
-            var tries = 0
             reveal(button, in: app)
             if !button.isHittable { attach(app, "\(screen) NOT TAPPABLE \(button.identifier)") }
             XCTAssertTrue(button.isHittable, "\(screen): \(button.identifier) is not tappable", file: file, line: line)
@@ -130,7 +130,10 @@ final class AccessibilityUITests: XCTestCase {
         let opened = app.descendants(matching: .any)["deck.screen"].waitForExistence(timeout: 15)
         if !opened { attach(app, "deck did not open (\(lang.rawValue)) frame \(biggestFirst.frame)") }
         XCTAssertTrue(opened)
-        if checkButtons { assertButtonsHittable(app, screen: "Deck (\(lang.rawValue))", prefixes: ["deck."], minimum: 3) }
+        if checkButtons {
+            assertButtonsHittable(app, screen: "Deck (\(lang.rawValue))", prefixes: ["deck."], minimum: 3)
+            checkSharedWarning(lang, app: app)
+        }
         app.buttons["deck.close"].firstMatch.tap()
 
         let open = app.buttons["deleteBar.open"].firstMatch
@@ -138,13 +141,45 @@ final class AccessibilityUITests: XCTestCase {
         open.tap()
         XCTAssertTrue(app.descendants(matching: .any)["deleteCheck"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any)["deleteList.header"].waitForExistence(timeout: 10))
-        if checkButtons { assertButtonsHittable(app, screen: "Delete list (\(lang.rawValue))", prefixes: ["deleteList.", "deleteCheck."], minimum: 2) }
+        if checkButtons {
+            assertButtonsHittable(app, screen: "Delete list (\(lang.rawValue))", prefixes: ["deleteList.", "deleteCheck."], minimum: 2)
+            checkConfirmation(lang, app: app)
+        }
+    }
+
+    /// The Shared Library warning (the three largest items look like someone else's: the two on the list, and the deck's first card): its three buttons stay
+    /// reachable at the largest text size. Answering Keep closes it and changes nothing.
+    @MainActor
+    private func checkSharedWarning(_ lang: Lang, app: XCUIApplication) {
+        let delete = app.buttons["deck.delete"].firstMatch
+        // Delete is refused until the card's picture has loaded.
+        XCTAssertTrue(SeededLaunch.waitEnabled(delete), "the card (\(lang.rawValue)) never finished loading")
+        reveal(delete, in: app)
+        delete.tap()
+        let sheet = app.descendants(matching: .any)["deck.sharedWarning"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "Shared warning (\(lang.rawValue)) did not open on the deck's first card")
+        assertButtonsHittable(app, screen: "Shared warning (\(lang.rawValue))", prefixes: ["deck.warning."], minimum: 3)
+        let keep = app.buttons["deck.warning.keep"].firstMatch
+        if keep.isHittable { keep.tap() }
+    }
+
+    /// The first confirmation: both buttons reachable at the largest text size. Cancel closes it with nothing moved.
+    @MainActor
+    private func checkConfirmation(_ lang: Lang, app: XCUIApplication) {
+        let delete = app.buttons["deleteList.delete"].firstMatch
+        reveal(delete, in: app)
+        delete.tap()
+        let sheet = app.descendants(matching: .any)["confirm.sheet"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 15), "Confirmation (\(lang.rawValue)) did not open")
+        assertButtonsHittable(app, screen: "Confirmation (\(lang.rawValue))", prefixes: ["confirm."], minimum: 2)
+        let cancel = app.buttons["confirm.cancel"].firstMatch
+        if cancel.isHittable { cancel.tap() }
     }
 
     @MainActor
     func testAccessibilityXXXLButtonsHittable() {
         for lang in Lang.allCases {
-            let app = launch(lang)
+            let app = launch(lang, extra: ["-uitest-shared-others", "3"])
             visitScreens(lang, app: app, checkButtons: true)
             app.terminate()
         }

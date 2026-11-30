@@ -73,6 +73,7 @@ struct DeckCover: View {
         }
         .sheet(item: Binding(get: { deck.warning }, set: { if $0 == nil { deck.dismissWarning() } })) { _ in
             SharedWarningSheet(
+                contributorsKnown: app.contributorsKnown,
                 onDelete: { deck.answerWarning(.delete) },
                 onKeep: { deck.answerWarning(.keep) },
                 onDontAsk: { deck.answerWarning(.dontAskAgain) })

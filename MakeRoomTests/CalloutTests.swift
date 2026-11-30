@@ -80,10 +80,36 @@ final class CalloutTests: XCTestCase {
                        "Size unknown for 5 items. They are not counted in the size above.")
     }
 
-    func test_bodyNamesOthersItemsOnlyWhenThereAreSome() {
-        let plain = ConfirmText.body(fromOthers: 0)
-        let shared = ConfirmText.body(fromOthers: 2)
-        XCTAssertEqual(plain, "You can get them back in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied.")
-        XCTAssertEqual(shared, "You can get them back in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied (items others added: when they empty it, or after 30 days).")
+    func test_bodyIsTwoWholeSentencesAndOthersGetTheirOwn() {
+        XCTAssertEqual(ConfirmText.body, "You can get them back in Photos for 30 days. Your iCloud space comes back when Recently Deleted is emptied.")
+        XCTAssertFalse(ConfirmText.body.contains("("), "no parenthesis")
+        XCTAssertEqual(ConfirmText.othersLine(known: true),
+                       "Items other people added stay in their Recently Deleted until they empty it, or for 30 days.")
+    }
+
+    // MARK: Shared wording when the app cannot tell who added an item (Ruling 22)
+
+    func test_unknownContributorsNeverClaimOthersAddedIt() {
+        XCTAssertEqual(SharedWarningText.title(contributorsKnown: true), "Someone else added this one")
+        XCTAssertEqual(SharedWarningText.title(contributorsKnown: false), "This one is in the Shared Library")
+        XCTAssertTrue(SharedWarningText.body(contributorsKnown: false).contains("If someone else added it"))
+        XCTAssertFalse(SharedWarningText.body(contributorsKnown: true).contains("If someone else"))
+        XCTAssertTrue(ConfirmText.othersLine(known: false).hasPrefix("If someone else added any"))
+    }
+
+    func test_calloutAndBreakdownWordingFollowsContributorsKnown() {
+        var known = summary(photos: 3)
+        known = DeleteSummary(total: known.total, videos: 0, photos: 3, favourites: 0, fromOthers: 2, inAlbums: 0,
+                              addedBeforeToday: 0, requestCount: 1)
+        XCTAssertEqual(ConfirmText.breakdown(known), "3 photos · 2 from others in the Shared Library")
+        XCTAssertEqual(ConfirmText.breakdown(known, contributorsKnown: false), "3 photos · 2 in the Shared Library")
+        let text = String(localized: "\(2) are in the Shared Library. If someone else added them, they stay in their Recently Deleted.")
+        XCTAssertTrue(text.contains("If someone else added them"))
+    }
+
+    func test_burstLineNamesTheExactCountOnlyForBursts() {
+        XCTAssertNil(ConfirmText.burstLine(iosPhotoCount: nil))
+        XCTAssertEqual(ConfirmText.burstLine(iosPhotoCount: 95), "This includes bursts, so iOS will ask about 95 photos.")
+        XCTAssertEqual(ConfirmText.burstLine(iosPhotoCount: 1), "This includes bursts, so iOS will ask about 1 photo.")
     }
 }

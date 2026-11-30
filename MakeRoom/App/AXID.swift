@@ -22,6 +22,8 @@ enum AXID {
     static let deleteListShowAll = "deleteList.showAll"
     static let deleteListChecking = "deleteList.checking"
     static let deleteListMoving = "deleteList.moving"
+    static let deleteListStalled = "deleteList.stalled"
+    static let confirmBursts = "confirm.bursts"
     static let deleteListKeepIt = "deleteList.keepIt"
     static let deleteListRow = "deleteList.row"
     static let calloutFavourites = "deleteList.callout.favourites"

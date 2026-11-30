@@ -19,7 +19,7 @@ struct HeadlineCard: View {
             } else {
                 headline(size)
                 if recentlyDeleted.count > 0 {
-                    Text("Includes \(ByteFormat.string(recentlyDeleted.bytes)) in Recently Deleted")
+                    Text("Includes up to \(ByteFormat.string(recentlyDeleted.bytes)) in Recently Deleted")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 if wording.showsPlan { planSection(total.bytes) }
