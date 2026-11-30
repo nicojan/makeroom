@@ -7,7 +7,8 @@ import Observation
 final class NetworkCost {
     static let shared = NetworkCost()
 
-    private(set) var isExpensive = false
+    /// Until the first report arrives, assume the costly case so a video never starts on cellular by mistake.
+    private(set) var isExpensive = true
     private(set) var isConstrained = false
 
     @ObservationIgnored private let monitor = NWPathMonitor()

@@ -36,6 +36,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: "Make Room"
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Make Room reads the size of each photo and video so you can see what uses the most space."
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         SWIFT_OBJC_BRIDGING_HEADER: MakeRoom/PhotoKit/MakeRoom-Bridging-Header.h
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   MakeRoomTests:

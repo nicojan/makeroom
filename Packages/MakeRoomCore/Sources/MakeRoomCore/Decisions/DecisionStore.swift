@@ -23,7 +23,8 @@ public struct DecisionStore: Codable, Equatable, Sendable {
     }
 
     public func clearing(_ ids: [String]) -> DecisionStore {
-        DecisionStore(entries: entries.filter { !ids.contains($0.key) })
+        let drop = Set(ids)
+        return DecisionStore(entries: entries.filter { !drop.contains($0.key) })
     }
 
     /// Puts back a previous decision (nil removes it); used by undo.

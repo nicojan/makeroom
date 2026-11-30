@@ -10,7 +10,7 @@ struct Capabilities: Equatable, Sendable {
 }
 
 /// The only place that touches undocumented PhotoKit keys. Every key is capability-checked
-/// and every private call runs inside `MRTry`, which turns NSExceptions into nil results.
+/// and every private call runs inside the ObjC shim (`MRValueForKey`, `MRFetchIDsWithOption`, `MRTry`), which turns NSExceptions into nil results.
 enum HiddenPhotoKit {
     private static let fileSizeKey = "fileSize"
     private static let locallyAvailableKey = "locallyAvailable"
@@ -31,9 +31,8 @@ enum HiddenPhotoKit {
 
     nonisolated static func value(of object: NSObject, key: String) -> Any? {
         guard supports(object, key: key) else { return nil }
-        var result: Any?
-        let exception = MRTry { result = object.value(forKey: key) }
-        return exception == nil ? result : nil
+        // The KVC read runs inside the ObjC shim so no Swift frame sits between a raise and its @catch.
+        return MRValueForKey(object, key)
     }
 
     // MARK: Typed accessors
@@ -61,21 +60,15 @@ enum HiddenPhotoKit {
     }
 
     /// Local identifiers of assets the current user contributed. The private option, the fetch
-    /// and the enumeration all run inside `MRTry`; nil when unsupported or anything raises.
+    /// and the enumeration all run inside the ObjC shim; nil when unsupported or anything raises.
     nonisolated static func contributedByMeIDs(base: PHFetchOptions) -> Set<String>? {
         #if MAKEROOM_SIZES_ONLY
         return nil
         #else
         guard supportsSetter(base, key: contributedByMeKey),
               let copy = base.copy() as? PHFetchOptions else { return nil }
-        var ids = Set<String>()
-        let exception = MRTry {
-            copy.setValue(true, forKey: contributedByMeKey)
-            PHAsset.fetchAssets(with: copy).enumerateObjects { asset, _, _ in
-                ids.insert(asset.localIdentifier)
-            }
-        }
-        return exception == nil ? ids : nil
+        // Setting the private option, the fetch and the enumeration all run inside the ObjC shim.
+        return MRFetchIDsWithOption(copy, contributedByMeKey, NSNumber(value: true)) as Set<String>?
         #endif
     }
 

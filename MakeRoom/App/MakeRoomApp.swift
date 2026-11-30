@@ -15,6 +15,7 @@ struct MakeRoomApp: App {
     }
 
     private static func makeModel() -> AppModel {
+        AppSupport.removeLegacyScanCache()
         let model = AppModel(
             scanner: LibraryScanner(cacheURL: AppSupport.scanCacheURL),
             deleter: PhotoDeleter(),
