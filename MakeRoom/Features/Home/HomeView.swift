@@ -29,7 +29,11 @@ struct HomeView: View {
                             putOffThisLaunch: putOffRoleQuestion),
                         onRole: { role in model.update { var copy = $0; copy.role = role; return copy } },
                         onNotSure: { putOffRoleQuestion = true })
-                    if moved.count > 0 { RecentlyDeletedRow(tally: moved) }
+                    if moved.count > 0 {
+                        RecentlyDeletedRow(tally: moved, waiting: model.recentlyDeletedWaiting) {
+                            await model.recentlyDeletedWasEmptied()
+                        }
+                    }
                     if !wins.isEmpty {
                         WinsSection(rows: wins, onShow: model.showBiggest, onOneByOne: model.startDeck)
                     }

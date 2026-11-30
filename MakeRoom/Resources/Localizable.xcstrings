@@ -6601,6 +6601,136 @@
           }
         }
       }
+    },
+    "Not yet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not yet"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "還沒"
+          }
+        }
+      }
+    },
+    "I deleted them" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I deleted them"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我已經刪除了"
+          }
+        }
+      }
+    },
+    "Are these items gone from Recently Deleted?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Are these items gone from Recently Deleted?"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這些項目已經不在「最近刪除」裡了嗎？"
+          }
+        }
+      }
+    },
+    "Make Room can't see what's in Recently Deleted. If you deleted these items there, or emptied it, Make Room will stop counting them." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make Room can't see what's in Recently Deleted. If you deleted these items there, or emptied it, Make Room will stop counting them."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make Room 看不到「最近刪除」裡有什麼。如果你已經在那裡刪除這些項目，或清空了「最近刪除」，Make Room 就不會再把它們算進去。"
+          }
+        }
+      }
+    },
+    "Yes, they're gone" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yes, they're gone"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "是，已經刪除了"
+          }
+        }
+      }
+    },
+    "Stopped counting %lld items" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Stopped counting %lld item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Stopped counting %lld items"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "已不再把 %lld 個項目算進去"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Make Room can't see what's in Recently Deleted. If you deleted these items there, or emptied it, Make Room will stop counting them. Items someone else added stay in their Recently Deleted, so they still count." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make Room can't see what's in Recently Deleted. If you deleted these items there, or emptied it, Make Room will stop counting them. Items someone else added stay in their Recently Deleted, so they still count."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make Room 看不到「最近刪除」裡有什麼。如果你已經在那裡刪除這些項目，或清空了「最近刪除」，Make Room 就不會再把它們算進去。其他人加入的項目會留在對方的「最近刪除」裡，所以仍會算進去。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

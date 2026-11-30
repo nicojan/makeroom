@@ -49,6 +49,29 @@ public struct DeletionLog: Codable, Equatable, Sendable {
         })
     }
 
+    /// The person said the items are gone from their Recently Deleted: what was moved up to `date` stops counting.
+    /// Items someone else added wait in that person's Recently Deleted, which this person cannot empty, so they
+    /// stay until they expire. Items moved later are still waiting too.
+    public func emptied(through date: Date) -> DeletionLog {
+        DeletionLog(entries: entries.filter { $0.movedAt > date || !Self.inOwnRecentlyDeleted($0.scope) })
+    }
+
+    /// Puts back entries an `emptied` call dropped (Undo). Entries already in the log are left as they are.
+    public func restoring(_ dropped: [MovedEntry]) -> DeletionLog {
+        let present = Set(entries.map(\.id))
+        return DeletionLog(entries: entries + dropped.filter { !present.contains($0.id) })
+    }
+
+    /// What still waits and counts against this person's storage, split by whose Recently Deleted holds it: `own`
+    /// is what they can clear by emptying theirs, `others` waits in the Recently Deleted of whoever added it.
+    public func waiting(now: Date, excludingPresent presentIDs: Set<String>, role: SharedRole?) -> (own: Int, others: Int) {
+        let counted = unexpired(now: now, excludingPresent: presentIDs).entries.filter { Counting.counts($0.scope, role: role) }
+        let own = counted.filter { Self.inOwnRecentlyDeleted($0.scope) }.count
+        return (own, counted.count - own)
+    }
+
+    private static func inOwnRecentlyDeleted(_ scope: LibraryScope) -> Bool { scope != .sharedOthers }
+
     /// Only entries that count against this person's storage.
     public func tally(role: SharedRole?) -> Tally {
         entries.filter { Counting.counts($0.scope, role: role) }

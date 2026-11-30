@@ -641,6 +641,32 @@ final class AppModel {
         return outcome
     }
 
+    /// The person said the items are gone from Recently Deleted. Make Room cannot check that, so it takes their
+    /// word: what it moved there until now stops counting (items others added still wait in their Recently
+    /// Deleted), with Undo, and the change is saved at once.
+    func recentlyDeletedWasEmptied() async {
+        let shown = recentlyDeletedWaiting.own
+        let before = log
+        log = log.emptied(through: now())
+        let dropped = before.entries.filter { !log.entries.contains($0) }
+        guard !dropped.isEmpty else { return }
+        if shown > 0 {
+            offerUndo(message: String(localized: "Stopped counting \(shown) items")) { [weak self] in
+                guard let self else { return }
+                log = log.restoring(dropped)
+                Task { await self.flush() }
+            }
+        }
+        await flush()
+    }
+
+    /// What waits in Recently Deleted and counts for this person, split by whose Recently Deleted holds it. The
+    /// row offers "I deleted them" only while `own` is above zero.
+    var recentlyDeletedWaiting: (own: Int, others: Int) {
+        _ = itemsVersion
+        return log.waiting(now: now(), excludingPresent: presentIDs, role: settings.role)
+    }
+
     /// The delete flow checked with PhotoKit that these items have left the library. Drops them from what the app
     /// shows now, as a reconcile's removal would, so counts are right without waiting for a scan to finish.
     func libraryNoLongerHolds(_ ids: [String]) {

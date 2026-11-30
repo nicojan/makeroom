@@ -541,6 +541,42 @@ final class AppModelTests: XCTestCase {
     }
 
 
+    func test_emptiedRecentlyDeletedStopsCountingAndIsSaved() async {
+        let library = FakeLibrary(items)
+        let model = makeModel(library)
+        await model.start()
+        model.addToList(["A", "B"])
+        _ = await model.moveToRecentlyDeleted(model.deleteList)
+        await model.reconcileNow()
+        XCTAssertEqual(model.recentlyDeleted.count, 2)
+        await model.recentlyDeletedWasEmptied()
+        XCTAssertEqual(model.recentlyDeleted, .zero)
+        let relaunched = makeModel(library)
+        await relaunched.start()
+        XCTAssertEqual(relaunched.recentlyDeleted, .zero, "the emptied state survives a relaunch")
+        XCTAssertTrue(relaunched.log.entries.isEmpty)
+    }
+
+    func test_emptiedRecentlyDeletedCanBeUndone() async {
+        let library = FakeLibrary(items)
+        let model = makeModel(library)
+        await model.start()
+        model.addToList(["A", "B"])
+        _ = await model.moveToRecentlyDeleted(model.deleteList)
+        await model.reconcileNow()
+        let before = model.recentlyDeleted
+        await model.recentlyDeletedWasEmptied()
+        XCTAssertNotNil(model.undo, "a mistaken Yes can be taken back")
+        XCTAssertEqual(model.recentlyDeletedWaiting.own, 0)
+        model.undo?.undoAction?()
+        XCTAssertEqual(model.recentlyDeleted, before)
+        XCTAssertEqual(model.recentlyDeletedWaiting.own, 2)
+        await model.flush()
+        let relaunched = makeModel(library)
+        await relaunched.start()
+        XCTAssertEqual(relaunched.recentlyDeleted, before, "the undone state survives a relaunch")
+    }
+
     // MARK: Undo is compare-and-swap
 
     func test_undoLeavesAnItemAloneWhenItsDecisionChangedSince() async {

@@ -76,6 +76,39 @@ final class DeleteFlowUITests: XCTestCase {
         XCTAssertFalse(SeededLaunch.any(app, AXID.deleteBar).exists, "nothing is left on the list")
     }
 
+    /// The person says they emptied Recently Deleted: Make Room stops counting what it moved there.
+    @MainActor
+    func testEmptiedItOnHomeStopsCountingRecentlyDeleted() {
+        let (app, _) = launch(["-uitest-add-largest", "1"])
+        openList(app, expecting: 1)
+        tapDelete(app)
+        SeededLaunch.button(app, AXID.confirmMove).tap()
+        let done = SeededLaunch.any(app, AXID.doneTitle)
+        XCTAssertTrue(waitAnswering(Self.allow) { done.exists }, "the Done screen shows after iOS's alert")
+        SeededLaunch.button(app, AXID.doneClose).tap()
+        app.tabBars.buttons["Home"].tap()
+        let row = SeededLaunch.any(app, AXID.homeRecentlyDeleted)
+        XCTAssertTrue(row.waitForExistence(timeout: 30), "Home shows what was moved")
+        let before = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Includes up to'"))
+        XCTAssertGreaterThan(before.count, 0, "the headline adds what waits in Recently Deleted")
+        let emptied = SeededLaunch.button(app, AXID.homeEmptiedIt)
+        emptied.tap()
+        let notYet = app.alerts.buttons["Not yet"].firstMatch
+        XCTAssertTrue(notYet.waitForExistence(timeout: 10), "Make Room asks before it stops counting")
+        notYet.tap()
+        XCTAssertTrue(row.exists, "Not yet changes nothing")
+        emptied.tap()
+        let yes = app.alerts.buttons["Yes, they're gone"].firstMatch
+        XCTAssertTrue(yes.waitForExistence(timeout: 10))
+        yes.tap()
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: row)
+        waitForExpectations(timeout: 15)
+        let subLine = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Includes up to'"))
+        XCTAssertEqual(subLine.count, 0, "the headline stops adding it")
+        XCTAssertTrue(app.buttons["Undo"].firstMatch.exists, "a mistaken Yes can be taken back")
+    }
+
     @MainActor
     func testCancelInSheetDeletesNothing() {
         let (app, total) = launch(["-uitest-add-largest", "2"])
