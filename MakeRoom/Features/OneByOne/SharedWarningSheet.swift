@@ -12,7 +12,7 @@ enum SharedWarningText {
     static func body(contributorsKnown: Bool) -> String {
         contributorsKnown
             ? String(localized: "It's in the Shared Library. Deleting it removes it for everyone there. Only the person who added it can get it back, and they'll get a notice. Nothing is deleted yet.")
-            : String(localized: "It's in the Shared Library. If someone else added it, deleting it removes it for everyone there. Only the person who added it can get it back, and they'll get a notice. Nothing is deleted yet.")
+            : String(localized: "It's in the Shared Library. Deleting it removes it for everyone there. If someone else added it, only that person can get it back, and they'll get a notice. Nothing is deleted yet.")
     }
 }
 

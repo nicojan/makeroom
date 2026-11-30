@@ -19,9 +19,9 @@ final class DeleteFlow {
         /// Listed items whose size the library could not tell. Their bytes are in no total.
         let unknownSizes: Int
 
-        /// How many photos iOS will name in its own alert: every id sent, burst frames included. Nil when no listed
-        /// item is a burst, because then it equals the item count the sheet already shows.
-        var burstPhotoCount: Int? {
+        /// How many items iOS will name in its own alert: every id sent, burst frames and videos included. Nil when
+        /// no listed item is a burst, because then it equals the item count the sheet already shows.
+        var iosItemCount: Int? {
             listed.contains { $0.memberIDs.count > 1 } ? listed.reduce(0) { $0 + $1.memberIDs.count } : nil
         }
     }
@@ -79,13 +79,18 @@ final class DeleteFlow {
         maxPerRequest: Int = DeletePlanner.maxPerRequest,
         stallAfter: Duration = .seconds(60),
         albumCounts: @escaping ([String]) async -> [String: Int] = DeleteFlow.photoKitAlbumCounts,
-        existence: @escaping ([String]) async -> Set<String> = { PhotoDeleter.existing(among: $0) }
+        existence: @escaping ([String]) async -> Set<String> = DeleteFlow.photoKitExistence
     ) {
         self.app = app
         self.maxPerRequest = maxPerRequest
         self.stallAfter = stallAfter
         albumLookup = albumCounts
         self.existence = existence
+    }
+
+    /// The lookup by id runs off the main actor, so a long list never holds up the screen.
+    nonisolated static func photoKitExistence(_ ids: [String]) async -> Set<String> {
+        await Task.detached { PhotoDeleter.existing(among: ids) }.value
     }
 
     // MARK: List
@@ -106,7 +111,11 @@ final class DeleteFlow {
     func begin() async {
         guard phase == .list else { return }
         // An earlier request is still waiting on iOS: do not send a second one for the same items.
-        guard !app.moveInFlight else { phase = .stalled; return }
+        guard !app.moveInFlight else {
+            phase = .stalled
+            returnToListWhenTheMoveEnds()
+            return
+        }
         movedThisRound = []
         await prepare(only: nil, maxPerRequest: maxPerRequest, isRetry: false)
     }
@@ -159,9 +168,22 @@ final class DeleteFlow {
         let reported = Set(outcome.moved.map(\.id))
         let notMoved = stayed.filter { reported.contains($0.id) }.map(\.id)
         if !notMoved.isEmpty { app.addToList(notMoved) }
+        app.libraryNoLongerHolds(gone.map(\.id))
         let known = Set(movedThisRound.map(\.id))
         movedThisRound += gone.filter { !known.contains($0.id) }
         conclude(outcome, plan: plan, stayed: stayed, goneThisRun: gone.count)
+    }
+
+    /// A flow that found an earlier request still waiting goes back to the list once that request has ended.
+    private func returnToListWhenTheMoveEnds() {
+        watchdog?.cancel()
+        watchdog = Task { [weak self] in
+            while let self, app.moveInFlight, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            guard !Task.isCancelled, let self, phase == .stalled else { return }
+            phase = .list
+        }
     }
 
     /// If iOS has not answered after `stallAfter`, say so and let the person leave. The move itself is not cancelled.

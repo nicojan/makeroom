@@ -6472,40 +6472,6 @@
         }
       }
     },
-    "This includes bursts, so iOS will ask about %lld photos." : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "This includes bursts, so iOS will ask about %lld photo."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "This includes bursts, so iOS will ask about %lld photos."
-                }
-              }
-            }
-          }
-        },
-        "zh-Hant" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "這裡面有連拍照片，所以 iOS 會詢問 %lld 張照片。"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "iOS has not answered yet" : {
       "localizations" : {
         "en" : {
@@ -6586,18 +6552,52 @@
         }
       }
     },
-    "It's in the Shared Library. If someone else added it, deleting it removes it for everyone there. Only the person who added it can get it back, and they'll get a notice. Nothing is deleted yet." : {
+    "This includes bursts, so iOS will ask about %lld items." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This includes bursts, so iOS will ask about %lld item."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This includes bursts, so iOS will ask about %lld items."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "這裡面有連拍照片，所以 iOS 會詢問 %lld 個項目。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "It's in the Shared Library. Deleting it removes it for everyone there. If someone else added it, only that person can get it back, and they'll get a notice. Nothing is deleted yet." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "It's in the Shared Library. If someone else added it, deleting it removes it for everyone there. Only the person who added it can get it back, and they'll get a notice. Nothing is deleted yet."
+            "value" : "It's in the Shared Library. Deleting it removes it for everyone there. If someone else added it, only that person can get it back, and they'll get a notice. Nothing is deleted yet."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "它在共享圖庫裡。如果是其他人加入的，刪除後大家都看不到。只有加入的人能把它救回來，對方也會收到通知。目前還沒有刪除任何東西。"
+            "value" : "它在共享圖庫裡。刪除後大家都看不到。如果是其他人加入的，只有加入的人能把它救回來，對方也會收到通知。目前還沒有刪除任何東西。"
           }
         }
       }

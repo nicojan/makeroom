@@ -221,6 +221,7 @@ final class AppModelTests: XCTestCase {
         model.addToList(["A", "B"])
         let outcome = await model.moveToRecentlyDeleted(model.deleteList)
         XCTAssertEqual(outcome.moved.map(\.id), ["A", "B"])
+        await model.reconcileNow()  // the follow-up reconcile is queued, not awaited, by the move
         XCTAssertEqual(model.log.entries.map(\.id).sorted(), ["A", "B"])
         XCTAssertTrue(model.deleteList.isEmpty)
         XCTAssertNil(model.decisions.decision(for: "A"))
@@ -534,6 +535,7 @@ final class AppModelTests: XCTestCase {
         await model.start()
         model.addToList(["A", "B"])
         _ = await model.moveToRecentlyDeleted(model.deleteList)
+        await model.reconcileNow()  // the follow-up reconcile is queued, not awaited, by the move
         XCTAssertEqual(model.recentlyDeleted, Tally(count: 2, bytes: 500))
         XCTAssertEqual(model.summary.counted, Tally(count: 1, bytes: 100))
     }

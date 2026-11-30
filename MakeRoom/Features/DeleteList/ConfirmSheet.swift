@@ -43,11 +43,11 @@ enum ConfirmText {
             : String(localized: "If someone else added any of the Shared Library items, those stay in their Recently Deleted until they empty it, or for 30 days.")
     }
 
-    /// Only when the list holds bursts: how many photos iOS will ask about, which is more than the items listed.
-    /// `iosPhotoCount` is the number of ids sent (every burst frame), or nil when no item is a burst.
-    static func burstLine(iosPhotoCount: Int?) -> String? {
-        guard let iosPhotoCount else { return nil }
-        return String(localized: "This includes bursts, so iOS will ask about \(iosPhotoCount) photos.")
+    /// Only when the list holds bursts: how many items iOS will ask about, which is more than the items listed.
+    /// `iosItemCount` is the number of ids sent (every burst frame, videos included), or nil when no item is a burst.
+    static func burstLine(iosItemCount: Int?) -> String? {
+        guard let iosItemCount else { return nil }
+        return String(localized: "This includes bursts, so iOS will ask about \(iosItemCount) items.")
     }
 
     /// Only when iOS will ask more than once.
@@ -82,7 +82,7 @@ struct ConfirmSheet: View {
                 }
                 Text(ConfirmText.body).font(.body)
                 if summary.fromOthers > 0 { Text(ConfirmText.othersLine(known: contributorsKnown)).font(.body) }
-                if let line = ConfirmText.burstLine(iosPhotoCount: plan.burstPhotoCount) {
+                if let line = ConfirmText.burstLine(iosItemCount: plan.iosItemCount) {
                     Text(line).font(.body).accessibilityIdentifier(AXID.confirmBursts)
                 }
                 if ConfirmText.asksMoreThanOnce(summary) {

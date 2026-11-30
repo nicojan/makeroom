@@ -457,7 +457,7 @@ final class DeleteFlowTests: XCTestCase {
         app.addToList(["X", "S"])
         let flow = makeFlow(app)
         await flow.begin()
-        XCTAssertEqual(plan(flow)?.burstPhotoCount, 31, "30 frames plus the single, as iOS will count them")
+        XCTAssertEqual(plan(flow)?.iosItemCount, 31, "30 frames plus the single, as iOS will count them")
     }
 
     func test_planHasNoBurstLineWithoutBursts() async {
@@ -465,7 +465,7 @@ final class DeleteFlowTests: XCTestCase {
         app.addToList(["A", "B"])
         let flow = makeFlow(app)
         await flow.begin()
-        XCTAssertNil(plan(flow)?.burstPhotoCount)
+        XCTAssertNil(plan(flow)?.iosItemCount)
     }
 
     // MARK: Final fix F1: never trapped on a spinner
@@ -509,5 +509,51 @@ final class DeleteFlowTests: XCTestCase {
         await move.value
         let calls = await library.calls
         XCTAssertEqual(calls.count, 1)
+    }
+
+    // MARK: Follow-up N1: iOS has answered, so the flow must not say it has not
+
+    func test_aMoveThatIOSAnsweredFinishesEvenWhileAScanKeepsReconcilesWaiting() async {
+        let app = await makeApp(four)
+        app.addToList(["A", "B"])
+        await library.blockReconciles()
+        let flow = makeFlow(app, stallAfter: .milliseconds(50))
+        await flow.begin()
+        await flow.confirmMove()
+        XCTAssertEqual(flow.phase, .done(DeleteFlow.Done(count: 2, bytes: 700, fromOthers: 0)))
+        XCTAssertFalse(app.moveInFlight, "the move is over as soon as iOS answered and the result was saved")
+        try? await Task.sleep(for: .milliseconds(150))
+        XCTAssertNotEqual(flow.phase, .stalled)
+        await library.unblockReconcile()
+    }
+
+    func test_aSecondDeleteAfterTheFirstEndedIsNotStuck() async {
+        let app = await makeApp(four, script: [.ok, .ok])
+        app.addToList(["A"])
+        await library.blockReconciles()
+        let first = makeFlow(app)
+        await first.begin()
+        await first.confirmMove()
+        app.addToList(["B"])
+        let second = makeFlow(app)
+        await second.begin()
+        XCTAssertNotNil(plan(second), "nothing is still waiting, so the second delete asks normally")
+        await library.unblockReconcile()
+    }
+
+    func test_aFlowThatFoundAWaitingRequestGoesBackToTheListWhenItEnds() async {
+        let app = await makeApp(four, script: [.hold])
+        app.addToList(["A", "B"])
+        let first = makeFlow(app)
+        await first.begin()
+        let move = Task { await first.confirmMove() }
+        await waitUntil { app.moveInFlight }
+        let second = makeFlow(app)
+        await second.begin()
+        XCTAssertEqual(second.phase, .stalled)
+        await library.release()
+        await move.value
+        await waitUntil { second.phase == .list }
+        XCTAssertEqual(second.phase, .list)
     }
 }

@@ -228,17 +228,25 @@ final class AppModel {
         reconcileDebounce?.cancel()
         reconcileDebounce = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled, let self, !reconcileQueued else { return }
-            reconcileQueued = true
-            let previous = reconcileWork
-            let work = Task { [self] in
-                await previous?.value
-                reconcileQueued = false
-                await reconcileNow()
-            }
-            reconcileWork = work
+            guard !Task.isCancelled, let self, let work = queueReconcile() else { return }
             await work.value
         }
+    }
+
+    /// Queues a reconcile behind any running one (see `reconcileWork`) and returns it, or nil when one is already
+    /// waiting and so covers this request. Does not wait for it.
+    @discardableResult
+    private func queueReconcile() -> Task<Void, Never>? {
+        guard !reconcileQueued else { return nil }
+        reconcileQueued = true
+        let previous = reconcileWork
+        let work = Task { [self] in
+            await previous?.value
+            reconcileQueued = false
+            await reconcileNow()
+        }
+        reconcileWork = work
+        return work
     }
 
     private func startWatching() {
@@ -619,7 +627,6 @@ final class AppModel {
     ) async -> DeleteOutcome {
         clearUndo()
         moveInFlight = true
-        defer { moveInFlight = false }
         let outcome = await DeletePlanner.run(DeletePlanner.batches(listed, maxPerRequest: maxPerRequest), using: deleter)
         if !outcome.moved.isEmpty {
             log = log.recording(outcome.moved, at: now())
@@ -627,10 +634,19 @@ final class AppModel {
             refreshDecisionsDerived()
         }
         await flush()
-        // Do not trust the outcome alone: ask the library what is really still there.
-        await reconcileNow()
-        await flush()
+        // iOS has answered and the result is saved: the move is over. The follow-up reconcile can sit behind a
+        // running scan, so it is queued, never awaited. The delete flow checks what is gone through PhotoKit itself.
+        moveInFlight = false
+        queueReconcile()
         return outcome
+    }
+
+    /// The delete flow checked with PhotoKit that these items have left the library. Drops them from what the app
+    /// shows now, as a reconcile's removal would, so counts are right without waiting for a scan to finish.
+    func libraryNoLongerHolds(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        for id in ids { itemsByID[id] = nil }
+        refreshItems()
     }
 
     // MARK: Settings actions

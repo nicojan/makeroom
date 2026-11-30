@@ -92,7 +92,10 @@ final class CalloutTests: XCTestCase {
     func test_unknownContributorsNeverClaimOthersAddedIt() {
         XCTAssertEqual(SharedWarningText.title(contributorsKnown: true), "Someone else added this one")
         XCTAssertEqual(SharedWarningText.title(contributorsKnown: false), "This one is in the Shared Library")
-        XCTAssertTrue(SharedWarningText.body(contributorsKnown: false).contains("If someone else added it"))
+        let unknown = SharedWarningText.body(contributorsKnown: false)
+        XCTAssertTrue(unknown.contains("Deleting it removes it for everyone there."), "removal is not conditional")
+        XCTAssertTrue(unknown.contains("If someone else added it, only that person can get it back"))
+        XCTAssertFalse(unknown.contains("If someone else added it, deleting"))
         XCTAssertFalse(SharedWarningText.body(contributorsKnown: true).contains("If someone else"))
         XCTAssertTrue(ConfirmText.othersLine(known: false).hasPrefix("If someone else added any"))
     }
@@ -103,13 +106,18 @@ final class CalloutTests: XCTestCase {
                               addedBeforeToday: 0, requestCount: 1)
         XCTAssertEqual(ConfirmText.breakdown(known), "3 photos · 2 from others in the Shared Library")
         XCTAssertEqual(ConfirmText.breakdown(known, contributorsKnown: false), "3 photos · 2 in the Shared Library")
-        let text = String(localized: "\(2) are in the Shared Library. If someone else added them, they stay in their Recently Deleted.")
-        XCTAssertTrue(text.contains("If someone else added them"))
+        XCTAssertEqual(CalloutKind.addedByOthers.text(2), "2 were added by others. They stay in their Recently Deleted.")
+        XCTAssertEqual(CalloutKind.addedByOthers.text(2, contributorsKnown: false),
+                       "2 are in the Shared Library. If someone else added them, they stay in their Recently Deleted.")
+        XCTAssertEqual(CalloutKind.addedByOthers.text(1, contributorsKnown: false),
+                       "1 is in the Shared Library. If someone else added it, it stays in their Recently Deleted.")
+        XCTAssertEqual(CalloutKind.favourites.text(3, contributorsKnown: false), "3 favourites are on this list.",
+                       "the other callouts do not depend on who added what")
     }
 
     func test_burstLineNamesTheExactCountOnlyForBursts() {
-        XCTAssertNil(ConfirmText.burstLine(iosPhotoCount: nil))
-        XCTAssertEqual(ConfirmText.burstLine(iosPhotoCount: 95), "This includes bursts, so iOS will ask about 95 photos.")
-        XCTAssertEqual(ConfirmText.burstLine(iosPhotoCount: 1), "This includes bursts, so iOS will ask about 1 photo.")
+        XCTAssertNil(ConfirmText.burstLine(iosItemCount: nil))
+        XCTAssertEqual(ConfirmText.burstLine(iosItemCount: 95), "This includes bursts, so iOS will ask about 95 items.")
+        XCTAssertEqual(ConfirmText.burstLine(iosItemCount: 1), "This includes bursts, so iOS will ask about 1 item.")
     }
 }
