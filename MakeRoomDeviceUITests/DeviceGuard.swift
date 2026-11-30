@@ -30,6 +30,8 @@ enum DeviceGuard {
     static let settingsCells: Set<String> = [
         "Privacy & Security", "隱私權與安全性", "Photos", "照片", "Make Room", "照片空間",
         "iCloud", "Manage Account Storage", "管理帳號儲存空間", "Manage Storage", "管理儲存空間",
+        // The Apple Account cell, by its subtitle (its title is the person's name).
+        "Apple Account, iCloud+, and more", "Apple帳號、iCloud+和其他內容",
     ]
 
     /// Identifiers that must never be tapped. Checked against the allowlists by testAllowlistsAreSafe.
@@ -54,6 +56,7 @@ enum DeviceGuard {
     /// Taps one of the three tabs. The tab bar holds only Home, Biggest and One by one.
     @MainActor
     static func tapTab(_ app: XCUIApplication, _ tab: Tab, file: StaticString = #filePath, line: UInt = #line) {
+        if callBlocks(file, line) { return }
         let buttons = app.tabBars.firstMatch.buttons
         guard buttons.count == 3 else {
             XCTFail("expected 3 tabs, found \(buttons.count)", file: file, line: line)
@@ -76,6 +79,8 @@ enum DeviceGuard {
     /// Taps a Make Room element after checking its identifier against the allowlist.
     @MainActor
     static func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        if callBlocks(file, line) { return }
+        _ = element.waitForExistence(timeout: 10)  // sheets take a moment on a real iPhone
         let id = element.identifier
         guard tappableIDs.contains(id), !forbiddenIDs.contains(id), element.isHittable else {
             XCTFail("DeviceGuard refused to tap identifier '\(id)' (label '\(element.label)')", file: file, line: line)
@@ -87,6 +92,8 @@ enum DeviceGuard {
     /// Taps a Make Room button by exact label after checking the label allowlist.
     @MainActor
     static func tapLabel(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        if callBlocks(file, line) { return }
+        _ = element.waitForExistence(timeout: 10)
         // A picker row reads "Type, Everything": its name, then its current value.
         let label = element.label
         let name = label.components(separatedBy: ", ").first ?? label
@@ -101,37 +108,27 @@ enum DeviceGuard {
     /// Taps the photo-access alert's Allow Full Access button. Any other alert fails the test untouched.
     @MainActor
     static func allowPhotoAccess(_ alert: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> Bool {
-        let buttons = alert.buttons.allElementsBoundByIndex.filter { $0.exists }
-        guard let allow = buttons.first(where: { alertButtons.contains($0.label) }) else {
-            XCTFail("an unexpected alert is showing (buttons \(buttons.map(\.label))); left untouched", file: file, line: line)
-            return false
+        // Resolve the button by its exact label, never by position, so nothing else can take the tap.
+        for label in alertButtons.sorted() {
+            let allow = alert.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+            if allow.waitForExistence(timeout: 2), allow.isHittable {
+                allow.tap()
+                return true
+            }
         }
-        allow.tap()
-        return true
+        XCTFail("the alert has no Allow Full Access button; left untouched", file: file, line: line)
+        return false
     }
 
     /// Taps a navigation cell in the Settings app after checking its label and that it holds no switch.
     @MainActor
     static func tapSettingsCell(_ cell: XCUIElement, label: String, file: StaticString = #filePath, line: UInt = #line) {
+        if callBlocks(file, line) { return }
         let isPlainCell = cell.elementType == .cell && cell.switches.count == 0
-        let showsLabel = cell.label == label || cell.staticTexts.matching(NSPredicate(format: "label == %@", label)).count > 0
+        let exact = NSPredicate(format: "label == %@", label)
+        let showsLabel = cell.label == label || cell.staticTexts.matching(exact).count > 0 || cell.buttons.matching(exact).count > 0
         guard settingsCells.contains(label), !forbiddenLabels.contains(label), isPlainCell, showsLabel, cell.isHittable else {
             XCTFail("DeviceGuard refused Settings element '\(label)' (type \(cell.elementType.rawValue), switches \(cell.switches.count), showsLabel \(showsLabel))", file: file, line: line)
-            return
-        }
-        cell.tap()
-    }
-
-    /// Taps the Apple Account cell at the top of Settings. Its label is the person's name, so it goes by an
-    /// identifier read once, then resolved by that identifier (never by position, which shifts as Settings loads).
-    @MainActor
-    static func tapAccountCell(in settings: XCUIApplication, identifier: String,
-                               file: StaticString = #filePath, line: UInt = #line) {
-        let id = identifier.lowercased()
-        let cell = settings.cells.matching(identifier: identifier).firstMatch
-        guard id.contains("account") || id.contains("apple_id"), cell.exists, cell.isHittable,
-              cell.switches.count == 0 else {
-            XCTFail("DeviceGuard refused account cell '\(identifier)'", file: file, line: line)
             return
         }
         cell.tap()
@@ -142,13 +139,44 @@ enum DeviceGuard {
     /// is recorded, left untouched, and fails the test. Always returns true so XCTest's handler never runs.
     @MainActor
     static func handleInterruption(_ alert: XCUIElement) -> Bool {
-        let buttons = alert.buttons.allElementsBoundByIndex.filter { $0.exists }
-        if let allow = buttons.first(where: { alertButtons.contains($0.label) }) {
-            allow.tap()
-            return true
+        for label in alertButtons.sorted() {
+            let allow = alert.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+            if allow.exists, allow.isHittable {
+                allow.tap()
+                return true
+            }
         }
-        XCTFail("an unexpected system alert appeared and was left untouched: buttons \(buttons.map(\.label)), text \(alert.staticTexts.allElementsBoundByIndex.map(\.label))")
+        let snapshot = try? alert.snapshot()
+        let texts = snapshot.map { root -> [String] in
+            var found: [String] = []
+            func walk(_ node: XCUIElementSnapshot) { if !node.label.isEmpty { found.append(node.label) }; node.children.forEach(walk) }
+            walk(root)
+            return found
+        } ?? []
+        XCTFail("an unexpected system alert appeared and was left untouched: \(texts)")
         return true
+    }
+
+    /// True while a phone or FaceTime call is on.
+    @MainActor
+    static func inCall() -> Bool {
+        XCUIApplication(bundleIdentifier: "com.apple.springboard").descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier CONTAINS %@", "systemApertureElementIdentifierCall")).firstMatch.exists
+    }
+
+    /// Refuses a tap while a call is on: the person is using the iPhone.
+    @MainActor
+    private static func callBlocks(_ file: StaticString, _ line: UInt) -> Bool {
+        guard inCall() else { return false }
+        XCTFail("DeviceGuard refused a tap: the iPhone is in a call", file: file, line: line)
+        return true
+    }
+
+    /// Skips when the iPhone is in a phone or FaceTime call: the person is using it, and the call's floating
+    /// window can sit over the app where a tap would land.
+    @MainActor
+    static func requireNoCall() throws {
+        if inCall() { throw XCTSkip("the iPhone is in a call; not driving it now") }
     }
 
     /// Fails unless the app under test is the DeviceCheck build (deleting compiled out). Call before any tap.

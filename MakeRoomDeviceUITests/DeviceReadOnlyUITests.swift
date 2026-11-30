@@ -48,6 +48,7 @@ final class DeviceReadOnlyUITests: XCTestCase {
 
     /// Fresh install, Traditional Chinese: Welcome, the photo alert, then how long the Biggest list takes to show.
     func test01_firstLaunchWelcomeAlertAndTiming() throws {
+        try DeviceGuard.requireNoCall()
         let app = launch(Self.chinese)
         let start = app.buttons[AXID.welcomeContinue]
         guard start.waitForExistence(timeout: 20) else {
@@ -58,9 +59,10 @@ final class DeviceReadOnlyUITests: XCTestCase {
         DeviceGuard.tap(start)
         let alert = springboard.alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 20), "the photo alert never showed")
+        Thread.sleep(forTimeInterval: 2)  // let it finish animating in
         let alertLabels = orderedButtonLabels(alert)
         record("alert.buttons", alertLabels.joined(separator: " | "))
-        record("alert.title", alert.label)
+        record("alert.title", (try? alert.snapshot())?.label ?? "(snapshot failed)")
         snap("02-alert")
         XCTAssertTrue(DeviceGuard.allowPhotoAccess(alert))
         let granted = Date()
@@ -81,7 +83,8 @@ final class DeviceReadOnlyUITests: XCTestCase {
     // MARK: §2 totals
 
     /// English: waits for the full scan to finish, then reads Home's totals.
-    func test02_homeTotalsAfterFullScan() {
+    func test02_homeTotalsAfterFullScan() throws {
+        try DeviceGuard.requireNoCall()
         let app = launch(Self.english)
         waitForTabs(app)
         DeviceGuard.tapTab(app, .home)
@@ -103,7 +106,8 @@ final class DeviceReadOnlyUITests: XCTestCase {
     // MARK: §2 burst
 
     /// English: scrolls Biggest (largest first) and reports every burst row it passes, down to 100 MB.
-    func test03_burstShowsAsOneItem() {
+    func test03_burstShowsAsOneItem() throws {
+        try DeviceGuard.requireNoCall()
         let app = launch(Self.english)
         openBiggest(app)
         var seen = Set<String>()
@@ -129,7 +133,8 @@ final class DeviceReadOnlyUITests: XCTestCase {
     // MARK: §3 scrolling
 
     /// English: hitch time while flinging the full Biggest list.
-    func test04_scrollingHitches() {
+    func test04_scrollingHitches() throws {
+        try DeviceGuard.requireNoCall()
         let app = launch(Self.english)
         openBiggest(app)
         let target = list(app)
@@ -146,11 +151,11 @@ final class DeviceReadOnlyUITests: XCTestCase {
     // MARK: §3 Preview of shared, iCloud-only and Live Photo items
 
     /// English: opens Preview on an item someone else added that is not on this iPhone, then on Live Photos.
-    func test05_previewSharedCloudAndLive() {
+    func test05_previewSharedCloudAndLive() throws {
+        try DeviceGuard.requireNoCall()
         let app = launch(Self.english)
         openBiggest(app)
         previewFirst(app, named: "shared-cloud", matching: ["added by someone else", "Not on this iPhone"], swipes: 60)
-        previewFirst(app, named: "shared", matching: ["added by someone else"], swipes: 20)
         previewFirst(app, named: "cloud", matching: ["Not on this iPhone"], swipes: 20)
         // Show only Live Photos (a view filter; More options › Type).
         DeviceGuard.tap(app.buttons[AXID.biggestMore].firstMatch)
@@ -179,6 +184,7 @@ final class DeviceReadOnlyUITests: XCTestCase {
 
     /// Settings › Privacy & Security › Photos › Make Room: reads the access options without touching them.
     func test06_settingsPhotoAccessWording() throws {
+        try DeviceGuard.requireNoCall()
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         settings.launchArguments = Self.chinese
         settings.launch()
@@ -205,18 +211,16 @@ final class DeviceReadOnlyUITests: XCTestCase {
 
     /// Settings › [name] › iCloud: reads the Photos storage figure without touching any switch.
     func test07_settingsICloudPhotosSize() throws {
+        try DeviceGuard.requireNoCall()
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         settings.launchArguments = Self.english
         settings.launch()
         defer { XCUIDevice.shared.press(.home) }
         XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 15))
         Thread.sleep(forTimeInterval: 2)
-        let ids = settings.cells.allElementsBoundByIndex.prefix(8).filter { $0.exists }.map(\.identifier)
-        record("icloud.rootIDs", ids.joined(separator: " | "))
-        guard let account = ids.first(where: { let id = $0.lowercased(); return id.contains("account") || id.contains("apple_id") }) else {
-            throw XCTSkip("no Apple Account cell found by identifier; left for Nico")
+        guard openSettingsCell(settings, ["Apple Account, iCloud+, and more", "Apple帳號、iCloud+和其他內容"]) else {
+            throw XCTSkip("no Apple Account cell found; left for Nico")
         }
-        DeviceGuard.tapAccountCell(in: settings, identifier: account)
         guard openSettingsCell(settings, ["iCloud"]) else { throw XCTSkip("no iCloud cell; left for Nico") }
         Thread.sleep(forTimeInterval: 3)
         record("icloud.texts", settingsTexts(settings))
@@ -231,7 +235,8 @@ final class DeviceReadOnlyUITests: XCTestCase {
     // MARK: §4 Traditional Chinese walk-through
 
     /// zh-Hant-TW: every screen reachable without the delete flow, with screenshots and a Mainland-term check.
-    func test08_chineseWalkthrough() {
+    func test08_chineseWalkthrough() throws {
+        try DeviceGuard.requireNoCall()
         let app = launch(Self.chinese)
         waitForTabs(app)
         var all: [String] = []
@@ -252,6 +257,7 @@ final class DeviceReadOnlyUITests: XCTestCase {
         let gear = app.buttons[AXID.homeSettings].firstMatch
         if gear.waitForExistence(timeout: 5) {
             DeviceGuard.tap(gear)
+            _ = app.descendants(matching: .any).matching(identifier: AXID.settingsScreen).firstMatch.waitForExistence(timeout: 10)
             Thread.sleep(forTimeInterval: 1)
             screen("settings-top")
             app.swipeUp()
@@ -376,10 +382,17 @@ final class DeviceReadOnlyUITests: XCTestCase {
         let info = app.buttons[AXID.previewInfoButton].firstMatch
         if info.waitForExistence(timeout: 5) {
             DeviceGuard.tap(info)
+            _ = app.descendants(matching: .any).matching(identifier: AXID.previewInfo).firstMatch.waitForExistence(timeout: 10)
             Thread.sleep(forTimeInterval: 2)
             let details = app.descendants(matching: .any).matching(identifier: AXID.previewInfo).firstMatch
-            record("preview.\(name).details", details.cells.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
-            DeviceGuard.tapLabel(app.buttons["Done"].firstMatch)
+            record("preview.\(name).details", details.staticTexts.allElementsBoundByIndex.filter { $0.exists }.map(\.label).joined(separator: " | "))
+            let done = app.buttons["Done"].firstMatch
+            if done.waitForExistence(timeout: 10) {
+                DeviceGuard.tapLabel(done)
+            } else if details.exists {
+                details.swipeDown(velocity: .fast)  // close the sheet by dragging it down
+            }
+            _ = app.descendants(matching: .any).matching(identifier: AXID.previewInfo).firstMatch.waitForNonExistence(timeout: 10)
         }
         DeviceGuard.tap(app.buttons[AXID.previewClose].firstMatch)
         scrollToTop(app)
@@ -438,10 +451,20 @@ final class DeviceReadOnlyUITests: XCTestCase {
         return (texts + buttons).filter { !$0.isEmpty }
     }
 
+    /// The alert's button labels top to bottom, read from one snapshot (the alert is still animating in, and
+    /// element-by-element reads can find it gone between two queries).
     private func orderedButtonLabels(_ alert: XCUIElement) -> [String] {
+        guard let root = try? alert.snapshot() else { return ["(snapshot failed)"] }
+        var buttons: [XCUIElementSnapshot] = []
+        func walk(_ node: XCUIElementSnapshot) {
+            if node.elementType == .button { buttons.append(node) }
+            node.children.forEach(walk)
+        }
+        walk(root)
         var result: [String] = []
-        let sorted = alert.buttons.allElementsBoundByIndex.filter { $0.exists }.sorted { $0.frame.minY < $1.frame.minY }
-        for label in sorted.map(\.label) where !result.contains(label) { result.append(label) }
+        for label in buttons.sorted(by: { $0.frame.minY < $1.frame.minY }).map(\.label) where !result.contains(label) {
+            result.append(label)
+        }
         return result
     }
 
