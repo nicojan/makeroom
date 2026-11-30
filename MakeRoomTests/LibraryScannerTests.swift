@@ -164,15 +164,16 @@ final class LibraryScannerTests: XCTestCase {
     }
 
     func test_legacyCacheWithoutContributorsKnownDecodesAsFalse() async throws {
-        // A cache written by an older build has no contributorsKnown key: it decodes as false.
+        // A cache with no contributorsKnown key decodes it as false.
         try FileManager.default.createDirectory(
             at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         let item = Self.sampleItem()
         let itemJSON = try String(decoding: JSONEncoder().encode(item), as: UTF8.self)
-        try Data(#"{"version":1,"items":[\#(itemJSON)]}"#.utf8).write(to: cacheURL)
+        let version = CacheFile.currentVersion
+        try Data(#"{"version":\#(version),"items":[\#(itemJSON)]}"#.utf8).write(to: cacheURL)
         let scanner = LibraryScanner(cacheURL: cacheURL)
         let cached = await scanner.cached()
-        XCTAssertEqual(cached, [item], "the legacy cache must still load")
+        XCTAssertEqual(cached, [item], "a cache without the key still loads")
         let known = await scanner.contributorsKnown()
         XCTAssertFalse(known)
     }
@@ -205,6 +206,15 @@ final class LibraryScannerTests: XCTestCase {
         let item = Self.sampleItem()
         try await JSONFileStore<CacheFile>(url: cacheURL).save(
             CacheFile(version: CacheFile.currentVersion + 1, items: [item], changeToken: Data([1])))
+        let scanner = LibraryScanner(cacheURL: cacheURL)
+        let cached = await scanner.cached()
+        XCTAssertTrue(cached.isEmpty)
+    }
+
+    /// Version-1 sizes leave out the Live Photo video (Ruling 52), so such a cache means a full rescan.
+    func test_versionOneCacheIsDiscarded() async throws {
+        let item = Self.sampleItem()
+        try await JSONFileStore<CacheFile>(url: cacheURL).save(CacheFile(version: 1, items: [item], changeToken: Data([1])))
         let scanner = LibraryScanner(cacheURL: cacheURL)
         let cached = await scanner.cached()
         XCTAssertTrue(cached.isEmpty)

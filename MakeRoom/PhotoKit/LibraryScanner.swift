@@ -14,7 +14,8 @@ enum ScanEvent: Sendable {
 }
 
 struct CacheFile: Codable, Sendable {
-    static let currentVersion = 1
+    /// 2: sizes include the Live Photo video (Ruling 52), so a version-1 cache is rescanned.
+    static let currentVersion = 2
     var version = CacheFile.currentVersion
     var items: [LibraryItem]
     var changeToken: Data?

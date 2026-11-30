@@ -82,4 +82,33 @@ final class AssetMapperTests: XCTestCase {
         XCTAssertTrue(LibraryScanner.mergedContributorsKnown(previous: false, observed: true))
         XCTAssertFalse(LibraryScanner.mergedContributorsKnown(previous: true, observed: false))
     }
+    // Ruling 52: an item's size includes its Live Photo video, as Apple's iCloud Photos figure does.
+    func test_primarySizeAddsThePairedVideo() {
+        XCTAssertEqual(AssetMapper.primarySize([(.photo, 3_000_000), (.pairedVideo, 2_000_000)]), 5_000_000)
+    }
+
+    func test_primarySizeIgnoresEditsAndOtherResources() {
+        let resources: [(PHAssetResourceType, Int64?)] = [
+            (.photo, 3_000_000), (.pairedVideo, 2_000_000), (.fullSizePhoto, 4_000_000),
+            (.fullSizePairedVideo, 2_500_000), (.adjustmentBasePairedVideo, 2_000_000), (.adjustmentData, 1_000),
+        ]
+        XCTAssertEqual(AssetMapper.primarySize(resources), 5_000_000)
+    }
+
+    func test_primarySizeWithoutAPairedVideoIsTheOriginal() {
+        XCTAssertEqual(AssetMapper.primarySize([(.video, 7_000_000), (.fullSizeVideo, 6_000_000)]), 7_000_000)
+    }
+
+    func test_primarySizeUnknownWhenTheOriginalSizeIsUnknown() {
+        XCTAssertNil(AssetMapper.primarySize([(.photo, nil), (.pairedVideo, 2_000_000)]))
+        XCTAssertNil(AssetMapper.primarySize([(.adjustmentData, 1_000)]))
+    }
+
+    func test_primarySizeKeepsThePhotoWhenThePairedVideoSizeIsUnknown() {
+        XCTAssertEqual(AssetMapper.primarySize([(.photo, 3_000_000), (.pairedVideo, nil)]), 3_000_000)
+    }
+
+    func test_cacheVersionChangesWhenSizesMeanSomethingNew() {
+        XCTAssertEqual(CacheFile.currentVersion, 2)
+    }
 }

@@ -17,3 +17,16 @@ WHERE z.ZTRASHEDSTATE = 0 GROUP BY 1;
 -- Current user's role in the Shared Library (Z_ENT 73 = library scope on this macOS; observed 1 = organizer, 2 = participant)
 SELECT p.ZISCURRENTUSER, p.ZPARTICIPANTROLE FROM ZSHAREPARTICIPANT p
 WHERE p.ZSHARE IN (SELECT Z_PK FROM ZSHARE WHERE ZSCOPETYPE = 4);
+
+-- Items and bytes as Make Room counts them since Ruling 52: the original plus, for a Live Photo, its original paired video
+-- (ZINTERNALRESOURCE type 3, version 0, recipe 0; edited paired videos have other recipes and are left out).
+SELECT (z.ZLIBRARYSCOPE IS NOT NULL) AS shared, COUNT(*) AS items,
+       ROUND(SUM(a.ZORIGINALFILESIZE)/1e9,2) AS originals_gb,
+       ROUND(SUM(COALESCE(pv.bytes,0))/1e9,2) AS live_video_gb,
+       ROUND((SUM(a.ZORIGINALFILESIZE)+SUM(COALESCE(pv.bytes,0)))/1e9,2) AS app_gb
+FROM ZASSET z JOIN ZADDITIONALASSETATTRIBUTES a ON a.ZASSET = z.Z_PK
+LEFT JOIN (SELECT ZASSET, SUM(ZDATALENGTH) AS bytes FROM ZINTERNALRESOURCE
+           WHERE ZRESOURCETYPE = 3 AND ZVERSION = 0 AND ZRECIPEID = 0 GROUP BY ZASSET) pv
+       ON pv.ZASSET = z.Z_PK AND z.ZKINDSUBTYPE = 2
+WHERE z.ZTRASHEDSTATE = 0 AND z.ZSAVEDASSETTYPE NOT IN (4,12)
+GROUP BY 1;

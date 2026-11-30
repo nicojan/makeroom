@@ -34,13 +34,23 @@ enum AssetMapper {
         status == .authorized
     }
 
+    /// An item's size: its original file plus, for a Live Photo, the original paired video, which is what
+    /// Apple's iCloud Photos figure counts (Ruling 52). Edited versions are left out. Nil when the original's
+    /// size is unknown; an unknown paired-video size adds nothing.
+    nonisolated static func primarySize(_ resources: [(PHAssetResourceType, Int64?)]) -> Int64? {
+        guard let original = resources.first(where: { primaryTypes.contains($0.0) }), let bytes = original.1
+        else { return nil }
+        let video = resources.first { $0.0 == .pairedVideo }?.1 ?? 0
+        return bytes + video
+    }
+
     // MARK: Mapping
 
     nonisolated static func item(for asset: PHAsset, contributors: Set<String>?) -> LibraryItem {
         let resources = PHAssetResource.assetResources(for: asset)
         let sizes = resources.map { HiddenPhotoKit.fileSize($0) }
         let primaryIndex = resources.firstIndex { primaryTypes.contains($0.type) }
-        let primarySize = primaryIndex.flatMap { sizes[$0] }
+        let primarySize = primarySize(Array(zip(resources.map(\.type), sizes)))
         let isLocal = primaryIndex.flatMap { HiddenPhotoKit.isLocallyAvailable(resources[$0]) }
         return LibraryItem(
             id: asset.localIdentifier,
