@@ -55,6 +55,8 @@ GROUP BY 1;
 
 ## 3. On the iPhone (Nico)
 
+**Never run the UI test suite on a physical iPhone with a real library.** The fake library and every `-uitest-*` flag exist only in Simulator Debug builds. On a device the tests run against the real library, and `DeleteFlowUITests` and `ScannerDeleteUITests` go through the delete flow. Automated checks on a device need a build with deletion compiled out and tests that are read-only.
+
 - [ ] **Primary size vs Apple's figure:** compare the app's headline with Settings › [your name] › iCloud › Photos. If they disagree by more than a few percent, check whether the Live Photo paired video explains it (spec "Left to the builder").
 - [ ] **Delete flow on a test library, never the real one.** Use a throwaway Apple ID or a test library with: a Shared Library item added by another participant, a favourite, an item in an album, a burst, and a Live Photo. Check:
   - the delete list and confirmation 1 name the others' item, and the in-app sheet is followed by iOS's own alert;
