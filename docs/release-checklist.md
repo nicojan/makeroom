@@ -50,14 +50,27 @@ WHERE z.ZTRASHEDSTATE = 0 AND z.ZSAVEDASSETTYPE NOT IN (4,12) AND z.ZAVALANCHEUU
 GROUP BY 1;
 ```
 
-- [ ] **Nico:** on the iPhone, the app's totals for Personal and Shared Library are within a few items and about 1% of bytes of a same-day copy. The 1% allows for items that sync between the copy and the scan.
-- [ ] **Nico:** the 95-frame burst shows as one item whose size is about 180 MB, not one frame's size.
+- [x] On the iPhone, the app's totals for Personal and Shared Library are within a few items and about 1% of bytes of a same-day copy. The 1% allows for items that sync between the copy and the scan.
+  - 2026-11-29, DeviceCheck build at `9400faa` on nPhone (iOS 27.2.1), copy taken 22:19 right after the scan. The app counts a burst as one item, so expected items = frames − (burst frames − bursts). Personal: copy 19,600 frames, 14 bursts / 138 frames → 19,476 expected; app 19,476 items, 190.8 GB (copy 190.78 GB). Shared Library: 10,775 − (147 − 10) = 10,638 expected; app 10,638 items, 91.9 GB (copy 91.89 GB). Added by you: app 65.6 GB, copy 65.65 GB. Exact match.
+- [x] The 95-frame burst shows as one item whose size is about 180 MB, not one frame's size.
+  - 2026-11-29: the Biggest row reads "180.2 MB. Burst of 95 photos. Shared Library. Not on this iPhone. Favourite"; the copy has 95 frames, 180.2 MB.
 
 ## 3. On the iPhone (Nico)
 
-**Never run the UI test suite on a physical iPhone with a real library.** The fake library and every `-uitest-*` flag exist only in Simulator Debug builds. On a device the tests run against the real library, and `DeleteFlowUITests` and `ScannerDeleteUITests` go through the delete flow. Automated checks on a device need a build with deletion compiled out and tests that are read-only.
+**Never run the UI test suite on a physical iPhone with a real library.** The fake library and every `-uitest-*` flag exist only in Simulator Debug builds. On a device the tests run against the real library, and `DeleteFlowUITests` and `ScannerDeleteUITests` go through the delete flow. Since `9400faa` those classes skip on a device and their target builds only for the Simulator (`scripts/check-device-locks.py` enforces both).
 
-- [ ] **Primary size vs Apple's figure:** compare the app's headline with Settings › [your name] › iCloud › Photos. If they disagree by more than a few percent, check whether the Live Photo paired video explains it (spec "Left to the builder").
+Read-only checks on a device use the `MakeRoom-DeviceCheck` scheme only: its app is built with `MAKEROOM_NO_DELETE` (the PhotoKit delete call is compiled out and the app shows a `build.noDelete` marker the tests require), and it runs only `MakeRoomDeviceUITests`, where every tap goes through the allowlists in `DeviceGuard.swift`. The tests skip while the phone is in a call. Keep result bundles outside the repo, because screenshots show real photos:
+
+```sh
+xcrun devicectl device uninstall app --device <UDID> com.nicojan.makeroom   # test01 needs a fresh install
+xcodebuild test -project MakeRoom.xcodeproj -scheme MakeRoom-DeviceCheck -destination id=<UDID> -derivedDataPath build/phone -allowProvisioningUpdates -resultBundlePath /tmp/mr-device.xcresult
+grep MRCHECK   # in the xcodebuild output: each reading is one line
+```
+
+Re-check the binary before a run: `deleteAssets:` and `PHAssetChangeRequest` are 0 in every Mach-O of the DeviceCheck `.app` and present in a Debug control build (Ruling 46).
+
+- [x] **Primary size vs Apple's figure:** compare the app's headline with Settings › [your name] › iCloud › Photos. If they disagree by more than a few percent, check whether the Live Photo paired video explains it (spec "Left to the builder").
+  - 2026-11-29: they disagree by 15.6%, and the Live Photo videos explain most of it. Settings › [name] › iCloud › Manage Storage shows iCloud Photos 326.9 GB (the iCloud page itself shows only "Photos 30,115 Items"). The app's headline is 282.7 GB. The same-day copy gives originals 282.67 GB (videos 230.31 + photos 52.36, which is the app's figure), Live Photo paired videos 34.76 GB (10,743), and Recently Deleted 7.62 GB (1,210 items). Their sum is 325.05 GB, 0.6% under Apple's figure. **Decision for Nico:** whether an item's size should include its Live Photo video. Today the headline is about 12% under Apple's figure for this library (Ruling 49).
 - [ ] **Delete flow on a test library, never the real one.** Use a throwaway Apple ID or a test library with: a Shared Library item added by another participant, a favourite, an item in an album, a burst, and a Live Photo. Check:
   - the delete list and confirmation 1 name the others' item, and the in-app sheet is followed by iOS's own alert;
   - the burst deletes as one unit with all its frames;
@@ -69,19 +82,25 @@ GROUP BY 1;
 - [ ] **Open Photos button** on the Done screen opens Photos (`photos-redirect://`, never tapped in a test).
 - [ ] **Dark mode with the real system switch** (Settings › Display & Brightness). The Simulator's switch didn't reach the app, so colours were proven only with a debug flag.
 - [ ] **Shared Library items someone else added:** the warning appears in a deck, "Don't ask again this deck" works, and iCloud-only and Live Photo items from others load in Preview.
+  - 2026-11-29, Preview part verified on nPhone. Each item opened in Preview and showed no "Couldn't load" after 30 s, and Details read "Added by: Someone else · Where it is: Not on this iPhone". The items: a 374.7 MB video and Live Photos of 7.5 MB and 8.1 MB, all added by someone else and only in iCloud, plus a 1.1 GB edited video that is only in iCloud. The deck warning and "Don't ask again this deck" need a Keep or Delete tap, so they were not tried on the real library. They are left for the test library (§3 delete flow).
 - [ ] **Performance:** the Biggest list shows the top items within about 3 s of the first scan starting; scrolling stays smooth with the full library; a video downloads only when played.
+  - 2026-11-29, nPhone, fresh install, 30,115 items. The first row showed 4.1 s after Allow Full Access, and that includes the test's tap on the Biggest tab. The first row was the library's largest item (6.4 GB, checked against the copy). At 10 s the top 5 were the true top 5, with 17,884 of 30,115 items scanned. The full scan settled in about 60 s. Close to the 3 s target, but not under it.
+  - Scrolling: 5 fast flings of the full list averaged 83 fps. Hitch time ratio was 10.5, 28.1, 14.1, 0 and 0 ms/s: the first flings hitch while thumbnails load, and the later ones are clean. Nico to judge by eye whether that feels smooth. Whether a video downloads only when played was not measured.
 
 ## 4. Traditional Chinese on a Taiwan-region iPhone (Nico, then a native reader)
 
 Set the iPhone to 繁體中文（台灣）, region Taiwan, and walk every screen. Confirm against iOS's own wording:
 
-- [ ] The access-help step names the Settings option 「完整取用」 (taken from the alert's 允許完整取用; the Settings › 照片 screen itself was never read). Check what iOS Settings actually shows there.
+- [x] The access-help step names the Settings option 「完整取用」 (taken from the alert's 允許完整取用; the Settings › 照片 screen itself was never read). Check what iOS Settings actually shows there.
+  - 2026-11-29, read on nPhone (iOS 27.2.1, Settings launched in zh-TW): Settings › 隱私權與安全性 › 照片 › 照片空間 offers 無 / 受限制的取用權限 / 完整取用權限, and the Photos list shows each app's level as 完整取用權限 / 受限制的取用權限 / 只加入照片 / 無. The iOS 27.2 Simulator shows the same. The access-help string now says 「完整取用權限」 (Ruling 50). The English option name "Full Access" was not read in English Settings.
 - [ ] The drawn permission prompt on the Welcome screen matches the real alert word for word and in the same order. In the iOS 27.2 Simulator the alert reads Select Photos / Allow Full Access / Don’t Allow and 選取照片 / 允許完整取用 / 不允許.
+  - 2026-11-29, nPhone: the system language is English, so the real alert read "Allow “Make Room” to access your photo library?" with Select Photos / Allow Full Access / Don’t Allow, top to bottom, the same order as the drawn prompt. The zh-TW drawn prompt reads 選取照片 / 允許完整取用 / 不允許. The real zh-TW alert needs the phone itself set to 繁體中文 (the alert ignores the app's language).
 - [ ] 喜好項目 and 關閉 match Apple's Photos and Settings.
 - [ ] The "iOS will ask you N times" line matches the alert's 「刪除」 button.
 - [ ] "Size unknown" reads 無法得知大小 everywhere.
 - [ ] A native reader checks the strings added in the final fix wave, especially 連拍照片 and 一直沒有變化 (see `git show 31b58d8 -- MakeRoom/Resources/Localizable.xcstrings`).
 - [ ] No Mainland terms anywhere (視頻, 屏幕, 設置, 相冊, 存儲, 設備, 撤銷).
+  - 2026-11-29, nPhone, app launched in zh-Hant-TW: none of the seven terms appeared on Welcome, Home (all of it), Settings, Biggest, More options, Preview, Details, One by one or a deck. The delete list, confirmations and Done screen were not reached (delete flow). Screenshots are kept outside the repo. Still needs the native reader.
 
 ## 5. App Store Connect (Nico)
 
