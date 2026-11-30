@@ -118,7 +118,7 @@ Other constraints:
 - **Who pays for the Shared Library:** all Shared Library content counts against the **organizer's** iCloud storage; participants use none of their own (support.apple.com/118229).
 - Apple confirms there is **no public API** for library scope (developer forum thread 833093). These keys can change in any iOS release.
 - Requires **Full Access** to Photos.
-- "Primary" size = the first resource of type `.photo` / `.video` / `.audio`; this matches iCloud's original file size. Sum of all resources (edits, Live Photo paired video) is larger (357 GB vs 290 GB). See "Left to the builder".
+- "Primary" size = the first resource of type `.photo` / `.video` / `.audio`; this matches iCloud's original file size. Sum of all resources (edits, Live Photo paired video) is larger (357 GB vs 290 GB). See "Left to the builder". **Update 2026-11-29 (Ruling 52, Nico's decision):** an item's size now adds its original Live Photo paired video (`.pairedVideo`), which is what Apple's iCloud Photos figure counts; edited versions stay out.
 - Platform: SwiftUI, **iOS 18+**, **iPhone only** for v1 (runs on iPad in compatibility mode), Swift 6, no third-party dependencies, no network code of our own.
 
 ## Approaches considered
@@ -186,7 +186,7 @@ One screen: what the app does, "Your photos stay on your iPhone. Nothing is sent
   Screen recordings               3.1 GB   [Show]
   Jul 2021 — heaviest month       9.8 GB   [Swipe]
 ```
-- Apps can't read Recently Deleted (Milestone 0), so this row is what the app moved there itself in the last 30 days: "Moved to Recently Deleted with Make Room: 14.6 GB — still uses space until emptied". Each entry expires 30 days after deletion. If the item IDs reappear in the library (user recovered them), they drop off the row.
+- Apps can't read Recently Deleted (Milestone 0), so this row is what the app moved there itself in the last 30 days: "Moved to Recently Deleted with Make Room: 14.6 GB — still uses space until emptied". Each entry expires 30 days after deletion. If the item IDs reappear in the library (user recovered them), they drop off the row. **Update 2026-11-30 (Ruling 53, Nico's decision):** the row also has an "I deleted them" button; after one in-app question it stops counting what the person moved there (with Undo). Items someone else added stay counted until they expire, because they wait in that person's Recently Deleted.
 - Biggest wins only show rows with items; thresholds scale with library size (e.g. "Videos over 1 GB" becomes "over 200 MB" in a small library). "Show" opens Largest pre-filtered; "Swipe" opens a pre-scoped deck.
 - Plan size: tap ✎ → menu of common tiers (50 GB, 200 GB, 2 TB, 6 TB, 12 TB) + Custom. Then "X GB over / left (Photos only — other iCloud data also counts)".
 
@@ -317,5 +317,5 @@ Video shrink (re-encode to HEVC/1080p, preserving date/location); exact duplicat
 ## Left to the builder
 - Persistence technology for cache and decisions.
 - Thumbnail sizes; preload depth; scan concurrency.
-- Whether "primary size" should include the Live Photo paired video: compare against Apple's own figure (Settings › [name] › iCloud › Photos) and pick the definition that matches, used consistently.
+- Whether "primary size" should include the Live Photo paired video: compare against Apple's own figure (Settings › [name] › iCloud › Photos) and pick the definition that matches, used consistently. **Decided 2026-11-29 (Ruling 52):** it does; see the primary-size line above.
 - Visual design within the screens above.

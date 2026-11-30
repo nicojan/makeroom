@@ -41,7 +41,7 @@ Reference numbers for Nico's library:
 | Burst frames, shared | not measured | 10 bursts, 147 frames, 0.29 GB |
 | Largest single burst | not measured | 95 frames, 180.2 MB |
 
-The library shrank between the two dates, so compare the app against a copy taken the same day, not against the baseline. Burst query used on 2026-11-29 (the app counts every frame of a burst, Ruling 14):
+The library shrank between the two dates, so compare the app against a copy taken the same day, not against the baseline. The table counts originals only. Since Ruling 52 the app adds each Live Photo's original paired video, so compare its bytes with the `app_gb` column of the last query in `spike/ground-truth.sql` (2026-11-30 00:02 copy: Personal 19,601 / 190.78 GB originals + 22.05 GB Live Photo video = 212.84 GB; Shared 10,775 / 91.89 + 12.70 = 104.59 GB). Burst query used on 2026-11-29 (the app counts every frame of a burst, Ruling 14):
 
 ```sql
 SELECT (z.ZLIBRARYSCOPE IS NOT NULL) AS shared, COUNT(DISTINCT z.ZAVALANCHEUUID) AS bursts, COUNT(*) AS frames, ROUND(SUM(a.ZORIGINALFILESIZE)/1e9,2) AS gb
@@ -70,7 +70,7 @@ grep MRCHECK   # in the xcodebuild output: each reading is one line
 Re-check the binary before a run: `deleteAssets:` and `PHAssetChangeRequest` are 0 in every Mach-O of the DeviceCheck `.app` and present in a Debug control build (Ruling 46).
 
 - [x] **Primary size vs Apple's figure:** compare the app's headline with Settings › [your name] › iCloud › Photos. If they disagree by more than a few percent, check whether the Live Photo paired video explains it (spec "Left to the builder").
-  - 2026-11-29: they disagree by 15.6%, and the Live Photo videos explain most of it. Settings › [name] › iCloud › Manage Storage shows iCloud Photos 326.9 GB (the iCloud page itself shows only "Photos 30,115 Items"). The app's headline is 282.7 GB. The same-day copy gives originals 282.67 GB (videos 230.31 + photos 52.36, which is the app's figure), Live Photo paired videos 34.76 GB (10,743), and Recently Deleted 7.62 GB (1,210 items). Their sum is 325.05 GB, 0.6% under Apple's figure. **Decision for Nico:** whether an item's size should include its Live Photo video. Today the headline is about 12% under Apple's figure for this library (Ruling 49).
+  - 2026-11-29: they disagree by 15.6%, and the Live Photo videos explain most of it. Settings › [name] › iCloud › Manage Storage shows iCloud Photos 326.9 GB (the iCloud page itself shows only "Photos 30,115 Items"). The app's headline is 282.7 GB. The same-day copy gives originals 282.67 GB (videos 230.31 + photos 52.36, which is the app's figure), Live Photo paired videos 34.76 GB (10,743), and Recently Deleted 7.62 GB (1,210 items). Their sum is 325.05 GB, 0.6% under Apple's figure. **Decided by Nico (Ruling 52):** an item's size now includes its Live Photo video, so the expected headline for this library is about 317 GB plus anything waiting in Recently Deleted.
 - [ ] **Delete flow on a test library, never the real one.** Use a throwaway Apple ID or a test library with: a Shared Library item added by another participant, a favourite, an item in an album, a burst, and a Live Photo. Check:
   - the delete list and confirmation 1 name the others' item, and the in-app sheet is followed by iOS's own alert;
   - the burst deletes as one unit with all its frames;
