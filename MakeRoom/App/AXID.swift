@@ -55,6 +55,8 @@ enum AXID {
     static let scanBanner = "scanBanner"
     static let undoToast = "undo.toast"
     static let undoButton = "undo.button"
+    /// Only in the DeviceCheck build (deleting compiled out). The device UI tests require it before any tap.
+    static let buildNoDelete = "build.noDelete"
 
     static let homeHeadline = "home.headline"
     static let homePlan = "home.plan"

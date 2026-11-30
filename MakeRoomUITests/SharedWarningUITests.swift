@@ -3,6 +3,7 @@ import XCTest
 /// The Shared Library warning, with the three largest items made to look like someone else's
 /// (`-uitest-shared-others 3`). Biggest first puts them on the first three cards.
 final class SharedWarningUITests: XCTestCase {
+    override func setUpWithError() throws { try SimulatorOnly.require() }
     override func setUp() { continueAfterFailure = false }
 
     @MainActor

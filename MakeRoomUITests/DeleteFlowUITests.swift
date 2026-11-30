@@ -3,6 +3,7 @@ import XCTest
 /// The delete list, the two confirmations and the Done screen, on the seeded Simulator library only.
 /// The second confirmation is iOS's own alert, answered through Springboard.
 final class DeleteFlowUITests: XCTestCase {
+    override func setUpWithError() throws { try SimulatorOnly.require() }
     private static let allow = "Delete"
     private static let refuse = "Don’t Allow"
 

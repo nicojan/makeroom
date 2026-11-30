@@ -4,6 +4,7 @@ import XCTest
 /// tearDown so the other UI test classes (which need it) do not depend on the order the classes run in.
 @MainActor
 final class WelcomeUITests: XCTestCase {
+    override func setUpWithError() throws { try SimulatorOnly.require() }
     private var springboard: XCUIApplication { XCUIApplication(bundleIdentifier: "com.apple.springboard") }
 
     /// Set when our own code tapped the intended prompt button, so a pass cannot come from XCTest's

@@ -1,6 +1,7 @@
 import XCTest
 
 final class LaunchUITests: XCTestCase {
+    override func setUpWithError() throws { try SimulatorOnly.require() }
     @MainActor
     func testLaunchShowsHomeTab() {
         let app = XCUIApplication()

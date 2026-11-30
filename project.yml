@@ -8,6 +8,7 @@ packages:
     path: Packages/MakeRoomCore
 configs:
   Debug: debug
+  DeviceCheck: debug
   SizesOnly: release
   Release: release
 settings:
@@ -22,6 +23,9 @@ settings:
   configs:
     SizesOnly:
       SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) MAKEROOM_SIZES_ONLY"
+    # Debug build for read-only checks on a physical iPhone with a real library: the PhotoKit delete call is compiled out.
+    DeviceCheck:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DEBUG MAKEROOM_NO_DELETE"
 targets:
   MakeRoom:
     type: application
@@ -64,6 +68,20 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nicojan.makeroom.uitests
         GENERATE_INFOPLIST_FILE: YES
+        # These tests drive the seeded fake library and the delete flow: they cannot be built for a real iPhone.
+        SUPPORTED_PLATFORMS: iphonesimulator
+        TEST_TARGET_NAME: MakeRoom
+  # Read-only checks for a physical iPhone. Not in the MakeRoom scheme; run only with MakeRoom-DeviceCheck.
+  MakeRoomDeviceUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [MakeRoomDeviceUITests, MakeRoom/App/AXID.swift]
+    dependencies:
+      - target: MakeRoom
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nicojan.makeroom.deviceuitests
+        GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: MakeRoom
 schemes:
   MakeRoom:
@@ -84,3 +102,14 @@ schemes:
       config: SizesOnly
     archive:
       config: SizesOnly
+  # Read-only on-device checks: the app is built with MAKEROOM_NO_DELETE and only MakeRoomDeviceUITests run.
+  MakeRoom-DeviceCheck:
+    build:
+      targets:
+        MakeRoom: all
+        MakeRoomDeviceUITests: [test]
+    run:
+      config: DeviceCheck
+    test:
+      config: DeviceCheck
+      targets: [MakeRoomDeviceUITests]

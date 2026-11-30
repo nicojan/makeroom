@@ -1,6 +1,7 @@
 import XCTest
 
 final class PreviewUITests: XCTestCase {
+    override func setUpWithError() throws { try SimulatorOnly.require() }
     override func setUp() { continueAfterFailure = false }
 
     @MainActor

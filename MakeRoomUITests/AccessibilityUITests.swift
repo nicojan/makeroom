@@ -3,6 +3,7 @@ import XCTest
 /// Largest accessibility text size, English then Traditional Chinese: every button with an identifier can be tapped
 /// after scrolling to it, on Home, Biggest, a deck and the delete list. Dark mode renders the same screens.
 final class AccessibilityUITests: XCTestCase {
+    override func setUpWithError() throws { try SimulatorOnly.require() }
     override func setUp() { continueAfterFailure = true }
 
     private static let xxxl = "UICTContentSizeCategoryAccessibilityXXXL"

@@ -3,6 +3,7 @@ import XCTest
 /// Runs against the Simulator only. The harness screen deletes seeded assets and the system asks for
 /// confirmation through Springboard. Each step taps only the button it expects.
 final class ScannerDeleteUITests: XCTestCase {
+    override func setUpWithError() throws { try SimulatorOnly.require() }
     private static let confirm = "Delete"
     private static let refuse = "Don’t Allow"
 

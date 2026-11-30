@@ -55,9 +55,9 @@ only_args() {
 
 case "$mode" in
   core) run_core ;;
-  unit) python3 scripts/check-strings.py; run_xcode "$(only_args MakeRoomTests)" ;;
-  strings) python3 scripts/check-strings.py ;;
-  ui)   run_xcode "$(only_args MakeRoomUITests)" ;;
-  all)  python3 scripts/check-strings.py; run_core; run_xcode ;;
+  unit) python3 scripts/check-strings.py; python3 scripts/check-device-locks.py; run_xcode "$(only_args MakeRoomTests)" ;;
+  strings) python3 scripts/check-strings.py; python3 scripts/check-device-locks.py ;;
+  ui)   python3 scripts/check-device-locks.py; run_xcode "$(only_args MakeRoomUITests)" ;;
+  all)  python3 scripts/check-strings.py; python3 scripts/check-device-locks.py; run_core; run_xcode ;;
   *) echo "usage: $0 core|unit|ui|all|strings [only-testing-id]" >&2; exit 2 ;;
 esac

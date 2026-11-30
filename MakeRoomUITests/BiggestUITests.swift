@@ -4,6 +4,7 @@ import XCTest
 /// video is three years old. A seeded run asks the system to delete earlier seeded assets, so the helper
 /// confirms that one prompt and nothing else.
 final class BiggestUITests: XCTestCase {
+    override func setUpWithError() throws { try SimulatorOnly.require() }
     @MainActor private var springboard: XCUIApplication { XCUIApplication(bundleIdentifier: "com.apple.springboard") }
 
     override func setUp() {

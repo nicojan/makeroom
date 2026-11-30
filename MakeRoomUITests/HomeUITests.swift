@@ -3,6 +3,7 @@ import XCTest
 /// Needs the Simulator with Photos access already granted (scripts/test.sh does that). The seeded library
 /// has no Shared Library, so the Shared row and the role question must not show.
 final class HomeUITests: XCTestCase {
+    override func setUpWithError() throws { try SimulatorOnly.require() }
     @MainActor private var springboard: XCUIApplication { XCUIApplication(bundleIdentifier: "com.apple.springboard") }
 
     override func setUp() {

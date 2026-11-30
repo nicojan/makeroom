@@ -6,6 +6,7 @@ import XCTest
 /// Observed on the iOS 27.2 Simulator, 2026-11-29. The grant is given back for the other UI test classes.
 @MainActor
 final class PermissionAlertLabelsUITests: XCTestCase {
+    override func setUpWithError() throws { try SimulatorOnly.require() }
     static let english = ["Select Photos", "Allow Full Access", "Don’t Allow"]
     static let chinese = ["選取照片", "允許完整取用", "不允許"]
 

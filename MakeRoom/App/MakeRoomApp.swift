@@ -7,9 +7,9 @@ struct MakeRoomApp: App {
     var body: some Scene {
         WindowGroup {
             #if DEBUG && targetEnvironment(simulator)
-            UITestBootstrap { RootView().environment(model) }
+            UITestBootstrap { RootView().environment(model) }.modifier(BuildMarker())
             #else
-            RootView().environment(model)
+            RootView().environment(model).modifier(BuildMarker())
             #endif
         }
     }
