@@ -5,6 +5,7 @@ Everything that has to happen between a green `build/v1` and the App Store. Item
 ## 1. Automated checks (anyone)
 
 - [ ] `scripts/test.sh all` is green on the release commit: strings check, core package, unit, unit + UI. Record the counts here.
+  - 2026-11-30, at `754203d` (not yet the release commit): strings 0 problems, device locks 0 / 13 classes, core 125, unit + UI 293. Unit alone 232. The test build has no compiler warnings.
 - [ ] SizesOnly binary check (method from Ruling 19). Build a normal Release first as the control, then the SizesOnly scheme, and count key strings in every Mach-O inside each `.app` with `command grep -a -c`, never `strings` alone:
   - Release control: `participatesInLibraryScope` ≥ 1, `includeOnlyContentContributedByCurrentUser` ≥ 1, `fileSize` ≥ 1.
   - SizesOnly: the first two are 0, `fileSize` is still ≥ 1.
@@ -52,6 +53,7 @@ GROUP BY 1;
 
 - [x] On the iPhone, the app's totals for Personal and Shared Library are within a few items and about 1% of bytes of a same-day copy. The 1% allows for items that sync between the copy and the scan.
   - 2026-11-29, DeviceCheck build at `9400faa` on nPhone (iOS 27.2.1), copy taken 22:19 right after the scan. The app counts a burst as one item, so expected items = frames − (burst frames − bursts). Personal: copy 19,600 frames, 14 bursts / 138 frames → 19,476 expected; app 19,476 items, 190.8 GB (copy 190.78 GB). Shared Library: 10,775 − (147 − 10) = 10,638 expected; app 10,638 items, 91.9 GB (copy 91.89 GB). Added by you: app 65.6 GB, copy 65.65 GB. Exact match.
+  - 2026-11-30: sizes now include the Live Photo video (Ruling 52), so this needs a re-run on the iPhone. Not done: the phone was locked at 02:35. Expected from the 00:02 copy: Personal 212.84 GB, Shared Library 104.59 GB (the `app_gb` column). Take a fresh copy right after the scan, as before.
 - [x] The 95-frame burst shows as one item whose size is about 180 MB, not one frame's size.
   - 2026-11-29: the Biggest row reads "180.2 MB. Burst of 95 photos. Shared Library. Not on this iPhone. Favourite"; the copy has 95 frames, 180.2 MB.
 
@@ -67,7 +69,7 @@ xcodebuild test -project MakeRoom.xcodeproj -scheme MakeRoom-DeviceCheck -destin
 grep MRCHECK   # in the xcodebuild output: each reading is one line
 ```
 
-Re-check the binary before a run: `deleteAssets:` and `PHAssetChangeRequest` are 0 in every Mach-O of the DeviceCheck `.app` and present in a Debug control build (Ruling 46).
+Re-check the binary before a run: `deleteAssets:` and `PHAssetChangeRequest` are 0 in every Mach-O of the DeviceCheck `.app` and present in a Debug control build (Ruling 46). Last check 2026-11-30 at `754203d`, unsigned iphoneos builds: DeviceCheck 0 / 0, Debug control 2 / 2.
 
 - [x] **Primary size vs Apple's figure:** compare the app's headline with Settings › [your name] › iCloud › Photos. If they disagree by more than a few percent, check whether the Live Photo paired video explains it (spec "Left to the builder").
   - 2026-11-29: they disagree by 15.6%, and the Live Photo videos explain most of it. Settings › [name] › iCloud › Manage Storage shows iCloud Photos 326.9 GB (the iCloud page itself shows only "Photos 30,115 Items"). The app's headline is 282.7 GB. The same-day copy gives originals 282.67 GB (videos 230.31 + photos 52.36, which is the app's figure), Live Photo paired videos 34.76 GB (10,743), and Recently Deleted 7.62 GB (1,210 items). Their sum is 325.05 GB, 0.6% under Apple's figure. **Decided by Nico (Ruling 52):** an item's size now includes its Live Photo video, so the expected headline for this library is about 317 GB plus anything waiting in Recently Deleted.
@@ -86,6 +88,7 @@ Re-check the binary before a run: `deleteAssets:` and `PHAssetChangeRequest` are
 - [ ] **Performance:** the Biggest list shows the top items within about 3 s of the first scan starting; scrolling stays smooth with the full library; a video downloads only when played.
   - 2026-11-29, nPhone, fresh install, 30,115 items. The first row showed 4.1 s after Allow Full Access, and that includes the test's tap on the Biggest tab. The first row was the library's largest item (6.4 GB, checked against the copy). At 10 s the top 5 were the true top 5, with 17,884 of 30,115 items scanned. The full scan settled in about 60 s. Close to the 3 s target, but not under it.
   - Scrolling: 5 fast flings of the full list averaged 83 fps. Hitch time ratio was 10.5, 28.1, 14.1, 0 and 0 ms/s: the first flings hitch while thumbnails load, and the later ones are clean. Nico to judge by eye whether that feels smooth. Whether a video downloads only when played was not measured.
+  - 2026-11-30, Ruling 55 changes made, not yet measured on the iPhone (it was locked at 02:35, so the device run was skipped). Simulator, 3,046 items: the first batch now leaves the scanner 157-167 ms after the scan starts, down from 588-616 ms. Thumbnails are decoded off the main thread. Next device run: uninstall, then DeviceCheck test01 (records `timing.firstRowSeconds` and the new `timing.scanPhases`) and test04 (hitches).
 
 ## 4. Traditional Chinese on a Taiwan-region iPhone (Nico, then a native reader)
 
@@ -106,6 +109,7 @@ Set the iPhone to 繁體中文（台灣）, region Taiwan, and walk every screen
 
 - [ ] Reserve the name **Make Room** (US) and **照片空間** (Taiwan). Subtitle "Free up photo storage" / 「幫照片騰出空間」. If either name is taken, stop and pick a new one before anything else.
 - [ ] App icon chosen (Ruling 6, concepts at https://claude.ai/artifact/AEEWQSG7nz31JpT3UFEHDA); a 1024 px light, dark and tinted set is added to the AppIcon asset in a small commit.
+  - 2026-11-30: Nico picked concept 1 and asked for it to read at phone size and look like a current iOS icon. The redrawn light, dark and tinted set is in `2a6da78` (Ruling 54, `design/icon/make-icon.py`). Left unticked until Nico has seen it on a Home Screen.
 - [ ] Privacy label: Data Not Collected. No analytics, no crash SDK, no network code. The scan cache is excluded from iCloud Backup; only the person's choices (delete list, kept list, settings) are backed up.
 - [ ] Export compliance: `ITSAppUsesNonExemptEncryption` is NO in the build settings, so App Store Connect should not ask the encryption question.
 - [ ] Price free, no in-app purchases, iPhone only, iOS 18 minimum.
