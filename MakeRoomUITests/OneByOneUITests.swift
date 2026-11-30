@@ -16,10 +16,12 @@ final class OneByOneUITests: XCTestCase {
         return (app, launched.total)
     }
 
+    @MainActor
     private func positionIndex(_ app: XCUIApplication) -> Int? {
         SeededLaunch.position(SeededLaunch.any(app, AXID.deckPosition).label)?.index
     }
 
+    @MainActor
     private func listCount(_ app: XCUIApplication) -> Int? {
         let summary = SeededLaunch.listSummary(app)
         guard summary.exists else { return nil }

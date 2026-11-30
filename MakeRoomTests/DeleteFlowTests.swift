@@ -238,6 +238,23 @@ final class DeleteFlowTests: XCTestCase {
         XCTAssertEqual(app.recentlyDeleted.count, 2)
     }
 
+    /// Ruling 41: what PhotoKit says has left the library drops out of every count at once, without waiting for a
+    /// reconcile (one may be stuck behind a scan). Only `AppModel.libraryNoLongerHolds` does that.
+    func test_movedItemsLeaveTheCountsBeforeAnyReconcile() async {
+        let app = await makeApp(four)
+        let before = app.summary.counted
+        app.addToList(["A", "B"])
+        await library.blockReconciles()
+        let flow = makeFlow(app)
+        await flow.begin()
+        await flow.confirmMove()
+        XCTAssertNil(app.item(id: "A"), "gone from what the screens read")
+        XCTAssertNil(app.item(id: "B"))
+        XCTAssertEqual(app.summary.counted, Tally(count: before.count - 2, bytes: before.bytes - 700))
+        XCTAssertEqual(app.recentlyDeleted, Tally(count: 2, bytes: 700), "counted once, as waiting")
+        await library.unblockReconcile()
+    }
+
     func test_cancellingTheIOSAlertGoesBackToTheListWithWhatIsLeft() async {
         let app = await makeApp(four, script: [.ok, .cancel])
         app.addToList(["A", "B", "C"])
