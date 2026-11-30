@@ -70,6 +70,8 @@ enum AXID {
     static let homeEmptiedIt = "home.emptiedIt"
     static let homeEmptiedYes = "home.emptiedIt.yes"
     static let homeEmptiedNotYet = "home.emptiedIt.notYet"
+    /// DeviceCheck build only: the last full scan's phase timings (Ruling 55).
+    static let debugScanTimings = "debug.scanTimings"
     static let homeHidden = "home.hidden"
     static let homeSettings = "home.settings"
     static let biggestMatchLine = "biggest.matchLine"

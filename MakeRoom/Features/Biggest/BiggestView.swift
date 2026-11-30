@@ -93,11 +93,12 @@ struct BiggestView: View {
 
     @ViewBuilder private func content(_ snapshot: BiggestSnapshot?, query: ItemQuery) -> some View {
         if let snapshot {
-            if snapshot.isEmpty && model.items.isEmpty && !model.hasCompletedScan {
+            switch BiggestContent.kind(snapshotEmpty: snapshot.isEmpty, hasFullItemSet: model.hasFullItemSet) {
+            case .stillLooking:
                 stillLooking
-            } else if snapshot.isEmpty {
+            case .nothingMatches:
                 emptyState(query)
-            } else {
+            case .list:
                 BiggestList(snapshot: snapshot, grouped: query.grouping != .none,
                             contributorsKnown: model.contributorsKnown, tracker: tracker,
                             onOpen: { item in

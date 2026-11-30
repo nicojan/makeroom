@@ -12,8 +12,22 @@ struct BuildMarker: ViewModifier {
                 .accessibilityLabel(Text(verbatim: "Deleting is off in this test build"))
                 .accessibilityIdentifier(AXID.buildNoDelete)
         }
+        .overlay(alignment: .topTrailing) { ScanTimingsMarker() }
         #else
         content
         #endif
     }
 }
+
+#if MAKEROOM_NO_DELETE
+/// The last full scan's phase timings, for the device tests to read (Ruling 55). DeviceCheck build only.
+private struct ScanTimingsMarker: View {
+    var body: some View {
+        Color.clear
+            .frame(width: 1, height: 1)
+            .accessibilityElement()
+            .accessibilityLabel(Text(verbatim: ScanTimings.shared.summary.isEmpty ? "no scan yet" : ScanTimings.shared.summary))
+            .accessibilityIdentifier(AXID.debugScanTimings)
+    }
+}
+#endif

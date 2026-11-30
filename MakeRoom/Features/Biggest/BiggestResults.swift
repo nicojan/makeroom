@@ -166,3 +166,15 @@ struct BiggestQueryState: Equatable {
         return query
     }
 }
+
+/// What the Biggest screen shows for a result. Until the app holds a whole library (a saved cache or a finished
+/// scan), an empty result only means the matching items have not arrived yet (the first batch is one screenful and
+/// may hold none of them), so it never says "Nothing matches" or offers Clear filters then (Ruling 55).
+enum BiggestContent: Equatable {
+    case list, stillLooking, nothingMatches
+
+    static func kind(snapshotEmpty: Bool, hasFullItemSet: Bool) -> BiggestContent {
+        guard snapshotEmpty else { return .list }
+        return hasFullItemSet ? .nothingMatches : .stillLooking
+    }
+}

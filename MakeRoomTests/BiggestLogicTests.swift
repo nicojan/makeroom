@@ -16,6 +16,16 @@ private func make(
 }
 
 final class BiggestLogicTests: XCTestCase {
+    // MARK: Empty list during the first scan (Ruling 55)
+
+    func test_anEmptyListBeforeTheFirstScanFinishesIsStillLooking() {
+        XCTAssertEqual(BiggestContent.kind(snapshotEmpty: true, hasFullItemSet: false), .stillLooking,
+                       "a first batch of only someone else's items must not say nothing matches")
+        XCTAssertEqual(BiggestContent.kind(snapshotEmpty: true, hasFullItemSet: true), .nothingMatches)
+        XCTAssertEqual(BiggestContent.kind(snapshotEmpty: false, hasFullItemSet: false), .list)
+        XCTAssertEqual(BiggestContent.kind(snapshotEmpty: false, hasFullItemSet: true), .list)
+    }
+
     // MARK: Defaults and match line
 
     func test_libraryDefaultFollowsRole() {

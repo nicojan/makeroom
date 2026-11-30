@@ -220,6 +220,42 @@ final class LibraryScannerTests: XCTestCase {
         XCTAssertTrue(cached.isEmpty)
     }
 
+    /// Ruling 55: the first screenful goes out as soon as it is mapped, not after the batch interval.
+    func test_firstBatchGoesOutAsSoonAsAScreenfulIsReady() {
+        let first = LibraryScanner.firstBatchSize
+        XCTAssertFalse(LibraryScanner.shouldEmit(pending: first - 1, sentAny: false, sinceLast: 0.01))
+        XCTAssertTrue(LibraryScanner.shouldEmit(pending: first, sentAny: false, sinceLast: 0.01))
+        XCTAssertLessThanOrEqual(first, 20, "about one screen of rows")
+    }
+
+    func test_pacerSendsAScreenfulFirstThenFullBatches() {
+        let start = Date(timeIntervalSince1970: 0)
+        var pacer = LibraryScanner.BatchPacer(now: start)
+        var pending = 0
+        var sizes: [Int] = []
+        for index in 0..<1_000 {
+            pending += 1
+            // Mapping takes 3 ms an item, so later batches go out on the 0.5 s interval (about 167 items), not
+            // the 250-item size.
+            if pacer.shouldSend(pending: pending, now: start.addingTimeInterval(Double(index) * 0.003)) {
+                sizes.append(pending)
+                pending = 0
+            }
+        }
+        XCTAssertEqual(sizes.first, LibraryScanner.firstBatchSize, "the first screenful goes out at once")
+        XCTAssertTrue(sizes.dropFirst().allSatisfy { $0 > LibraryScanner.firstBatchSize },
+                      "later batches are never screen-sized: \(sizes)")
+        XCTAssertLessThan(sizes.count, 12, "a few batches, not one per screenful: \(sizes)")
+        XCTAssertTrue(sizes.dropFirst().dropLast().allSatisfy { $0 < 250 }, "the interval sends them: \(sizes)")
+    }
+
+    func test_laterBatchesKeepTheirSizeAndInterval() {
+        XCTAssertFalse(LibraryScanner.shouldEmit(pending: LibraryScanner.firstBatchSize, sentAny: true, sinceLast: 0.01))
+        XCTAssertTrue(LibraryScanner.shouldEmit(pending: 250, sentAny: true, sinceLast: 0.01))
+        XCTAssertTrue(LibraryScanner.shouldEmit(pending: 1, sentAny: true, sinceLast: 0.5))
+        XCTAssertTrue(LibraryScanner.shouldEmit(pending: 1, sentAny: false, sinceLast: 0.5), "a slow first item still goes out")
+    }
+
     func test_currentVersionCacheIsLoaded() async throws {
         let item = Self.sampleItem()
         try await JSONFileStore<CacheFile>(url: cacheURL).save(CacheFile(items: [item], changeToken: nil))
@@ -262,9 +298,10 @@ final class LibraryScannerTests: XCTestCase {
                        "not the token at commit time")
         XCTAssertEqual(LibraryScanner.emptyCommit(heldBack: .init(token: nil), consecutiveEmptyScans: 2), .some(nil),
                        "a marker without a token still commits")
-        XCTAssertNil(LibraryScanner.emptyCommit(heldBack: nil, consecutiveEmptyScans: 2), "a later run cleared the marker")
-        XCTAssertNil(LibraryScanner.emptyCommit(heldBack: .init(token: start), consecutiveEmptyScans: 1),
-                     "one empty scan is never enough")
+        XCTAssertEqual(LibraryScanner.emptyCommit(heldBack: nil, consecutiveEmptyScans: 2), Data??.none,
+                       "a later run cleared the marker")
+        XCTAssertEqual(LibraryScanner.emptyCommit(heldBack: .init(token: start), consecutiveEmptyScans: 1), Data??.none,
+                       "one empty scan is never enough")
     }
 
     func test_theRealCommitDoesNothingWithoutAHeldBackScan() async throws {

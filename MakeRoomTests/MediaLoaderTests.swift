@@ -75,6 +75,20 @@ final class MediaLoaderTests: XCTestCase {
         let one = await AssetResolver.shared.asset(for: "no-such-asset-3")
         XCTAssertNil(one)
     }
+
+    // Ruling 55: a thumbnail is decoded before it reaches the screen, so scrolling never waits on a decode.
+    func test_preparedThumbnailKeepsItsPixelsAndIsDecoded() async {
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 192, height: 128), format: {
+            let format = UIGraphicsImageRendererFormat(); format.scale = 1; return format
+        }()).image { context in
+            UIColor.systemTeal.setFill(); context.fill(CGRect(x: 0, y: 0, width: 192, height: 128))
+        }
+        let encoded = UIImage(data: source.pngData()!)!  // lazily decoded, as PhotoKit's can be
+        let prepared = await MediaLoader.preparedForDisplay(encoded)
+        XCTAssertEqual(prepared.cgImage?.width, 192)
+        XCTAssertEqual(prepared.cgImage?.height, 128)
+        XCTAssertFalse(prepared === encoded, "a decoded copy, not the lazily decoded original")
+    }
 }
 
 /// A value that tests read and write from closures that may run anywhere.
@@ -84,4 +98,6 @@ private final class Locked<Value>: @unchecked Sendable {
     init(_ value: Value) { self.value = value }
     func get() -> Value { lock.withLock { value } }
     func set(_ new: Value) { lock.withLock { value = new } }
+
 }
+

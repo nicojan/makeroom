@@ -45,6 +45,12 @@ final class MediaLoader {
         return image
     }
 
+    /// A decoded copy of `image`, made off the main thread, so the first frame that shows it does not decode it
+    /// while the list scrolls (Ruling 55). The original when the system cannot prepare it.
+    nonisolated static func preparedForDisplay(_ image: UIImage) async -> UIImage {
+        await image.byPreparingForDisplay() ?? image
+    }
+
     /// The picture a deck card shows: the whole item, fitted into `cardPixels`. A test flag can make it fail.
     func cardImage(for id: String) async -> Result<UIImage, MediaLoadError> {
         if forcedFailure { return .failure(.failed) }

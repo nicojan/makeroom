@@ -17,6 +17,10 @@ final class AppModel {
     private(set) var itemsVersion = 0
     /// True once a scan or reconcile has finished. Before that, an empty library only means "not loaded yet".
     private(set) var hasCompletedScan = false
+    /// The items on hand are a whole library: a saved cache was loaded, or a scan has finished. Before that, an
+    /// empty list only means the items have not arrived yet (Ruling 55).
+    var hasFullItemSet: Bool { hasCompletedScan || startedFromCache }
+    private var startedFromCache = false
     private(set) var decisions: DecisionStore = .empty { didSet { decisionsVersion += 1 } }
     /// Bumps on every change to `decisions`, for the same reason as `itemsVersion`.
     private(set) var decisionsVersion = 0
@@ -154,6 +158,7 @@ final class AppModel {
         let cached = await scanner.cached()
         contributorsKnown = await knownContributors()
         itemsByID = Dictionary(cached.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        startedFromCache = !cached.isEmpty
         refreshItems()
         await beginScanning(hasCache: !cached.isEmpty)
     }

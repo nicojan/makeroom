@@ -53,6 +53,33 @@ extension LibraryScanner: LibraryScanning {}
 actor LibraryScanner {
     private static let batchSize = 250
     private static let batchInterval: TimeInterval = 0.5
+    /// About one screen of Biggest rows: the first batch goes out as soon as this many are mapped (Ruling 55).
+    static let firstBatchSize = 12
+
+    /// Whether to send what has been mapped so far: the first screenful at once, then every `batchSize` items or
+    /// `batchInterval`, whichever comes first.
+    nonisolated static func shouldEmit(pending: Int, sentAny: Bool, sinceLast: TimeInterval) -> Bool {
+        if sinceLast >= batchInterval { return pending > 0 }
+        return pending >= (sentAny ? batchSize : firstBatchSize)
+    }
+
+    /// When a full scan sends what it has mapped. Owns the "sent anything yet" state, so the first-screenful rule
+    /// cannot be switched off by a change elsewhere in the loop.
+    struct BatchPacer {
+        private(set) var sentAny = false
+        private var lastSend: Date
+
+        init(now: Date) { lastSend = now }
+
+        /// True when `pending` items should go out now; records the send.
+        mutating func shouldSend(pending: Int, now: Date) -> Bool {
+            guard LibraryScanner.shouldEmit(pending: pending, sentAny: sentAny, sinceLast: now.timeIntervalSince(lastSend))
+            else { return false }
+            sentAny = true
+            lastSend = now
+            return true
+        }
+    }
 
     private let store: JSONFileStore<CacheFile>
     private var items: [String: LibraryItem] = [:]
@@ -227,16 +254,20 @@ actor LibraryScanner {
             return
         }
         loaded = true
+        var clock = ScanClock()
         let token = Self.encode(PHPhotoLibrary.shared().currentChangeToken)
         let options = AssetMapper.fetchOptions()
         let fetch = PHAsset.fetchAssets(with: options)
         let survey = Self.survey(fetch)
+        clock.mark("survey")
         let contributors = survey.sawShared
             ? AssetMapper.trustedContributors(
                 HiddenPhotoKit.contributedByMeIDs(base: options), knownPersonalIDs: survey.personalIDs)
             : nil
         let trusted = contributors != nil
+        clock.mark("contributors")
         let ordered = ScanOrder.ordered(survey.stubs)
+        clock.mark("order")
         // A real answer from Photos ends any run of empty ones now, even if this scan is cancelled before it applies.
         if !ordered.isEmpty { noteFetchFoundItems() }
         out.yield(.fullScanBegan)
@@ -244,7 +275,8 @@ actor LibraryScanner {
 
         var fresh: [String: LibraryItem] = [:]
         var pending: [LibraryItem] = []
-        var lastEmit = Date()
+        var pacer = BatchPacer(now: Date())
+        var reported = false
         for stub in ordered {
             if Task.isCancelled { return }
             guard let index = survey.indexByID[stub.id] else { continue }
@@ -255,13 +287,25 @@ actor LibraryScanner {
             guard let item, fresh[item.id] == nil else { continue }
             fresh[item.id] = item
             pending.append(item)
-            if pending.count >= Self.batchSize || Date().timeIntervalSince(lastEmit) >= Self.batchInterval {
+            if pacer.shouldSend(pending: pending.count, now: Date()) {
                 out.yield(.batch(pending))
+                if !reported {
+                    clock.mark("firstBatch")
+                    clock.note("firstItems", pending.count)
+                    clock.note("total", ordered.count)
+                    clock.report()
+                    reported = true
+                }
                 pending = []
-                lastEmit = Date()
             }
         }
         if !pending.isEmpty { out.yield(.batch(pending)) }
+        if !reported {
+            if !pending.isEmpty { clock.mark("firstBatch") }
+            clock.note("firstItems", pending.count)
+            clock.note("total", ordered.count)
+            clock.report()
+        }
         let removed = await applyFullScan(fresh: fresh, startToken: token, contributorsTrusted: trusted)
         if !removed.isEmpty { out.yield(.removed(removed)) }
         out.yield(.finished)

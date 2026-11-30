@@ -73,6 +73,10 @@ final class DeviceReadOnlyUITests: XCTestCase {
         let seconds = Date().timeIntervalSince(granted)
         record("timing.firstRowSeconds", String(format: "%.1f", seconds))
         record("timing.firstRowLabel", firstRow.label)
+        // The scanner's own phase marks, in ms from the start of the scan (Ruling 55; DeviceCheck build marker).
+        let phases = app.descendants(matching: .any).matching(identifier: AXID.debugScanTimings).firstMatch
+        XCTAssertTrue(phases.waitForExistence(timeout: 5), "the DeviceCheck build shows the scan timings marker")
+        record("timing.scanPhases", phases.exists ? phases.label : "(absent)")
         snap("03-biggest-first-rows")
         // Ten seconds later: are the biggest items already there?
         Thread.sleep(forTimeInterval: 10)

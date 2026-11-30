@@ -31,7 +31,16 @@ struct Thumbnail: View {
         // The text beside it says what the item is, so the picture adds nothing for VoiceOver.
         .accessibilityHidden(true)
         .task(id: item.id) {
-            image = await MediaLoader.shared.thumbnail(for: item.id, pixels: Self.side * displayScale)
+            let loaded = await MediaLoader.shared.thumbnail(for: item.id, pixels: Self.side * displayScale)
+            // A row that scrolled away has nothing to show; it also skips the decode, which cannot be cancelled.
+            guard !Task.isCancelled else { return }
+            guard let loaded else {
+                image = nil
+                return
+            }
+            let ready = await MediaLoader.preparedForDisplay(loaded)
+            guard !Task.isCancelled else { return }
+            image = ready
         }
     }
 

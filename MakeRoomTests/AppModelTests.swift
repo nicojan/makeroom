@@ -577,6 +577,22 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(relaunched.recentlyDeleted, before, "the undone state survives a relaunch")
     }
 
+    /// Ruling 55: a saved cache is a whole library, so Biggest may say "Nothing matches" before the reconcile ends;
+    /// with no cache, only a finished scan makes the set whole.
+    func test_aCacheCountsAsAFullItemSetBeforeAnyScanFinishes() async {
+        let cachedLibrary = FakeLibrary(items, cache: items)
+        await cachedLibrary.setDeniesAccess(true)  // no scan or reconcile finishes
+        let cachedModel = makeModel(cachedLibrary)
+        await cachedModel.start()
+        XCTAssertFalse(cachedModel.hasCompletedScan)
+        XCTAssertTrue(cachedModel.hasFullItemSet)
+        let fresh = FakeLibrary(items)
+        await fresh.setDeniesAccess(true)
+        let freshModel = makeModel(fresh)
+        await freshModel.start()
+        XCTAssertFalse(freshModel.hasFullItemSet, "nothing arrived and no scan finished")
+    }
+
     // MARK: Undo is compare-and-swap
 
     func test_undoLeavesAnItemAloneWhenItsDecisionChangedSince() async {
