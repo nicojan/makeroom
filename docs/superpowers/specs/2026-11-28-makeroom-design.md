@@ -57,7 +57,7 @@ Launches in **English** and **Traditional Chinese with Taiwan Mandarin vocabular
 | 「」 quotation marks | “” |
 
 - The app follows the iPhone's language; iOS's per-app language setting (Settings › Make Room › Language) covers anyone who wants the other one. No in-app language switch.
-- Every Photos concept uses **Apple's own zh-TW wording** so the app matches the phone: 照片 (Photos), 影片 (videos), 最近刪除 (Recently Deleted), 共享圖庫 (Shared Library), 喜好項目 (Favourites), 原況照片 (Live Photos), 螢幕錄影 (screen recordings), 截圖 (screenshots), 相簿 (albums), 設定 (Settings), 允許完整取用權 (Allow Full Access). **Verify each against a zh-TW iPhone before release**; the permission button label especially.
+- Every Photos concept uses **Apple's own zh-TW wording** so the app matches the phone: 照片 (Photos), 影片 (videos), 最近刪除 (Recently Deleted), 共享圖庫 (Shared Library), 喜好項目 (Favourites), 原況照片 (Live Photos), 螢幕錄影 (screen recordings), 截圖 (screenshots), 相簿 (albums), 設定 (Settings), 允許完整取用 (Allow Full Access; corrected 2026-11-29 from the iOS 27.2 Simulator alert, which reads 選取照片 / 允許完整取用 / 不允許). **Verify each against a zh-TW iPhone before release**; the permission button label especially.
 - UI terms: 首頁 (Home), 最大項目 (Biggest), 逐一查看 (One by one), 刪除清單 (delete list), 刪除 / ✓ 已加入 (Delete / On list), 保留 (Keep), 不確定，先跳過 (Not sure, skip), 還原 (Undo), 放大看看 (See it bigger), 檢查並刪除 (Check & delete), 從這裡開始 (Start here).
 - Dates as 2026 年 11 月 14 日; sizes keep "GB"/"MB"; counts use the right measure word (個項目, 支影片, 張照片, 段錄影).
 - Chinese text gets line-height 1.5 and slight letter-spacing; layouts must allow for labels that are shorter in Chinese and longer in English.
