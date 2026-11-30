@@ -138,7 +138,9 @@ final class LocalizationTests: XCTestCase {
             XCTAssertEqual(try values(item.key, \.zh), [item.zh], "zh-Hant of \(item.key)")
         }
         let zh = all.flatMap { units($0.zh).map(\.value) }
-        XCTAssertFalse(zh.contains { $0.contains("完整取用權") }, "the alert says 允許完整取用, not ...權")
+        XCTAssertFalse(zh.contains { $0.contains("允許完整取用權") }, "the alert says 允許完整取用, not ...權")
+        // Settings › 隱私權與安全性 › 照片 › [app] names the option 完整取用權限 (read on iOS 27.2.1, Ruling 50).
+        XCTAssertTrue(zh.contains { $0.contains("再選擇「完整取用權限」") }, "the access help names the Settings option exactly")
         XCTAssertFalse(zh.contains { $0.contains("選擇照片") }, "the alert says 選取照片")
         let tapLine = try values("Tap Allow Full Access", \.zh)
         XCTAssertEqual(tapLine, ["請點「允許完整取用」"])
