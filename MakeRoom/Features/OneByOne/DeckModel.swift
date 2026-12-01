@@ -66,6 +66,9 @@ enum DeckNote: Equatable {
 final class DeckModel {
     enum Stage { case preparing, playing, summary }
 
+    /// Why the summary is up: the deck ended or was closed, or it reminds the person to delete what is on the list.
+    enum SummaryKind { case ending, reminder }
+
     /// What happened to a decision the person asked for.
     enum Outcome { case done, refused, needsWarning }
 
@@ -77,6 +80,10 @@ final class DeckModel {
     private(set) var warning: LibraryItem?
     /// Bumps on every move, so the screen can give a haptic and the card can be replaced.
     private(set) var moves = 0
+    /// What the summary is for while `stage` is `.summary`.
+    private(set) var summaryKind = SummaryKind.ending
+    /// The highest reminder milestone already shown in this deck, so undoing and deleting again stays quiet.
+    @ObservationIgnored private var lastReminder = 0
 
     @ObservationIgnored private let app: AppModel
     @ObservationIgnored private var cards: [LibraryItem] = []
@@ -202,6 +209,17 @@ final class DeckModel {
         app.restore(decisions)
         if action == .delete { app.noteFirstAddIfNeeded() }
         cardChanged()
+        if action == .delete { remindIfDue() }
+    }
+
+    /// After a Delete: shows the reminder at every 20th item put on the list. The end-of-deck summary, when this
+    /// decision also finished the deck, has already taken the screen and wins.
+    private func remindIfDue() {
+        guard stage == .playing, current != nil,
+              let milestone = DeckReminder.milestone(added: addedThisDeck.count, lastShown: lastReminder) else { return }
+        lastReminder = milestone
+        summaryKind = .reminder
+        stage = .summary
     }
 
     func undo() {
@@ -224,8 +242,24 @@ final class DeckModel {
 
     // MARK: Screens
 
-    func showSummary() { stage = .summary }
-    func keepGoing() { stage = .playing }
+    func showSummary() {
+        summaryKind = .ending
+        stage = .summary
+    }
+    /// Whether a card is left to go back to.
+    var canKeepGoing: Bool { current != nil }
+
+    /// Whether Close leaves the deck now. On the reminder it shows the end summary instead, like Close while playing.
+    var closeLeaves: Bool { (stage == .summary && summaryKind == .ending) || count == 0 || looked == 0 }
+
+    /// Back to the cards; when none is left (the last one vanished meanwhile), the end summary instead.
+    func keepGoing() {
+        if canKeepGoing {
+            stage = .playing
+        } else {
+            showSummary()
+        }
+    }
 
     /// Only the card on screen counts: a late report from a card already gone is ignored.
     func mediaPhase(_ new: MediaPhase, for id: String) {
@@ -238,7 +272,10 @@ final class DeckModel {
         leaving = nil
         phase = .loading
         preloadNext()
-        if current == nil, session != nil, stage == .playing, count > 0 { stage = .summary }
+        if current == nil, session != nil, stage == .playing, count > 0 {
+            summaryKind = .ending
+            stage = .summary
+        }
     }
 
     /// The next three cards' pictures, and no more.

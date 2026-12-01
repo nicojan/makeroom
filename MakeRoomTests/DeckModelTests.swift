@@ -343,6 +343,88 @@ final class DeckModelTests: XCTestCase {
         XCTAssertEqual(deck.looked, 1)
     }
 
+    // MARK: Reminder
+
+    private func deleteOne(_ deck: DeckModel) {
+        loaded(deck)
+        act(deck, .delete)
+    }
+
+    func test_everyTwentiethDeleteShowsTheReminderOnceAndKeepGoingResumes() async {
+        let app = await makeApp((0..<45).map { entry("I\($0)", bytes: Int64(1000 - $0)) })
+        let deck = await makeDeck(app)
+        for _ in 0..<19 { deleteOne(deck) }
+        XCTAssertEqual(deck.stage, .playing)
+        deleteOne(deck)
+        XCTAssertEqual(deck.stage, .summary)
+        XCTAssertEqual(deck.summaryKind, .reminder)
+        XCTAssertEqual(deck.addedThisDeck.count, 20)
+        deck.keepGoing()
+        XCTAssertEqual(deck.stage, .playing)
+
+        deck.undo()
+        XCTAssertEqual(deck.addedThisDeck.count, 19)
+        deleteOne(deck)
+        XCTAssertEqual(deck.addedThisDeck.count, 20)
+        XCTAssertEqual(deck.stage, .playing, "reaching 20 again after an undo is not a new reminder")
+
+        for _ in 0..<19 { deleteOne(deck) }
+        XCTAssertEqual(deck.stage, .playing, "at 39")
+        deleteOne(deck)
+        XCTAssertEqual(deck.stage, .summary)
+        XCTAssertEqual(deck.summaryKind, .reminder, "40 reminds again")
+    }
+
+    func test_undoFromTheReminderGoesBackToPlaying() async {
+        let app = await makeApp((0..<25).map { entry("I\($0)", bytes: Int64(1000 - $0)) })
+        let deck = await makeDeck(app)
+        for _ in 0..<20 { deleteOne(deck) }
+        XCTAssertEqual(deck.stage, .summary)
+        deck.undo()
+        XCTAssertEqual(deck.stage, .playing)
+        XCTAssertEqual(deck.addedThisDeck.count, 19)
+    }
+
+    /// The last card vanishes (deleted in Photos) while the reminder is up: Keep going must land on the end summary,
+    /// never on a deck with no card and no empty-state text.
+    func test_keepGoingAfterTheLastCardVanishedShowsTheEndSummary() async {
+        let app = await makeApp((0..<21).map { entry("I\($0)", bytes: Int64(1000 - $0)) })
+        let deck = await makeDeck(app)
+        for _ in 0..<20 { deleteOne(deck) }
+        XCTAssertEqual(deck.summaryKind, .reminder)
+        let last = deck.current?.id ?? ""
+        XCTAssertEqual(last, "I20")
+        await scanner.queueRemoval([last])
+        await app.reconcileNow()
+        deck.itemsChanged()
+        XCTAssertNil(deck.current)
+        XCTAssertFalse(deck.canKeepGoing)
+        deck.keepGoing()
+        XCTAssertEqual(deck.stage, .summary)
+        XCTAssertEqual(deck.summaryKind, .ending)
+    }
+
+    /// Close on the reminder shows the end summary, the same as Close while playing, rather than leaving the deck.
+    func test_closeOnTheReminderShowsTheEndSummary() async {
+        let app = await makeApp((0..<25).map { entry("I\($0)", bytes: Int64(1000 - $0)) })
+        let deck = await makeDeck(app)
+        for _ in 0..<20 { deleteOne(deck) }
+        XCTAssertEqual(deck.summaryKind, .reminder)
+        XCTAssertFalse(deck.closeLeaves)
+        deck.showSummary()
+        XCTAssertEqual(deck.summaryKind, .ending)
+        XCTAssertTrue(deck.closeLeaves)
+    }
+
+    func test_theDeckEndingOnTheTwentiethShowsTheEndSummaryNotTheReminder() async {
+        let app = await makeApp((0..<20).map { entry("I\($0)", bytes: Int64(1000 - $0)) })
+        let deck = await makeDeck(app)
+        for _ in 0..<20 { deleteOne(deck) }
+        XCTAssertEqual(deck.stage, .summary)
+        XCTAssertEqual(deck.summaryKind, .ending)
+        XCTAssertNil(deck.current)
+    }
+
     func test_firstAddFromADeckSaysNothingIsDeletedYet() async {
         let app = await makeApp(library)
         let deck = await makeDeck(app)

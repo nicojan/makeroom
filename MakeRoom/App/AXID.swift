@@ -120,6 +120,7 @@ enum AXID {
     static let deckEmpty = "deck.empty"
     static let deckIncludeFavourites = "deck.includeFavourites"
     static let deckSummary = "deck.summary"
+    static let deckReminder = "deck.reminder"
     static let deckSummaryCheck = "deck.summary.check"
     static let deckSummaryKeepGoing = "deck.summary.keepGoing"
     static let deckSharedWarning = "deck.sharedWarning"

@@ -263,6 +263,22 @@
         }
       }
     },
+    "Nothing is deleted yet. When you're ready, delete them from your delete list." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing is deleted yet. When you're ready, delete them from your delete list."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "還沒有刪除任何項目。準備好時，到刪除清單把它們刪掉。"
+          }
+        }
+      }
+    },
     "One by one" : {
       "localizations" : {
         "en" : {

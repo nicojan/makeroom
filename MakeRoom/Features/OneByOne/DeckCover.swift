@@ -65,7 +65,8 @@ struct DeckCover: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .summary:
                 DeckSummary(
-                    looked: deck.looked, added: deck.addedThisDeck, canKeepGoing: deck.current != nil,
+                    looked: deck.looked, added: deck.addedThisDeck, isReminder: deck.summaryKind == .reminder,
+                    canKeepGoing: deck.canKeepGoing,
                     onCheck: { leave(true) }, onKeepGoing: deck.keepGoing)
             case .playing:
                 if let reason = deck.emptyReason { empty(reason) } else { playing(deck) }
@@ -95,7 +96,7 @@ struct DeckCover: View {
 
     private func closeButton(_ deck: DeckModel) -> some View {
         Button {
-            if deck.stage == .summary || deck.count == 0 || deck.looked == 0 { leave(false) } else { deck.showSummary() }
+            if deck.closeLeaves { leave(false) } else { deck.showSummary() }
         } label: {
             Label("Close", systemImage: "xmark").labelStyle(.titleAndIcon).frame(minHeight: 44)
         }
