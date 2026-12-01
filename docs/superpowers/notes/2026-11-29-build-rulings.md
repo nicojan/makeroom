@@ -71,3 +71,4 @@ Decisions Claude made on Nico's behalf while building `build/v1` (2026-11-29), c
 - Settled by Ruling 52: sizes include the Live Photo video.
 - Settled 2026-11-30: Nico looked at the redrawn icon (Ruling 54) and approved it.
 - The scan cache now lives in Caches, which iOS may clear when storage is low. That means more full rescans for exactly the low-storage audience, but it keeps the cache out of iCloud Backup.
+- Proposal for Nico (2026-11-30, not built): first rows from a sorted, limited fetch before the survey ends, `docs/superpowers/notes/2026-11-30-sorted-first-rows-proposal.md`. Decide after the Ruling 57 timeline run.
