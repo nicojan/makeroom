@@ -72,16 +72,25 @@ final class DeviceReadOnlyUITests: XCTestCase {
         XCTAssertTrue(firstRow.waitForExistence(timeout: 120), "no row in Biggest after 120 s")
         let seconds = Date().timeIntervalSince(granted)
         record("timing.firstRowSeconds", String(format: "%.1f", seconds))
-        record("timing.firstRowLabel", firstRow.label)
-        // The scanner's own phase marks, in ms from the start of the scan (Ruling 55; DeviceCheck build marker).
-        let phases = app.descendants(matching: .any).matching(identifier: AXID.debugScanTimings).firstMatch
-        XCTAssertTrue(phases.waitForExistence(timeout: 5), "the DeviceCheck build shows the scan timings marker")
-        record("timing.scanPhases", phases.exists ? phases.label : "(absent)")
+        record("timing.firstRowLabel", (try? firstRow.snapshot())?.label ?? "(unread: the app did not answer)")
+        // The scanner's own phase marks, in ms from the start of the scan (Ruling 55), then the app's timeline in
+        // ms from iOS's grant: scan start, first batch applied, tabs shown, Biggest shown (after the test's tap) and
+        // first row drawn (DeviceCheck marker).
+        let marker = app.descendants(matching: .any).matching(identifier: AXID.debugScanTimings)
+        let phases = marker.matching(NSPredicate(format: "label CONTAINS %@", "rowShown=")).firstMatch
+        if !phases.waitForExistence(timeout: 15) {
+            XCTAssertTrue(marker.firstMatch.exists, "the DeviceCheck build shows the scan timings marker")
+        }
+        record("timing.scanPhases", (try? marker.firstMatch.snapshot())?.label ?? "(absent)")
         snap("03-biggest-first-rows")
-        // Ten seconds later: are the biggest items already there?
+        // About ten seconds later: are the biggest items already there? The reading's own time is recorded, because
+        // reading the screen can take long while the scan runs.
         Thread.sleep(forTimeInterval: 10)
-        record("timing.rowsAt10s", visibleRowLabels(app).prefix(5).joined(separator: " || "))
-        record("scan.bannerAt10s", banner(app))
+        let readStart = Date().timeIntervalSince(granted)
+        let rows = visibleRowLabels(app).map { $0.prefix(5).joined(separator: " || ") } ?? "(unread: the app did not answer)"
+        let readEnd = Date().timeIntervalSince(granted)
+        record("timing.rowsRead", String(format: "read from %.1f to %.1f s after the grant: %@", readStart, readEnd, rows))
+        record("scan.bannerAtRowsRead", banner(app))
     }
 
     // MARK: §2 totals
@@ -117,8 +126,14 @@ final class DeviceReadOnlyUITests: XCTestCase {
         var seen = Set<String>()
         var bursts: [String] = []
         var smallest = Double.greatestFiniteMagnitude
+        var unread = 0
         for _ in 0..<400 {
-            let rows = visibleRowLabels(app)
+            // An unread screen is read again before swiping, so no rows are skipped unseen.
+            guard let rows = visibleRowLabels(app) else {
+                unread += 1
+                Thread.sleep(forTimeInterval: 1)
+                continue
+            }
             for label in rows where !seen.contains(label) {
                 seen.insert(label)
                 if label.contains("Burst of") { bursts.append(label) }
@@ -128,6 +143,7 @@ final class DeviceReadOnlyUITests: XCTestCase {
             list(app).swipeUp()
         }
         record("burst.rowsPassed", "\(seen.count)")
+        record("burst.unreadReads", "\(unread)")
         record("burst.smallestMBPassed", String(format: "%.1f", smallest))
         record("burst.found", bursts.isEmpty ? "(none)" : bursts.joined(separator: " || "))
         snap("06-burst-row")
@@ -180,8 +196,7 @@ final class DeviceReadOnlyUITests: XCTestCase {
         previewFirst(app, named: "live-shared-cloud", matching: ["Live Photo", "added by someone else", "Not on this iPhone"], swipes: 40)
         previewFirst(app, named: "live-shared", matching: ["Live Photo", "added by someone else"], swipes: 20)
         previewFirst(app, named: "live-cloud", matching: ["Live Photo", "Not on this iPhone"], swipes: 20)
-        let clear = app.buttons[AXID.biggestClearAll].firstMatch
-        if clear.waitForExistence(timeout: 5) { DeviceGuard.tap(clear) }
+        // No cleanup: Biggest's filters are view state, not saved, so the next launch starts without them.
     }
 
     // MARK: Settings app, read-only
@@ -327,16 +342,21 @@ final class DeviceReadOnlyUITests: XCTestCase {
         DeviceGuard.tapTab(app, .biggest)
         _ = waitForScanToSettle(app)
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: AXID.rowInfo).firstMatch.waitForExistence(timeout: 30))
+        // Control for the snapshot reads below: a query just found a row, so one snapshot must find rows too.
+        let rows = visibleRowLabels(app)
+        XCTAssertFalse(rows?.isEmpty ?? true, "a snapshot read found \(rows == nil ? "nothing (the app did not answer)" : "no rows") where a query found one")
     }
 
     private func list(_ app: XCUIApplication) -> XCUIElement { app.collectionViews.firstMatch }
 
-    /// Seconds until the "Still scanning" banner has been gone for 10 s in a row (20 min at most).
+    /// Seconds until the "Still scanning" banner has been gone for 10 s in a row (20 min at most). Each poll is one
+    /// snapshot; a poll the app is too busy to answer counts as still scanning, never as the banner gone.
     private func waitForScanToSettle(_ app: XCUIApplication) -> TimeInterval {
         let start = Date()
         var goneSince: Date?
         while Date().timeIntervalSince(start) < 1200 {
-            if app.descendants(matching: .any).matching(identifier: AXID.scanBanner).firstMatch.exists {
+            let root = try? app.snapshot()
+            if root.map({ !snapshots(AXID.scanBanner, in: $0).isEmpty }) ?? true {
                 goneSince = nil
             } else if goneSince == nil {
                 goneSince = Date()
@@ -348,15 +368,24 @@ final class DeviceReadOnlyUITests: XCTestCase {
         return Date().timeIntervalSince(start)
     }
 
+    /// The scan banner's label, from one snapshot. A snapshot throws instead of failing the test when the app is too
+    /// busy to answer (seen on the iPhone during the first scan), and that case is reported as unread, not as gone.
     private func banner(_ app: XCUIApplication) -> String {
-        let element = app.descendants(matching: .any).matching(identifier: AXID.scanBanner).firstMatch
-        return element.exists ? element.label : "(no banner)"
+        guard let root = try? app.snapshot() else { return "(unread: the app did not answer)" }
+        return snapshots(AXID.scanBanner, in: root).first?.label ?? "(no banner)"
     }
 
-    private func visibleRowLabels(_ app: XCUIApplication) -> [String] {
-        app.descendants(matching: .any).matching(identifier: AXID.rowInfo).allElementsBoundByIndex
-            .filter { $0.exists }.map(\.label)
+    /// The row labels the app holds, from one snapshot (rows just off screen included), or nil when the app did not
+    /// answer. Reading them one query per row took about a minute during the first scan on the iPhone.
+    private func visibleRowLabels(_ app: XCUIApplication) -> [String]? {
+        guard let root = try? app.snapshot() else { return nil }
+        return snapshots(AXID.rowInfo, in: root).map(\.label)
     }
+
+    private func snapshots(_ identifier: String, in snapshot: XCUIElementSnapshot) -> [XCUIElementSnapshot] {
+        (snapshot.identifier == identifier ? [snapshot] : []) + snapshot.children.flatMap { snapshots(identifier, in: $0) }
+    }
+
 
     /// Scrolls Biggest until a row's label contains every part, opens it in Preview, waits for it to load, reads
     /// Details, and closes. Records "(not found)" when no such row turns up.
@@ -404,14 +433,16 @@ final class DeviceReadOnlyUITests: XCTestCase {
 
     /// Flings the list back up until its first row stops changing.
     private func scrollToTop(_ app: XCUIApplication) {
-        var last = ""
+        // Stops only when two answered reads agree; an unanswered read is not "the same first row".
+        var last: String?
         for _ in 0..<60 {
             guard list(app).exists else { return }
             list(app).swipeDown(velocity: .fast)
-            let first = visibleRowLabels(app).first ?? ""
+            guard let first = visibleRowLabels(app)?.first else { continue }
             if first == last { return }
             last = first
         }
+        record("scrollToTop", "the first row was still changing after 60 swipes")
     }
 
     /// Opens the first Settings cell showing one of these labels, scrolling down for it. False when none is found.

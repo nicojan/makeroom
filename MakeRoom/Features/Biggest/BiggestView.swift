@@ -54,7 +54,10 @@ struct BiggestView: View {
         .sheet(isPresented: $showingYears) {
             YearRangeSheet(current: query.date) { var copy = query; copy.date = .years(from: $0.fromYear, to: $0.toYear); state.set(copy) }
         }
-        .onAppear(perform: take)
+        .onAppear {
+            markLaunchStep("biggestShown")
+            take()
+        }
         .onChange(of: model.pendingBiggestQuery) { _, _ in take() }
         .onChange(of: ResultKey(query: query, itemsVersion: model.itemsVersion, decisionsVersion: model.decisionsVersion),
                   initial: true) { _, _ in

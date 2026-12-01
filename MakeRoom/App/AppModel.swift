@@ -166,6 +166,9 @@ final class AppModel {
     func requestAccess() async {
         access = Self.accessState(await requestAuthorization())
         guard access == .full else { return }
+        #if DEBUG
+        ScanTimings.shared.markGranted()
+        #endif
         await beginScanning(hasCache: !itemsByID.isEmpty)
     }
 
@@ -286,6 +289,7 @@ final class AppModel {
                 for item in batch { itemsByID[item.id] = item }
                 if isFull { scan = (received, max(scan.total, received), true) }
                 refreshItems()
+                markLaunchStep("batchApplied")
             case .removed(let ids):
                 for id in ids { itemsByID[id] = nil }
                 refreshItems()

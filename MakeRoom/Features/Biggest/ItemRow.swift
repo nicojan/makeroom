@@ -39,7 +39,10 @@ struct ItemRow: View {
                 }
                 .tint(.blue)
             }
-            .onAppear { tracker.appeared(item.id) }
+            .onAppear {
+                tracker.appeared(item.id)
+                markLaunchStep("rowShown")
+            }
             .onDisappear { tracker.disappeared(item.id) }
     }
 

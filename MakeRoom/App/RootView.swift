@@ -34,6 +34,7 @@ struct RootView: View {
             Tab("One by one", systemImage: "rectangle.stack", value: AppTab.oneByOne) { OneByOneHome() }
                 .accessibilityIdentifier(AXID.tabOneByOne)
         }
+        .onAppear { markLaunchStep("tabsShown") }
     }
 }
 
