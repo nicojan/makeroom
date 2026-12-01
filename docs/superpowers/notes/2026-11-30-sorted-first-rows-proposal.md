@@ -51,3 +51,7 @@ Move the contributor lookup after the first batch: map the first 12 with no cont
 ## Cost if built
 
 About 60-100 lines in `LibraryScanner` and `consume`, one new event, a banner state with its strings in both languages, tests for the order rule (`.fullScanBegan` before `.preview`), the no-double-count rule, the cache-only condition, the separate fetch options and the shared hold-back, and one device run to measure it.
+
+## After the timeline run (2026-11-30 20:52)
+
+A person who taps Biggest at once sees the first row about 2.0 s after Allow Full Access (scanStart 258 ms, batchApplied 1,874, rowShown about 0.1 s after that), under the 3 s target even in the unoptimised build. The test's 4.1 s is XCUITest overhead. And 4 of the 5 largest items on the test phone are Shared Library items, so the recommended shared hold-back would leave the preview nearly empty. Recommendation: don't build this unless a slower phone or a larger library shows a person-visible time well over 3 s.
