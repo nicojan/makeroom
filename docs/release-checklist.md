@@ -126,6 +126,7 @@ Set the iPhone to 繁體中文（台灣）, region Taiwan, and walk every screen
 - [ ] Reserve the name **Make Room** (US) and **照片空間** (Taiwan). Subtitle "Free up photo storage" / 「幫照片騰出空間」. If either name is taken, stop and pick a new one before anything else.
 - [ ] App icon chosen (Ruling 6, concepts at https://claude.ai/artifact/AEEWQSG7nz31JpT3UFEHDA); a 1024 px light, dark and tinted set is added to the AppIcon asset in a small commit.
   - 2026-11-30: Nico picked concept 1 and asked for it to read at phone size and look like a current iOS icon. The redrawn light, dark and tinted set is in `2a6da78` (Ruling 54, `design/icon/make-icon.py`). Left unticked until Nico has seen it on a Home Screen.
+- [ ] App Store description, English and Taiwan Chinese, says plainly that no data leaves the iPhone. Since Ruling 58.4 the Welcome screen no longer says it; Settings and the store page are where a person reads it.
 - [ ] Privacy label: Data Not Collected. No analytics, no crash SDK, no network code. The scan cache is excluded from iCloud Backup; only the person's choices (delete list, kept list, settings) are backed up.
 - [ ] Export compliance: `ITSAppUsesNonExemptEncryption` is NO in the build settings, so App Store Connect should not ask the encryption question.
 - [ ] Price free, no in-app purchases, iPhone only, iOS 18 minimum.

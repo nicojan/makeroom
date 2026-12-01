@@ -58,11 +58,17 @@ final class WelcomeUITests: XCTestCase {
         return record.tapped
     }
 
-    func testFirstRunShowsWelcomeAndPrivacyLine() {
+    /// Ruling 58.4: the title, one line saying to tap Allow Full Access, the picture of the prompt, and Continue.
+    func testFirstRunShowsAShortWelcome() {
         restoreAccessWhenDone()
         let app = launchFresh()
         XCTAssertTrue(app.otherElements["screen.welcome"].waitForExistence(timeout: 20))
-        XCTAssertTrue(app.staticTexts["Your photos stay on your iPhone. Nothing is sent anywhere."].exists)
+        XCTAssertTrue(app.staticTexts["Welcome to Make Room"].exists)
+        XCTAssertTrue(app.staticTexts["Next, your iPhone will ask about access to your photos. Tap Allow Full Access so the app can see your whole library."].exists)
+        let picture = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Picture of the question your iPhone will ask")).firstMatch
+        XCTAssertTrue(picture.exists, "the picture of the prompt stays")
+        XCTAssertFalse(app.staticTexts["Your photos stay on your iPhone. Nothing is sent anywhere."].exists, "the privacy line lives in Settings")
+        XCTAssertFalse(app.staticTexts["See which photos and videos take up the most iCloud space, and choose what to delete."].exists)
         let button = app.buttons["welcome.continue"]
         XCTAssertEqual(button.label, "Continue")
         XCTAssertGreaterThanOrEqual(button.frame.height, 56)

@@ -1,28 +1,16 @@
 import SwiftUI
 
-/// First run: what the app does, the privacy promise, a picture of the permission prompt, then Continue.
+/// First run (Ruling 58.4): the title, one line saying to tap Allow Full Access, a picture of the permission prompt,
+/// then Continue. iOS asks only once, so this step stays; the privacy promise lives in Settings.
 struct WelcomeView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Image(systemName: "photo.on.rectangle.angled")
-                    .font(.system(size: 36))
-                    .foregroundStyle(.white)
-                    .frame(width: 72, height: 72)
-                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 18))
-                    .accessibilityHidden(true)
                 Text("Welcome to Make Room")
                     .font(.largeTitle.bold())
                     .accessibilityAddTraits(.isHeader)
-                Text("See which photos and videos take up the most iCloud space, and choose what to delete.")
-                    .font(.title3)
-                Label {
-                    Text("Your photos stay on your iPhone. Nothing is sent anywhere.").font(.body)
-                } icon: {
-                    Image(systemName: "lock.fill").foregroundStyle(.green)
-                }
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Next, your iPhone will ask about access to your photos. Tap Allow Full Access so the app can see your whole library.")
                         .font(.body)

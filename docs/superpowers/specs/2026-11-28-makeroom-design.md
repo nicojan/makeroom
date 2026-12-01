@@ -165,7 +165,7 @@ Three tabs: **Home · Biggest · One by one** (see terminology table; screen sec
 ### Screens
 
 **1. First run** (Welcome)
-One screen: what the app does, "Your photos stay on your iPhone. Nothing is sent anywhere.", and, before iOS asks, a picture of the permission prompt with **Allow Full Access** highlighted and a line telling the user to tap it. Then the system prompt. Limited/Denied → plain explanation and "Open Settings". Then, with Full Access, straight into a **Biggest first** deck while the scan runs (Ruling 58.3): it says "Still looking through your photos…" until the first items arrive, and grows as the scan finds bigger ones, never changing the card on screen. Closing it lands on Home (Overview); "Check your delete list" from the deck opens the list instead. Later launches open on Home. No other onboarding.
+One short screen (Ruling 58.4): the title, one line telling the person to tap **Allow Full Access**, a picture of the permission prompt with it highlighted, and Continue. The pre-permission step stays because iOS asks only once, and Select Photos or Don't Allow leaves the app unable to see the library. What the app does and the privacy promise are not on this screen: the privacy line lives in Settings ("No data leaves your iPhone") and on the App Store page. Then the system prompt. Limited/Denied → plain explanation and "Open Settings". Then, with Full Access, straight into a **Biggest first** deck while the scan runs (Ruling 58.3): it says "Still looking through your photos…" until the first items arrive, and grows as the scan finds bigger ones, never changing the card on screen. Closing it lands on Home (Overview); "Check your delete list" from the deck opens the list instead. Later launches open on Home. No other onboarding.
 
 **2. Overview**
 ```
@@ -280,7 +280,7 @@ Every reversible bulk or hiding action shows a 10-second toast with Undo: Keep (
 VoiceOver custom actions for Mark/Keep/Skip on rows and cards; "Mark all shown" instead of drag-select; Dynamic Type; Reduce Motion (cards fade instead of fly); **dark mode is required** (the mockup is light-only); `ByteCountFormatter`; never colour alone.
 
 ### Privacy and App Store
-Privacy label: Data Not Collected. No analytics or crash SDKs. Free, no in-app purchases. App Review notes explain plainly that the app reads file sizes and library membership to help users reclaim storage.
+Privacy label: Data Not Collected. No analytics or crash SDKs. The App Store description says that no data leaves the iPhone (since Ruling 58.4 the Welcome screen does not; Settings does). Free, no in-app purchases. App Review notes explain plainly that the app reads file sizes and library membership to help users reclaim storage.
 
 ## Milestone 0 — hidden surface verified on device
 

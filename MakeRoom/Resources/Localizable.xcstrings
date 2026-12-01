@@ -343,22 +343,6 @@
         }
       }
     },
-    "See which photos and videos take up the most iCloud space, and choose what to delete." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "See which photos and videos take up the most iCloud space, and choose what to delete."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "看看哪些照片和影片最佔 iCloud 空間，再決定要刪掉哪些。"
-          }
-        }
-      }
-    },
     "Select Photos" : {
       "localizations" : {
         "en" : {
@@ -501,22 +485,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "歡迎使用 Make Room"
-          }
-        }
-      }
-    },
-    "Your photos stay on your iPhone. Nothing is sent anywhere." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your photos stay on your iPhone. Nothing is sent anywhere."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的照片只留在 iPhone 上，不會傳送到任何地方。"
           }
         }
       }

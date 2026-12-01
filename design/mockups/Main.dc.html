@@ -19,13 +19,7 @@ body{margin:0}
 <!-- ============ WELCOME ============ -->
 <sc-if value="{{ isWelcome }}" hint-placeholder-val="{{ false }}">
 <div style="position: absolute; inset: 0; display: flex; flex-direction: column; padding: 96px 24px 40px; box-sizing: border-box">
-  <div style="width: 72px; height: 72px; border-radius: 18px; background: #0060DF; display: flex; align-items: center; justify-content: center"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="9" cy="10" r="1.5"></circle><path d="M21 16l-5-5-8 8"></path></svg></div>
-  <h1 style="margin: 20px 0 10px; font-size: 34px; line-height: 1.2; font-weight: 700">{{ t.welcome }}</h1>
-  <p style="margin: 0; font-size: 19px">{{ t.welcomeBody }}</p>
-  <div style="display: flex; gap: 12px; align-items: flex-start; margin-top: 20px">
-    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1F7A3A" stroke-width="2" aria-hidden="true" style="flex: none"><rect x="5" y="10" width="14" height="10" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg>
-    <p style="margin: 0; font-size: 17px; color: #3A3A3C">{{ t.welcomePrivacy }}</p>
-  </div>
+  <h1 style="margin: 0 0 4px; font-size: 34px; line-height: 1.2; font-weight: 700">{{ t.welcome }}</h1>
   <div style="background: #FFFFFF; border-radius: 18px; padding: 16px; margin-top: 24px">
     <p style="margin: 0 0 12px; font-size: 17px">{{ t.welcomeAccess }}</p>
     <div style="border-radius: 12px; background: #F2F2F7; overflow: hidden; font-size: 15px; text-align: center">
@@ -510,8 +504,7 @@ class Component extends DCLogic {
 
   strings() {
     const EN = {
-      welcome: 'Welcome', welcomeBody: 'See which photos and videos take up the most iCloud space, and choose what to delete.',
-      welcomePrivacy: 'Your photos stay on your iPhone. Nothing is sent anywhere.',
+      welcome: 'Welcome',
       welcomeAccess: 'Next, your iPhone will ask about access to your photos. Tap Allow Full Access so the app can see your whole library.',
       limitAccess: 'Limit Access…', allowFull: 'Allow Full Access', continue: 'Continue',
       home: 'Home', scanTitle: 'Looking through your photos…', scanBody: 'This takes about a minute. You can start now, because the biggest items are already here.',
@@ -544,10 +537,9 @@ class Component extends DCLogic {
       done: 'Done', order: 'Order', groupTitle: 'Group by year or month', from: 'From', to: 'To', extras: 'Handy extras', saveHome: 'Save these choices to Home'
     };
     const ZH = {
-      welcome: '歡迎使用', welcomeBody: '看看哪些照片和影片最佔 iCloud 空間，再決定要刪掉哪些。',
-      welcomePrivacy: '你的照片只留在 iPhone 上，不會傳送到任何地方。',
-      welcomeAccess: '接下來 iPhone 會詢問照片取用權限。請點「允許完整取用權」，這樣 App 才看得到你所有的照片。',
-      limitAccess: '限制取用…', allowFull: '允許完整取用權', continue: '繼續',
+      welcome: '歡迎使用',
+      welcomeAccess: '接下來 iPhone 會詢問照片取用權限。請點「允許完整取用」，這樣 App 才看得到你所有的照片。',
+      limitAccess: '限制取用…', allowFull: '允許完整取用', continue: '繼續',
       home: '首頁', scanTitle: '正在查看你的照片…', scanBody: '大約需要一分鐘。你現在就可以開始，最大的項目已經列出來了。',
       useLead: '你的照片和影片用掉了', useTail: 'iCloud 儲存空間。',
       ownLabel: '你自己的照片和影片', sharedLabel: '共享圖庫', sharedNote: '（由你建立，所以算在你的空間裡）',
