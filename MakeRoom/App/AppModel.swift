@@ -45,6 +45,8 @@ final class AppModel {
     private(set) var pendingBiggestQuery: ItemQuery?
     /// A deck Home asked One by one to open. One by one takes it with `takePendingDeck()`.
     private(set) var pendingDeck: DeckKind?
+    /// The pending deck is the one the first run ends in (Ruling 58.3).
+    private var pendingDeckIsFirstRun = false
 
     #if DEBUG && targetEnvironment(simulator)
     /// `-uitest-shared-others N`: the N largest items read as someone else's in a Shared Library, and the app
@@ -180,6 +182,8 @@ final class AppModel {
         #if DEBUG
         ScanTimings.shared.markGranted()
         #endif
+        // The first run ends in a Biggest first deck (Ruling 58.3); it fills as the scan finds items.
+        startDeck(.biggestFirst, firstRun: true)
         await beginScanning(hasCache: !itemsByID.isEmpty)
     }
 
@@ -470,8 +474,10 @@ final class AppModel {
         selectedTab = .biggest
     }
 
-    func startDeck(_ kind: DeckKind) {
+    /// `firstRun`: the deck the first run ends in (own library until the role is known; closing it lands on Home).
+    func startDeck(_ kind: DeckKind, firstRun: Bool = false) {
         pendingDeck = kind
+        pendingDeckIsFirstRun = firstRun
         selectedTab = .oneByOne
     }
 
@@ -480,9 +486,12 @@ final class AppModel {
         return pendingBiggestQuery
     }
 
-    func takePendingDeck() -> DeckKind? {
-        defer { pendingDeck = nil }
-        return pendingDeck
+    func takePendingDeck() -> (kind: DeckKind, firstRun: Bool)? {
+        defer {
+            pendingDeck = nil
+            pendingDeckIsFirstRun = false
+        }
+        return pendingDeck.map { ($0, pendingDeckIsFirstRun) }
     }
 
     // MARK: Decisions

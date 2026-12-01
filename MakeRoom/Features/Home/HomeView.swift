@@ -35,7 +35,7 @@ struct HomeView: View {
                         }
                     }
                     if !wins.isEmpty {
-                        WinsSection(rows: wins, onShow: model.showBiggest, onOneByOne: model.startDeck)
+                        WinsSection(rows: wins, onShow: model.showBiggest, onOneByOne: { model.startDeck($0) })
                     }
                     Text("Nothing gets deleted until you check your delete list and say yes. Even then, you can get things back from Recently Deleted for 30 days.")
                         .font(.subheadline).foregroundStyle(.secondary)

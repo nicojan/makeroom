@@ -69,12 +69,23 @@ final class WelcomeUITests: XCTestCase {
         XCTAssertFalse(app.tabBars.buttons["Home"].exists)
     }
 
-    func testAllowFullAccessLeadsToHome() {
+    /// Ruling 58.3: the first run ends in a Biggest first deck, and closing it lands on Home.
+    func testAllowFullAccessOpensBiggestFirstDeckThenHome() {
         restoreAccessWhenDone()
         let app = launchFresh()
         XCTAssertTrue(continueAndAnswer(app, with: "Allow Full Access"), "the test must tap Allow Full Access itself")
-        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 30))
+        let deck = app.descendants(matching: .any).matching(identifier: "deck.screen").firstMatch
+        XCTAssertTrue(deck.waitForExistence(timeout: 30), "the first run opens a deck")
+        let title = app.descendants(matching: .any).matching(identifier: "deck.position").firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertTrue(title.label.hasPrefix("Biggest first"), "it is Biggest first: \(title.label)")
         XCTAssertFalse(app.buttons["Open Settings"].exists)
+        app.buttons["deck.close"].firstMatch.tap()
+        let home = app.tabBars.buttons["Home"]
+        XCTAssertTrue(home.waitForExistence(timeout: 10))
+        let selected = NSPredicate(format: "isSelected == true")
+        expectation(for: selected, evaluatedWith: home)
+        waitForExpectations(timeout: 10)
     }
 
     func testDontAllowShowsOpenSettings() {

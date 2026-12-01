@@ -10,6 +10,8 @@ struct OneByOneHome: View {
     @State private var years: [YearPeriod] = []
     @State private var showingCheck = false
     @State private var checkAfterDismiss = false
+    /// The deck that just closed came from the first run: closing it lands on Home (Ruling 58.3).
+    @State private var homeAfterDismiss = false
 
     private var skip: Bool { skipFavourites ?? app.settings.skipFavouritesInDecks }
 
@@ -44,6 +46,7 @@ struct OneByOneHome: View {
         .fullScreenCover(item: $launch, onDismiss: afterDeck) { launch in
             DeckCover(launch: launch, onLeave: { check in
                 checkAfterDismiss = check
+                homeAfterDismiss = launch.firstRun
                 self.launch = nil
             }, onRelaunch: { self.launch = $0 })
         }
@@ -126,14 +129,24 @@ struct OneByOneHome: View {
 
     /// Home sends a deck once. It opens with the row's own options, not the toggles on this tab.
     private func takePending() {
-        guard let kind = app.takePendingDeck() else { return }
-        launch = DeckLaunch.fromHomeRow(kind, settings: app.settings)
+        // A deck already on screen stays; a second request (a double tap on Continue) is taken and dropped, so it
+        // cannot open later.
+        guard let pending = app.takePendingDeck(), launch == nil else { return }
+        launch = pending.firstRun
+            ? DeckLaunch.firstRun(pending.kind, settings: app.settings)
+            : DeckLaunch.fromHomeRow(pending.kind, settings: app.settings)
     }
 
     private func afterDeck() {
-        guard checkAfterDismiss else { return }
-        checkAfterDismiss = false
-        showingCheck = true
+        let home = homeAfterDismiss
+        homeAfterDismiss = false
+        if checkAfterDismiss {
+            // "Check your delete list" opens it here, on One by one, even after the first-run deck.
+            checkAfterDismiss = false
+            showingCheck = true
+        } else if home {
+            app.selectedTab = .home
+        }
     }
 
     private struct PeriodsKey: Hashable {

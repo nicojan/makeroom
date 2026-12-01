@@ -9,6 +9,8 @@ struct DeckLaunch: Identifiable, Equatable {
     let id = UUID()
     let kind: DeckKind
     let options: DeckOptions
+    /// The deck the first run ends in (Ruling 58.3): closing it lands on Home.
+    var firstRun = false
 }
 
 extension DeckLaunch {
@@ -19,6 +21,16 @@ extension DeckLaunch {
         var options = DeckOptions()
         options.skipFavourites = settings.skipFavouritesInDecks
         return DeckLaunch(kind: kind, options: options)
+    }
+
+    /// The first run's Biggest first deck. Until the person has said whether they run the Shared Library, it holds
+    /// only their own library: for someone who joined another person's Shared Library, those items do not use their
+    /// iCloud, and every Delete on them would need the shared warning.
+    static func firstRun(_ kind: DeckKind, settings: AppSettings) -> DeckLaunch {
+        var options = DeckOptions()
+        options.skipFavourites = settings.skipFavouritesInDecks
+        options.library = settings.role == .organizer ? .all : .personal
+        return DeckLaunch(kind: kind, options: options, firstRun: true)
     }
 }
 
@@ -33,6 +45,8 @@ enum DeckEmptyReason: Equatable {
     case allListed
     /// Everything left is a favourite, and favourites are being skipped.
     case onlyFavourites(Int)
+    /// The first scan has not found anything yet; the deck fills as it does (Ruling 58.3).
+    case stillLooking
 
     init(_ overview: DeckOverview) {
         if overview.total.count == 0 {
@@ -86,7 +100,14 @@ final class DeckModel {
     @ObservationIgnored private var lastReminder = 0
 
     @ObservationIgnored private let app: AppModel
-    @ObservationIgnored private var cards: [LibraryItem] = []
+    /// A Biggest first deck opened before the library is fully known (the first run) grows as the scan finds more.
+    private(set) var isGrowing = false
+    /// The deck started growing, and keeps the layout it had while growing for the rest of its life: nothing above
+    /// the card may appear or change size under the person's finger when the scan ends.
+    private(set) var grew = false
+    @ObservationIgnored private let growthInterval: Duration
+    @ObservationIgnored private var growthTask: Task<Void, Never>?
+    @ObservationIgnored private var lastGrowth: ContinuousClock.Instant?
     /// The card that is flying off after a swipe. Nothing else can be decided meanwhile.
     private(set) var leaving: String?
     /// The swipe hint has played in this deck (it plays once per deck at most).
@@ -95,9 +116,11 @@ final class DeckModel {
     /// playing stops.
     private(set) var hintStopped = false
 
-    init(launch: DeckLaunch, app: AppModel) {
+    /// `growthInterval`: a growing deck rebuilds at most this often while the scan sends batches.
+    init(launch: DeckLaunch, app: AppModel, growthInterval: Duration = .seconds(1)) {
         self.launch = launch
         self.app = app
+        self.growthInterval = growthInterval
     }
 
     // MARK: Reading
@@ -106,8 +129,16 @@ final class DeckModel {
     var position: Int { session?.position ?? 0 }
     var count: Int { session?.count ?? 0 }
     var canUndo: Bool { !(session?.steps.isEmpty ?? true) }
-    var emptyReason: DeckEmptyReason? { overview.flatMap { count == 0 ? DeckEmptyReason($0) : nil } }
-    var note: DeckNote? { position == 0 && stage == .playing ? overview.flatMap(DeckNote.init) : nil }
+    var emptyReason: DeckEmptyReason? {
+        guard count == 0 else { return nil }
+        if isGrowing { return .stillLooking }
+        return overview.map(DeckEmptyReason.init)
+    }
+    /// Never in a deck that grew: a note appearing above the card would move the card and its buttons under the
+    /// person's finger.
+    var note: DeckNote? {
+        position == 0 && stage == .playing && !grew ? overview.flatMap(DeckNote.init) : nil
+    }
     var looked: Int { session?.seen ?? 0 }
     var addedThisDeck: Tally { session?.addedThisDeck ?? .zero }
     var isFinished: Bool { session != nil && current == nil }
@@ -116,11 +147,21 @@ final class DeckModel {
 
     /// Builds the cards off the main actor, so a large library never freezes the screen.
     func prepare() async {
+        isGrowing = launch.kind == .biggestFirst && !app.hasFullItemSet
+        grew = isGrowing
+        let (cards, built) = await build()
+        overview = built
+        session = DeckSession(cards: cards, decisions: app.decisions).skippingVanished(existing: app.presentIDs)
+        stage = .playing
+        cardChanged()
+    }
+
+    private func build() async -> ([LibraryItem], DeckOverview) {
         let items = app.items
         let decisions = app.decisions
         let role = app.settings.role
         let launch = launch
-        let built = await Task.detached(priority: .userInitiated) {
+        return await Task.detached(priority: .userInitiated) {
             let cards = DeckBuilder.cards(
                 launch.kind, options: launch.options, items: items, decisions: decisions, calendar: .current,
                 role: role, now: .now)
@@ -129,11 +170,42 @@ final class DeckModel {
                 role: role, now: .now)
             return (cards, overview)
         }.value
-        cards = built.0
-        overview = built.1
-        session = DeckSession(cards: cards, decisions: app.decisions).skippingVanished(existing: app.presentIDs)
-        stage = .playing
-        cardChanged()
+    }
+
+    // MARK: Growing (Ruling 58.3)
+
+    /// At most one rebuild per `growthInterval`, and the first one at once (the deck may be waiting on "Still
+    /// looking"); a rebuild reads the items as they are when it runs.
+    private func scheduleGrowth() {
+        guard isGrowing, growthTask == nil else { return }
+        let wait = lastGrowth.map { max(.zero, growthInterval - (ContinuousClock.now - $0)) } ?? .zero
+        growthTask = Task { [weak self] in
+            if wait > .zero { try? await Task.sleep(for: wait) }
+            guard !Task.isCancelled else { return }
+            await self?.grow()
+        }
+    }
+
+    /// Rebuilds what comes after the card on screen. The card on screen, what was decided and undo stay as they are.
+    private func grow() async {
+        let complete = app.hasFullItemSet
+        let version = app.itemsVersion
+        lastGrowth = .now
+        let (cards, built) = await build()
+        growthTask = nil
+        guard isGrowing, let session else { return }
+        let before = session.current?.id
+        self.session = session.replacingUpcoming(with: cards, decisions: app.decisions)
+            .skippingVanished(existing: app.presentIDs)
+        overview = built
+        if complete { isGrowing = false }
+        if current?.id != before {
+            cardChanged(byPerson: false)
+        } else {
+            preloadNext()
+        }
+        // Items that arrived, or the scan that finished, while this rebuild ran get one more.
+        if !complete, app.hasFullItemSet || app.itemsVersion != version { scheduleGrowth() }
     }
 
     // MARK: Swipe hint
@@ -262,6 +334,7 @@ final class DeckModel {
 
     /// An item left the library while the deck was open: move past it.
     func itemsChanged() {
+        scheduleGrowth()
         guard let session else { return }
         let moved = session.skippingVanished(existing: app.presentIDs)
         guard moved.position != session.position else { return }
@@ -296,8 +369,9 @@ final class DeckModel {
         phase = new
     }
 
-    private func cardChanged() {
-        moves += 1
+    /// `byPerson` false: the deck grew under an empty screen or an end summary. No haptic, since nobody touched it.
+    private func cardChanged(byPerson: Bool = true) {
+        if byPerson { moves += 1 }
         leaving = nil
         phase = .loading
         preloadNext()
@@ -309,11 +383,14 @@ final class DeckModel {
 
     /// The next three cards' pictures, and no more.
     private func preloadNext() {
-        let upcoming = cards.dropFirst(position + 1).prefix(3).map(\.id)
+        let upcoming = (session?.upcoming(3) ?? []).map(\.id)
         Task { await MediaLoader.shared.setCachedWindow(.deck, ids: Array(upcoming), pixels: MediaLoader.cardPixels, mode: .aspectFit) }
     }
 
     func finish() {
+        growthTask?.cancel()
+        growthTask = nil
+        isGrowing = false
         Task { await MediaLoader.shared.clearCachedWindow(.deck) }
     }
 }

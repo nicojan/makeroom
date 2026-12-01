@@ -109,7 +109,7 @@ final class HomeLogicTests: XCTestCase {
         XCTAssertNil(model.takePendingBiggestQuery())
         model.startDeck(.biggestFirst)
         XCTAssertEqual(model.selectedTab, .oneByOne)
-        XCTAssertEqual(model.takePendingDeck(), .biggestFirst)
+        XCTAssertEqual(model.takePendingDeck()?.kind, .biggestFirst)
         XCTAssertNil(model.takePendingDeck())
     }
 }

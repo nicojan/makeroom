@@ -43,6 +43,8 @@ struct DeckCover: View {
             await made.prepare()
         }
         .onChange(of: app.itemsVersion) { _, _ in deck?.itemsChanged() }
+        // The scan's end may come without another change to the items; a growing deck must still hear of it.
+        .onChange(of: app.hasFullItemSet) { _, _ in deck?.itemsChanged() }
         .fullScreenCover(item: $bigger) { request in
             PreviewPager(request: request, onClose: { bigger = nil }, deck: route(for: request))
         }
@@ -122,13 +124,24 @@ struct DeckCover: View {
     }
 
     private func title(_ deck: DeckModel) -> some View {
-        Text(positionText(deck))
-            .font(.headline)
-            .multilineTextAlignment(.center)
-            .accessibilityIdentifier(AXID.deckPosition)
+        ZStack {
+            // A deck that grew changes its count every second. Taking the room of a long count keeps the header
+            // from switching between its one-line and two-line layouts under the person's finger, then or later.
+            if deck.grew {
+                Text(String(localized: "\(DeckTitle.text(deck.launch.kind)) · \(99_999) of \(99_999)"))
+                    .hidden()
+                    .accessibilityHidden(true)
+            }
+            Text(positionText(deck))
+                .accessibilityIdentifier(AXID.deckPosition)
+        }
+        .font(.headline)
+        .multilineTextAlignment(.center)
     }
 
     private func positionText(_ deck: DeckModel) -> String {
+        // Nothing to count yet (the first-run deck before the scan's first batch): just the deck's name.
+        guard deck.count > 0 else { return DeckTitle.text(deck.launch.kind) }
         let place = min(deck.position + 1, max(deck.count, 1))
         return String(localized: "\(DeckTitle.text(deck.launch.kind)) · \(place) of \(deck.count)")
     }
@@ -237,13 +250,14 @@ struct DeckCover: View {
 
     private func empty(_ reason: DeckEmptyReason) -> some View {
         VStack(spacing: 16) {
+            if reason == .stillLooking { ProgressView() }
             Text(emptyText(reason)).font(.title3).multilineTextAlignment(.center)
             if case .onlyFavourites = reason {
                 Button {
                     var options = launch.options
                     options.skipFavourites = false
                     deck?.finish()
-                    onRelaunch(DeckLaunch(kind: launch.kind, options: options))
+                    onRelaunch(DeckLaunch(kind: launch.kind, options: options, firstRun: launch.firstRun))
                 } label: {
                     Text("Include favourites").font(.title3.bold()).frame(minHeight: 56).padding(.horizontal, 24)
                 }
@@ -264,6 +278,7 @@ struct DeckCover: View {
         case .nothingHere: String(localized: "There is nothing to look at here.")
         case .allListed: String(localized: "Everything here is already on your delete list.")
         case .onlyFavourites(let count): String(localized: "The \(count) left here are favourites, and Skip favourites is on.")
+        case .stillLooking: String(localized: "Still looking through your photos…")
         }
     }
 }

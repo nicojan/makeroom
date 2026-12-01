@@ -165,7 +165,7 @@ Three tabs: **Home · Biggest · One by one** (see terminology table; screen sec
 ### Screens
 
 **1. First run** (Welcome)
-One screen: what the app does, "Your photos stay on your iPhone. Nothing is sent anywhere.", and, before iOS asks, a picture of the permission prompt with **Allow Full Access** highlighted and a line telling the user to tap it. Then the system prompt. Limited/Denied → plain explanation and "Open Settings". Then straight to Overview with the scan running. No other onboarding.
+One screen: what the app does, "Your photos stay on your iPhone. Nothing is sent anywhere.", and, before iOS asks, a picture of the permission prompt with **Allow Full Access** highlighted and a line telling the user to tap it. Then the system prompt. Limited/Denied → plain explanation and "Open Settings". Then, with Full Access, straight into a **Biggest first** deck while the scan runs (Ruling 58.3): it says "Still looking through your photos…" until the first items arrive, and grows as the scan finds bigger ones, never changing the card on screen. Closing it lands on Home (Overview); "Check your delete list" from the deck opens the list instead. Later launches open on Home. No other onboarding.
 
 **2. Overview**
 ```

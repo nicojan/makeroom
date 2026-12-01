@@ -46,7 +46,8 @@ final class DeviceReadOnlyUITests: XCTestCase {
 
     // MARK: §3 performance and §4 Welcome, first launch
 
-    /// Fresh install, Traditional Chinese: Welcome, the photo alert, then how long the Biggest list takes to show.
+    /// Fresh install, Traditional Chinese: Welcome, the photo alert, the first-run deck (time to its first card), then
+    /// Close and how long the Biggest list takes to show.
     func test01_firstLaunchWelcomeAlertAndTiming() throws {
         try DeviceGuard.requireNoCall()
         let app = launch(Self.chinese)
@@ -66,7 +67,21 @@ final class DeviceReadOnlyUITests: XCTestCase {
         snap("02-alert")
         XCTAssertTrue(DeviceGuard.allowPhotoAccess(alert))
         let granted = Date()
+        // Ruling 58.3: the first run lands in a Biggest first deck that fills as the scan runs.
+        let deck = app.descendants(matching: .any).matching(identifier: AXID.deckScreen).firstMatch
+        XCTAssertTrue(deck.waitForExistence(timeout: 30), "the first-run deck never showed")
+        let card = app.descendants(matching: .any).matching(identifier: AXID.deckCard).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 120), "no card in the first-run deck after 120 s")
+        record("timing.firstCardSeconds", String(format: "%.1f", Date().timeIntervalSince(granted)))
+        record("deck.firstCardLabel", (try? card.snapshot())?.label ?? "(unread: the app did not answer)")
+        let title = app.descendants(matching: .any).matching(identifier: AXID.deckPosition).firstMatch
+        record("deck.title", (try? title.snapshot())?.label ?? "(unread)")
+        snap("03a-first-run-deck")
+        DeviceGuard.tap(app.buttons[AXID.deckClose].firstMatch)
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 30), "the tabs never showed")
+        let closed = Date().addingTimeInterval(10)
+        while deck.exists, Date() < closed { Thread.sleep(forTimeInterval: 0.3) }
+        XCTAssertFalse(deck.exists, "Close left the deck")
         DeviceGuard.tapTab(app, .biggest)
         let firstRow = app.descendants(matching: .any).matching(identifier: AXID.rowInfo).firstMatch
         XCTAssertTrue(firstRow.waitForExistence(timeout: 120), "no row in Biggest after 120 s")

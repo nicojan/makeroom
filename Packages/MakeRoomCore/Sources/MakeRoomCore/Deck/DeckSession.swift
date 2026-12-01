@@ -93,6 +93,22 @@ public struct DeckSession: Sendable {
         return next == cursor ? self : moved(to: next, history: history)
     }
 
+    /// The next `limit` cards after the one on screen.
+    public func upcoming(_ limit: Int) -> [LibraryItem] {
+        Array(cards.dropFirst(cursor + 1).prefix(limit))
+    }
+
+    /// The deck grew (Ruling 58.3): a Biggest first deck opened during the first scan is rebuilt as bigger items
+    /// arrive. Everything up to and including the card on screen stays as it is, so the person's card never changes
+    /// and undo still works; what comes after it becomes `newCards`, minus the cards already passed or on screen and
+    /// anything decided since.
+    public func replacingUpcoming(with newCards: [LibraryItem], decisions: DecisionStore) -> DeckSession {
+        let kept = Array(cards.prefix(min(cursor + 1, cards.count)))
+        let keptIDs = Set(kept.map(\.id))
+        let ahead = newCards.filter { !keptIDs.contains($0.id) && decisions.decision(for: $0.id) == nil }
+        return DeckSession(cards: kept + ahead, cursor: cursor, history: history, hasWarnedShared: hasWarnedShared)
+    }
+
     /// True for someone else's shared photo, until the warning has been switched off for this deck.
     public func needsSharedWarning(for item: LibraryItem) -> Bool {
         item.scope == .sharedOthers && !hasWarnedShared
