@@ -5,8 +5,9 @@ public enum DeckReminder {
 
     /// The milestone to remind at now, or nil. `added` is what the deck has on the list (net of undo) and `lastShown` the
     /// highest milestone already reminded in this deck, so undoing back to a milestone and deleting again stays quiet.
-    public static func milestone(added: Int, lastShown: Int) -> Int? {
-        guard added > 0, added % every == 0, added > lastShown else { return nil }
+    /// `every` is the interval; only a Debug UI test launch passes anything but the real one.
+    public static func milestone(added: Int, lastShown: Int, every: Int = DeckReminder.every) -> Int? {
+        guard every > 0, added > 0, added % every == 0, added > lastShown else { return nil }
         return added
     }
 }

@@ -15,3 +15,11 @@ import Testing
     #expect(DeckReminder.milestone(added: 40, lastShown: 40) == nil)
     #expect(DeckReminder.milestone(added: 20, lastShown: 40) == nil)
 }
+
+@Test func test_reminderAtAnotherInterval() {
+    #expect(DeckReminder.milestone(added: 2, lastShown: 0, every: 3) == nil)
+    #expect(DeckReminder.milestone(added: 3, lastShown: 0, every: 3) == 3)
+    #expect(DeckReminder.milestone(added: 6, lastShown: 3, every: 3) == 6)
+    #expect(DeckReminder.milestone(added: 3, lastShown: 3, every: 3) == nil)
+    #expect(DeckReminder.milestone(added: 3, lastShown: 0, every: 0) == nil, "a broken interval never reminds")
+}

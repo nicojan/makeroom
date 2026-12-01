@@ -56,6 +56,8 @@ final class AppModel {
     @ObservationIgnored var debugContributorsUnknown = false
     /// `-uitest-no-swipe-hint`: decks never play the swipe hint, so a UI test's first touch never meets a moving card.
     @ObservationIgnored var debugNoSwipeHint = false
+    /// `-uitest-reminder-every N`: decks remind after every N items put on the list instead of every `DeckReminder.every`.
+    @ObservationIgnored var debugReminderEvery: Int?
     #endif
 
     /// Whether the swipe hint is switched off (only ever by a UI test launch flag).
@@ -64,6 +66,15 @@ final class AppModel {
         debugNoSwipeHint
         #else
         false
+        #endif
+    }
+
+    /// How many items a deck puts on the list between reminders (lowered only by a UI test launch flag).
+    var reminderEvery: Int {
+        #if DEBUG && targetEnvironment(simulator)
+        debugReminderEvery ?? DeckReminder.every
+        #else
+        DeckReminder.every
         #endif
     }
 

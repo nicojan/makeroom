@@ -313,11 +313,14 @@ final class DeckModel {
         if action == .delete { remindIfDue() }
     }
 
-    /// After a Delete: shows the reminder at every 20th item put on the list. The end-of-deck summary, when this
-    /// decision also finished the deck, has already taken the screen and wins.
+    /// After a Delete: shows the reminder at each milestone (`DeckReminder`, every `AppModel.reminderEvery` items
+    /// put on the list). The end-of-deck summary, when this decision also finished the deck, has already taken the
+    /// screen and wins.
     private func remindIfDue() {
         guard stage == .playing, current != nil,
-              let milestone = DeckReminder.milestone(added: addedThisDeck.count, lastShown: lastReminder) else { return }
+              let milestone = DeckReminder.milestone(
+                  added: addedThisDeck.count, lastShown: lastReminder, every: app.reminderEvery)
+        else { return }
         lastReminder = milestone
         summaryKind = .reminder
         stage = .summary

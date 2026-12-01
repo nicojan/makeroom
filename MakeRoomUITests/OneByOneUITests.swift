@@ -150,6 +150,63 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertEqual(positionIndex(app), 3, "Keep going returns to the next card")
     }
 
+    /// Taps Delete `count` times, each once its card has loaded.
+    @MainActor
+    private func deleteCards(_ app: XCUIApplication, _ count: Int, file: StaticString = #filePath, line: UInt = #line) {
+        let delete = SeededLaunch.button(app, AXID.deckDelete)
+        for _ in 0..<count {
+            XCTAssertTrue(SeededLaunch.waitEnabled(delete), "the card loaded", file: file, line: line)
+            delete.tap()
+        }
+    }
+
+    /// `-uitest-reminder-every 3` stands in for the real 20, so the reminder comes after three Deletes.
+    @MainActor
+    func testReminderEveryFewDeletesKeepGoingAndUndo() {
+        let (app, _) = openDeck(extraArguments: ["-uitest-reminder-every", "3"])
+        let reminder = SeededLaunch.any(app, AXID.deckReminder)
+        let delete = SeededLaunch.button(app, AXID.deckDelete)
+        deleteCards(app, 2)
+        XCTAssertEqual(positionIndex(app), 3)
+        XCTAssertFalse(reminder.waitForExistence(timeout: 2), "no reminder before the third Delete")
+        deleteCards(app, 1)
+        XCTAssertTrue(reminder.waitForExistence(timeout: 5), "the reminder follows the third Delete")
+        XCTAssertTrue(app.staticTexts["3 on your delete list"].exists)
+        XCTAssertTrue(app.staticTexts["Nothing is deleted yet. When you're ready, delete them from your delete list."].exists)
+        XCTAssertFalse(app.staticTexts["Looked at 3 items"].exists, "the reminder, not the end summary")
+        XCTAssertFalse(delete.exists, "the reminder takes the card's place")
+        XCTAssertTrue(SeededLaunch.button(app, AXID.deckSummaryCheck).exists)
+        SeededLaunch.button(app, AXID.deckSummaryKeepGoing).tap()
+        XCTAssertTrue(delete.waitForExistence(timeout: 5), "Keep going brings the card back")
+        XCTAssertEqual(positionIndex(app), 4, "on the next card")
+        XCTAssertFalse(reminder.exists)
+
+        // Undo back below the milestone and delete again: the same milestone stays quiet.
+        SeededLaunch.button(app, AXID.deckUndo).tap()
+        XCTAssertEqual(positionIndex(app), 3)
+        deleteCards(app, 1)
+        XCTAssertEqual(positionIndex(app), 4)
+        XCTAssertFalse(reminder.waitForExistence(timeout: 2), "a milestone already shown is not shown again")
+
+        // The next milestone reminds again.
+        deleteCards(app, 3)
+        XCTAssertTrue(reminder.waitForExistence(timeout: 5), "the reminder comes back at 6")
+        XCTAssertTrue(app.staticTexts["6 on your delete list"].exists)
+    }
+
+    /// Close on the reminder shows the end summary rather than leaving the deck.
+    @MainActor
+    func testCloseOnTheReminderShowsTheEndSummary() {
+        let (app, _) = openDeck(extraArguments: ["-uitest-reminder-every", "1"])
+        let delete = SeededLaunch.button(app, AXID.deckDelete)
+        XCTAssertTrue(SeededLaunch.waitEnabled(delete))
+        delete.tap()
+        XCTAssertTrue(SeededLaunch.any(app, AXID.deckReminder).waitForExistence(timeout: 5))
+        SeededLaunch.button(app, AXID.deckClose).tap()
+        XCTAssertTrue(app.staticTexts["Looked at 1 item"].waitForExistence(timeout: 5))
+        XCTAssertFalse(SeededLaunch.any(app, AXID.deckReminder).exists)
+    }
+
     @MainActor
     func testSeeItBiggerReturnsToSameCardWithUndoKept() {
         let (app, _) = openDeck()

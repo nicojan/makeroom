@@ -5,7 +5,7 @@ import SwiftUI
 struct DeckSummary: View {
     let looked: Int
     let added: Tally
-    /// The reminder after every 20 items put on the list, instead of the end-of-deck look.
+    /// The reminder at each milestone of items put on the list (`DeckReminder`), instead of the end-of-deck look.
     var isReminder = false
     let canKeepGoing: Bool
     let onCheck: () -> Void

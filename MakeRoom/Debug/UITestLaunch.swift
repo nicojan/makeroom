@@ -9,7 +9,8 @@ import SwiftUI
 /// `-uitest-dark` (the whole app is drawn in dark mode; the Simulator's own appearance switch does not reach it),
 /// `-uitest-shared-others N` (the N largest items read as added by someone else in a Shared Library),
 /// `-uitest-contributors-unknown` (with it, the app cannot tell who added them, as when the contributor list is unavailable),
-/// `-uitest-no-swipe-hint` (decks never play the swipe hint).
+/// `-uitest-no-swipe-hint` (decks never play the swipe hint),
+/// `-uitest-reminder-every N` (decks remind after every N items put on the list, instead of `DeckReminder.every`).
 struct UITestOptions: Equatable {
     var reset = false
     var seed: (photos: Int, videos: Int)?
@@ -22,6 +23,7 @@ struct UITestOptions: Equatable {
     var contributorsUnknown = false
     var dark = false
     var noSwipeHint = false
+    var reminderEvery: Int?
 
     static func parse(_ args: [String]) -> UITestOptions {
         var options = UITestOptions()
@@ -39,6 +41,9 @@ struct UITestOptions: Equatable {
         options.dark = args.contains("-uitest-dark")
         options.noSwipeHint = args.contains("-uitest-no-swipe-hint")
         options.contributorsUnknown = args.contains("-uitest-contributors-unknown")
+        if let value = value(after: "-uitest-reminder-every", in: args), let every = Int(value), every > 0 {
+            options.reminderEvery = every
+        }
         if let value = value(after: "-uitest-shared-others", in: args), let count = Int(value), count > 0 {
             options.sharedOthers = count
         }
@@ -51,7 +56,7 @@ struct UITestOptions: Equatable {
             && lhs.addFavourites == rhs.addFavourites
             && lhs.videoShortcut == rhs.videoShortcut && lhs.failLoads == rhs.failLoads
             && lhs.sharedOthers == rhs.sharedOthers && lhs.contributorsUnknown == rhs.contributorsUnknown && lhs.dark == rhs.dark
-            && lhs.noSwipeHint == rhs.noSwipeHint
+            && lhs.noSwipeHint == rhs.noSwipeHint && lhs.reminderEvery == rhs.reminderEvery
             && lhs.seed?.photos == rhs.seed?.photos && lhs.seed?.videos == rhs.seed?.videos
     }
 
@@ -63,6 +68,7 @@ struct UITestOptions: Equatable {
         if sharedOthers > 0 { model.debugSharedOthers = sharedOthers }
         model.debugContributorsUnknown = contributorsUnknown
         model.debugNoSwipeHint = noSwipeHint
+        model.debugReminderEvery = reminderEvery
         guard addLargest != nil || videoShortcut || addFavourites else { return }
         let count = addLargest
         let videoShortcut = videoShortcut
