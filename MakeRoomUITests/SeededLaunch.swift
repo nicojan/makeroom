@@ -9,10 +9,12 @@ enum SeededLaunch {
     }
 
     @MainActor
-    static func launch(extraArguments: [String] = [], testCase: XCTestCase) -> Result {
+    /// `swipeHint` lets decks play the swipe hint; off by default so a test's first touch never meets a moving card.
+    static func launch(extraArguments: [String] = [], swipeHint: Bool = false, testCase: XCTestCase) -> Result {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
-                               "-uitest-reset", "-uitest-seed", "12:3"] + extraArguments
+                               "-uitest-reset", "-uitest-seed", "12:3"] + (swipeHint ? [] : ["-uitest-no-swipe-hint"])
+            + extraArguments
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let tab = app.tabBars.buttons["Biggest"]

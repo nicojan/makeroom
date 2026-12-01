@@ -52,7 +52,18 @@ final class AppModel {
     @ObservationIgnored var debugSharedOthers = 0
     /// `-uitest-contributors-unknown`: the app cannot tell who added shared items, even with `debugSharedOthers`.
     @ObservationIgnored var debugContributorsUnknown = false
+    /// `-uitest-no-swipe-hint`: decks never play the swipe hint, so a UI test's first touch never meets a moving card.
+    @ObservationIgnored var debugNoSwipeHint = false
     #endif
+
+    /// Whether the swipe hint is switched off (only ever by a UI test launch flag).
+    var swipeHintOff: Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        debugNoSwipeHint
+        #else
+        false
+        #endif
+    }
 
     /// Runs once, after the first scan or reconcile finishes. Debug builds use it for UI test setup.
     @ObservationIgnored var afterFirstScan: (@MainActor (AppModel) -> Void)?
@@ -525,6 +536,11 @@ final class AppModel {
         guard !settings.hasSeenFirstAddMessage else { return }
         update { var copy = $0; copy.hasSeenFirstAddMessage = true; return copy }
         offerNotice(message: String(localized: "Added to your delete list. Nothing is deleted yet."))
+    }
+
+    /// A deck played the swipe hint; after `SwipeHint.decks` of them it stops.
+    func noteSwipeHintPlayed() {
+        update { var copy = $0; copy.swipeHintsShown += 1; return copy }
     }
 
     /// The Delete button on a row: adds the item, or (when it is already on the list) takes it off with Undo.

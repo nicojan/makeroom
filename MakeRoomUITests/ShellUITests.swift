@@ -14,7 +14,7 @@ final class ShellUITests: XCTestCase {
     private func launch(extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
-                               "-uitest-reset", "-uitest-seed", "6:2"] + extra
+                               "-uitest-reset", "-uitest-seed", "6:2", "-uitest-no-swipe-hint"] + extra
         app.launch()
         let home = app.tabBars.buttons["Home"]
         let deadline = Date().addingTimeInterval(180)

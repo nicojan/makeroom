@@ -77,6 +77,8 @@ xcrun devicectl device uninstall app --device <UDID> com.nicojan.makeroom
 xcrun devicectl device uninstall app --device <UDID> com.nicojan.makeroom.deviceuitests.xctrunner
 ```
 
+The uninstall at the start is also what resets the swipe hint (Ruling 58.2): it plays in the first three decks after an install, and a device run uses some of them (the first-run deck and the zh deck check). Before Nico looks at the hint by eye, reinstall the app; a run that skips the uninstall quietly uses up hints.
+
 The device tests skip outside the DeviceCheck scheme, so `scripts/test.sh all` being green says nothing about them: a change to `MakeRoomDeviceUITests` is untested until it runs on the phone.
 
 Re-check the binary before a run: `deleteAssets:` and `PHAssetChangeRequest` are 0 in every Mach-O of the DeviceCheck `.app` and present in a Debug control build (Ruling 46). Last check 2026-11-30 at `e37d678` (and `b04a7e7` before the 15:43 run): the signed DeviceCheck build 0 / 0, an unsigned Debug control 2 / 2 (counted with `grep -a -o` on the raw bytes; `strings` misses `PHAssetChangeRequest`).

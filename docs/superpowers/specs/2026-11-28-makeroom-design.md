@@ -238,6 +238,7 @@ Deck (full-screen cover):
    Marked this deck: 9 · 11.2 GB
 ```
 - Drag left = Mark, drag right = Keep, tint and "MARK" / "KEEP" stamp while dragging; buttons for everything, including **Skip**. Haptic on each decision.
+- Swipe hint (Ruling 58.2): on the first card of the first three decks, once its picture is on screen, the card slides a little left and right on its own (tint and stamp showing) and settles. Never with Reduce Motion or VoiceOver, never after a touch or a button; it never decides anything.
 - **An item must have loaded before it can be marked.** If an item fails to load (offline, iCloud error), show "Couldn't load — Skip" with Mark disabled.
 - Videos: muted autoplay only on Wi-Fi and when the system "Auto-Play Video Previews" setting is on; otherwise a poster frame with ▶. Preload the next 2–3 cards' thumbnails and the start of the video stream only, never whole files.
 - Unlimited undo within the deck.

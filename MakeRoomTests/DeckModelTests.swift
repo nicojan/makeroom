@@ -125,6 +125,66 @@ final class DeckModelTests: XCTestCase {
         XCTAssertFalse(deck.canUndo)
     }
 
+    // MARK: Swipe hint (Ruling 58.2)
+
+    private func hints(_ deck: DeckModel) -> Bool { deck.hintAllowed(reduceMotion: false, voiceOver: false) }
+
+    func test_hintWaitsForThePictureAndCountsOnlyWhenPlayed() async {
+        let app = await makeApp(library)
+        let deck = await makeDeck(app)
+        XCTAssertFalse(hints(deck), "the picture has not loaded")
+        loaded(deck)
+        XCTAssertTrue(hints(deck))
+        XCTAssertFalse(deck.hintAllowed(reduceMotion: true, voiceOver: false))
+        XCTAssertFalse(deck.hintAllowed(reduceMotion: false, voiceOver: true))
+        XCTAssertEqual(app.settings.swipeHintsShown, 0, "allowed is not played")
+        deck.hintPlayed()
+        XCTAssertEqual(app.settings.swipeHintsShown, 1)
+        XCTAssertFalse(hints(deck), "once per deck")
+        deck.hintPlayed()
+        XCTAssertEqual(app.settings.swipeHintsShown, 1, "a second report from the same deck does not count")
+    }
+
+    func test_aDecisionOrTouchStopsTheHintWithoutCounting() async {
+        let app = await makeApp(library)
+        let deck = await makeDeck(app)
+        loaded(deck)
+        deck.stopHint()
+        XCTAssertFalse(hints(deck))
+        deck.hintPlayed()
+        XCTAssertEqual(app.settings.swipeHintsShown, 0, "a stopped hint never counts")
+
+        let other = await makeDeck(app)
+        loaded(other)
+        act(other, .keep)
+        other.undo()
+        loaded(other)
+        XCTAssertEqual(other.position, 0)
+        XCTAssertFalse(hints(other), "after any decision in this deck the hint is done")
+    }
+
+    func test_hintStopsAfterThreeDecks() async {
+        let app = await makeApp(library)
+        for _ in 0..<3 {
+            let deck = await makeDeck(app)
+            loaded(deck)
+            XCTAssertTrue(hints(deck))
+            deck.hintPlayed()
+        }
+        XCTAssertEqual(app.settings.swipeHintsShown, 3)
+        let fourth = await makeDeck(app)
+        loaded(fourth)
+        XCTAssertFalse(hints(fourth))
+    }
+
+    func test_debugFlagTurnsTheHintOff() async {
+        let app = await makeApp(library)
+        app.debugNoSwipeHint = true
+        let deck = await makeDeck(app)
+        loaded(deck)
+        XCTAssertFalse(hints(deck))
+    }
+
     private let sharedLibrary = [
         entry("A", bytes: 300, scope: .sharedOthers), entry("B", bytes: 200, scope: .sharedOthers), entry("C", bytes: 100),
     ]

@@ -3,7 +3,8 @@ import SwiftUI
 import struct MakeRoomCore.LibraryItem
 
 /// One card: the picture or video with its size and badges. Drag left to delete, right to keep, with a tint and a
-/// stamp that says which. With Reduce Motion the card fades instead of flying off.
+/// stamp that says which. With Reduce Motion the card fades instead of flying off. When `hint` turns on, the card
+/// slides a little left and right on its own to show that it can be swiped; it never decides anything.
 struct CardView: View {
     let item: LibraryItem
     let autoplay: Bool
@@ -16,15 +17,32 @@ struct CardView: View {
     /// `viaSwipe` marks the decision that ends a swipe's exit.
     let decide: (CardAction, _ viaSwipe: Bool) -> Void
     let onPhase: (MediaPhase) -> Void
+    /// Play the swipe hint now (the deck decides when; see `DeckModel.hintAllowed`).
+    var hint = false
+    /// The deck has stopped the hint (a decision or "See it bigger"): a hint in progress settles back at once.
+    var hintStopped = false
+    /// The hint started moving the card.
+    var onHintPlayed: () -> Void = {}
+    /// The person touched the card while a hint could still play or was playing.
+    var onTouch: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var offset: CGFloat = 0
     @State private var faded = false
     @State private var leaving = false
+    @State private var dragging = false
+    /// True while a finger drags the card; resets on its own when the system cancels the gesture.
+    @GestureState private var pressing = false
+    @State private var hintTask: Task<Void, Never>?
+    /// The hint has started moving the card (after its pause).
+    @State private var hintMoving = false
 
     private static let commit: CGFloat = 90
     private static let flyDistance: CGFloat = 520
     private static let flyTime: Duration = .milliseconds(180)
+    /// Each of the hint's three moves (left, right, back), about 1.2 s in all, after a short pause.
+    private static let hintStep: Duration = .milliseconds(400)
+    private static let hintPause: Duration = .milliseconds(500)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -48,6 +66,44 @@ struct CardView: View {
         .accessibilityAction(named: Text("Keep")) { decide(.keep, false) }
         .accessibilityAction(named: Text("Not sure, skip")) { decide(.skip, false) }
         .accessibilityIdentifier(AXID.deckCard)
+        .onChange(of: hint, initial: true) { _, now in
+            if now {
+                startHint()
+            } else if !hintMoving {
+                // VoiceOver came on or the picture failed during the pause: the hint never starts.
+                cancelHint(settle: false)
+            }
+        }
+        .onChange(of: pressing) { _, now in if !now { dragEndedOrCancelled() } }
+        .onChange(of: hintStopped) { _, now in if now { cancelHint(settle: !dragging && !leaving) } }
+        .onDisappear { cancelHint(settle: false) }
+    }
+
+    // MARK: Hint
+
+    private func startHint() {
+        guard hintTask == nil, !leaving, !dragging, !reduceMotion else { return }
+        hintTask = Task { @MainActor in
+            try? await Task.sleep(for: Self.hintPause)
+            guard !Task.isCancelled, !leaving, !dragging else { return }
+            hintMoving = true
+            onHintPlayed()
+            let distance = CGFloat(SwipeHint.distance)
+            for target in [-distance, distance, 0] {
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeInOut(duration: 0.4)) { offset = target }
+                try? await Task.sleep(for: Self.hintStep)
+            }
+        }
+    }
+
+    /// Stops a hint. `settle` puts the card back where it belongs; a drag or a swipe's exit owns the offset instead.
+    private func cancelHint(settle: Bool) {
+        guard let task = hintTask else { return }
+        task.cancel()
+        hintTask = nil
+        hintMoving = false
+        if settle { withAnimation(.easeOut(duration: 0.15)) { offset = 0 } }
     }
 
     // MARK: Pieces
@@ -107,11 +163,21 @@ struct CardView: View {
 
     private var drag: some Gesture {
         DragGesture(minimumDistance: 16)
+            .updating($pressing) { _, state, _ in state = true }
             .onChanged { value in
-                guard !leaving, abs(value.translation.width) > abs(value.translation.height) else { return }
+                let wide = abs(value.translation.width) > abs(value.translation.height)
+                if !dragging {
+                    dragging = true
+                    // A sideways drag takes the card from wherever the hint left it; any other drag (scrolling the
+                    // deck) never moves the card, so put it back.
+                    cancelHint(settle: !wide && !leaving)
+                    onTouch()
+                }
+                guard !leaving, wide else { return }
                 offset = value.translation.width
             }
             .onEnded { value in
+                dragging = false
                 guard !leaving else { return }
                 let wide = abs(value.translation.width) > abs(value.translation.height)
                 let travelled = max(abs(value.translation.width), abs(value.predictedEndTranslation.width) / 3)
@@ -128,6 +194,16 @@ struct CardView: View {
                 case .refused: snapBack()
                 }
             }
+    }
+
+    /// The gesture is over. When the system cancelled it, `onEnded` never ran: settle the card here so it cannot be
+    /// left off-centre under a stamp. Runs after `onEnded` when both happen, which has already handled the card.
+    private func dragEndedOrCancelled() {
+        Task { @MainActor in
+            guard dragging else { return }
+            dragging = false
+            if !leaving { snapBack() }
+        }
     }
 
     private func snapBack() {

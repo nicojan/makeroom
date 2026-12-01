@@ -22,7 +22,7 @@ final class AccessibilityUITests: XCTestCase {
     @MainActor
     private func launch(_ lang: Lang, size: String? = AccessibilityUITests.xxxl, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        var args = lang.arguments + ["-uitest-reset", "-uitest-seed", "12:3", "-uitest-add-largest", "2"] + extra
+        var args = lang.arguments + ["-uitest-reset", "-uitest-seed", "12:3", "-uitest-add-largest", "2", "-uitest-no-swipe-hint"] + extra
         if let size { args += ["-UIPreferredContentSizeCategoryName", size] }
         app.launchArguments = args
         app.launch()

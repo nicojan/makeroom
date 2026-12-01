@@ -89,6 +89,11 @@ final class DeckModel {
     @ObservationIgnored private var cards: [LibraryItem] = []
     /// The card that is flying off after a swipe. Nothing else can be decided meanwhile.
     private(set) var leaving: String?
+    /// The swipe hint has played in this deck (it plays once per deck at most).
+    private(set) var hintPlayedHere = false
+    /// The person touched the card or asked for a decision: a hint that has not played never will, and one that is
+    /// playing stops.
+    private(set) var hintStopped = false
 
     init(launch: DeckLaunch, app: AppModel) {
         self.launch = launch
@@ -131,6 +136,29 @@ final class DeckModel {
         cardChanged()
     }
 
+    // MARK: Swipe hint
+
+    /// Whether the card on screen should slide a little on its own to show it can be swiped (Ruling 58.2): the first
+    /// card of the first few decks, once its picture is on screen, and never with Reduce Motion or VoiceOver.
+    func hintAllowed(reduceMotion: Bool, voiceOver: Bool) -> Bool {
+        guard !hintPlayedHere, !hintStopped, !app.swipeHintOff, stage == .playing, phase == .loaded,
+              warning == nil, leaving == nil else { return false }
+        return SwipeHint.shouldPlay(
+            shown: app.settings.swipeHintsShown, position: position, reduceMotion: reduceMotion, voiceOver: voiceOver)
+    }
+
+    /// The hint started moving the card. Counts once per deck, and never after it was stopped.
+    func hintPlayed() {
+        guard !hintPlayedHere, !hintStopped else { return }
+        hintPlayedHere = true
+        app.noteSwipeHintPlayed()
+    }
+
+    /// A touch, a decision or "See it bigger": the hint is over for this deck.
+    func stopHint() {
+        hintStopped = true
+    }
+
     // MARK: Deciding
 
     /// What `decide` would do, without doing it, so a swipe knows whether to fly off or snap back. A decision is
@@ -158,6 +186,7 @@ final class DeckModel {
     /// Applies the action to `cardID`, or raises the shared-photo warning first. Returns what happened.
     @discardableResult
     func decide(_ action: CardAction, for cardID: String, viaSwipe: Bool = false) -> Outcome {
+        stopHint()
         let result = outcome(for: action, cardID: cardID, viaSwipe: viaSwipe)
         // A refused swipe end releases only its own claim, never another card's.
         if viaSwipe, result != .done, leaving == cardID { leaving = nil }

@@ -15,6 +15,8 @@ struct DeckCover: View {
     @State private var deck: DeckModel?
     @State private var bigger: PreviewRequest?
     @State private var network = NetworkCost.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverRunning
 
     var body: some View {
         NavigationStack {
@@ -25,6 +27,14 @@ struct DeckCover: View {
         }
         .shellChrome()
         .accessibilityIdentifier(AXID.deckScreen)
+        #if DEBUG && targetEnvironment(simulator)
+        .overlay(alignment: .bottomLeading) {
+            Color.clear.frame(width: 1, height: 1)
+                .accessibilityElement()
+                .accessibilityLabel(Text(verbatim: "\(app.settings.swipeHintsShown)"))
+                .accessibilityIdentifier(AXID.debugSwipeHints)
+        }
+        #endif
         .task {
             // Only the first time: showing this screen again (after a cover closes) must not restart the deck.
             guard deck == nil else { return }
@@ -136,7 +146,11 @@ struct DeckCover: View {
                         outcome: { deck.outcome(for: $0, cardID: card.id) },
                         beginLeaving: { deck.beginLeaving(card.id) },
                         decide: { deck.decide($0, for: card.id, viaSwipe: $1) },
-                        onPhase: { deck.mediaPhase($0, for: card.id) })
+                        onPhase: { deck.mediaPhase($0, for: card.id) },
+                        hint: deck.hintAllowed(reduceMotion: reduceMotion, voiceOver: voiceOverRunning),
+                        hintStopped: deck.hintStopped,
+                        onHintPlayed: deck.hintPlayed,
+                        onTouch: deck.stopHint)
                         .id(card.id)
                     if deck.phase == .failed { failedNote }
                     buttons(deck, card)
@@ -169,7 +183,7 @@ struct DeckCover: View {
                 Text("Not sure, skip").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
             }
             .accessibilityIdentifier(AXID.deckSkip)
-            Button { bigger = .single(card) } label: {
+            Button { deck.stopHint(); bigger = .single(card) } label: {
                 Text("See it bigger").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
             }
             .accessibilityIdentifier(AXID.deckBigger)

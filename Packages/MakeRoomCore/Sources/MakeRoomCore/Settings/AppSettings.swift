@@ -20,6 +20,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var autoplayOnCellular = false
     public var savedShortcuts: [SavedShortcut] = []
     public var hasSeenFirstAddMessage = false
+    /// How many decks have shown the swipe hint (`SwipeHint`).
+    public var swipeHintsShown = 0
 
     public static let planTiers: [Int64] = [
         50_000_000_000, 200_000_000_000, 2_000_000_000_000, 6_000_000_000_000, 12_000_000_000_000,
@@ -38,6 +40,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         savedShortcuts = (try c.decodeIfPresent([Lossy<SavedShortcut>].self, forKey: .savedShortcuts) ?? [])
             .compactMap(\.value)
         hasSeenFirstAddMessage = try c.decodeIfPresent(Bool.self, forKey: .hasSeenFirstAddMessage) ?? false
+        swipeHintsShown = try c.decodeIfPresent(Int.self, forKey: .swipeHintsShown) ?? 0
     }
 }
 

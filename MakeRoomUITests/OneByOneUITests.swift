@@ -5,8 +5,8 @@ final class OneByOneUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
     @MainActor
-    private func openDeck(extraArguments: [String] = []) -> (app: XCUIApplication, total: Int) {
-        let launched = SeededLaunch.launch(extraArguments: extraArguments, testCase: self)
+    private func openDeck(extraArguments: [String] = [], swipeHint: Bool = false) -> (app: XCUIApplication, total: Int) {
+        let launched = SeededLaunch.launch(extraArguments: extraArguments, swipeHint: swipeHint, testCase: self)
         let app = launched.app
         app.tabBars.buttons["One by one"].tap()
         let biggest = SeededLaunch.button(app, AXID.oneByOneBiggestFirst)
@@ -62,6 +62,56 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
         XCTAssertEqual(listCount(app), 1)
         XCTAssertEqual(positionIndex(app), 2)
+    }
+
+    /// Waits until the Debug-only marker says this many decks have played the swipe hint.
+    @MainActor
+    private func waitForHints(_ app: XCUIApplication, _ count: Int) -> Bool {
+        let marker = SeededLaunch.any(app, AXID.debugSwipeHints)
+        let deadline = Date().addingTimeInterval(15)
+        while Date() < deadline {
+            if marker.exists, marker.label == "\(count)" { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return false
+    }
+
+    /// Ruling 58.2: the hint plays on the first card and decides nothing. (XCUITest waits for animations to end
+    /// before it reads the screen, so the slide itself is not sampled; the count says it played.)
+    @MainActor
+    func testSwipeHintPlaysAndDecidesNothing() {
+        let (app, _) = openDeck(swipeHint: true)
+        XCTAssertTrue(waitForHints(app, 1), "the hint played once")
+        Thread.sleep(forTimeInterval: 2)
+        let card = SeededLaunch.any(app, AXID.deckCard)
+        XCTAssertLessThan(abs(card.frame.midX - app.windows.firstMatch.frame.midX), 2, "the card is back in place")
+        XCTAssertEqual(positionIndex(app), 1, "the hint never moves past the card")
+        XCTAssertNil(listCount(app), "the hint never adds to the list")
+        XCTAssertFalse(SeededLaunch.button(app, AXID.deckUndo).isEnabled, "nothing was decided")
+    }
+
+    /// After the hint, a swipe still decides as usual. (A swipe *during* the hint cannot be timed from XCUITest,
+    /// which waits for the animation to finish before swiping.)
+    @MainActor
+    func testSwipeAfterHintStillWorks() {
+        let (app, _) = openDeck(swipeHint: true)
+        XCTAssertTrue(waitForHints(app, 1))
+        SeededLaunch.any(app, AXID.deckCard).swipeLeft()
+        XCTAssertTrue(SeededLaunch.listSummary(app).waitForExistence(timeout: 5))
+        XCTAssertEqual(listCount(app), 1)
+        XCTAssertEqual(positionIndex(app), 2)
+    }
+
+    /// A second deck plays the hint again (it plays in the first three decks).
+    @MainActor
+    func testSecondDeckPlaysTheHintAgain() {
+        let (app, _) = openDeck(swipeHint: true)
+        XCTAssertTrue(waitForHints(app, 1))
+        SeededLaunch.button(app, AXID.deckClose).tap()
+        let biggest = SeededLaunch.button(app, AXID.oneByOneBiggestFirst)
+        XCTAssertTrue(biggest.waitForExistence(timeout: 10))
+        biggest.tap()
+        XCTAssertTrue(waitForHints(app, 2), "the second deck played it too")
     }
 
     @MainActor
