@@ -19,11 +19,21 @@ enum TestLibrarySeeder {
     /// Creates `photos` and `videos` and returns their local identifiers (photos first).
     /// The first photo is a favourite; the first video is dated three years back.
     @discardableResult
+    /// The photos are an hour apart, back from now. Just after a month starts that would split them across two months
+    /// (and the favourite, the newest, out of the "biggest month"); then they end just before the month began instead.
+    static func photoBase(photos: Int, now: Date = .now, calendar: Calendar = .current) -> Date {
+        let oldest = now.addingTimeInterval(-Double(max(photos - 1, 0)) * 3600)
+        guard !calendar.isDate(oldest, equalTo: now, toGranularity: .month),
+              let monthStart = calendar.dateInterval(of: .month, for: now)?.start else { return now }
+        return monthStart.addingTimeInterval(-60)
+    }
+
     static func seed(photos: Int, videos: Int) async throws -> [String] {
         var created: [String] = []
+        let base = photoBase(photos: photos)
         for index in 0..<photos {
             let data = try noisePhoto(width: 400 + 160 * index)
-            let date = Date.now.addingTimeInterval(-Double(index) * 3600)
+            let date = base.addingTimeInterval(-Double(index) * 3600)
             let id = try await add(.photo, data: data, url: nil, date: date, favourite: index == 0)
             created.append(id)
             try await track([id])
