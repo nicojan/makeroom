@@ -12,6 +12,8 @@ import Observation
 /// scanner's CPU-bound phases run unoptimised: compare runs with each other, not with a Release build.
 /// The scanner's own marks say how long the scan took to hand over rows; the timeline says where the rest of the
 /// time from Allow Full Access to a visible row goes.
+/// Compiled into Debug builds only, so a Release binary holds neither the class nor its `MRSCAN` strings.
+#if DEBUG
 @MainActor @Observable
 final class ScanTimings {
     static let shared = ScanTimings()
@@ -48,6 +50,7 @@ final class ScanTimings {
         print("MRSCAN app \(name)=\(timeline.last?.ms ?? 0)")
     }
 }
+#endif
 
 /// Phase marks for one full scan, in milliseconds since the scan began.
 struct ScanClock: Sendable {
