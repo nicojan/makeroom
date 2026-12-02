@@ -7,6 +7,7 @@ extension View {
 }
 
 private struct ShowsDeleteBarKey: EnvironmentKey { static let defaultValue = true }
+private struct ShowsScanBannerKey: EnvironmentKey { static let defaultValue = true }
 
 extension EnvironmentValues {
     /// False inside the delete list itself, so a Preview opened from it never offers a second list on top of it.
@@ -14,31 +15,42 @@ extension EnvironmentValues {
         get { self[ShowsDeleteBarKey.self] }
         set { self[ShowsDeleteBarKey.self] = newValue }
     }
+
+    /// False inside a deck: the banner sits above the screen and pushes it down, so its leaving at the end of the scan
+    /// would move the card under the person's finger (Ruling 58.3). The deck's own count shows it growing.
+    var showsScanBanner: Bool {
+        get { self[ShowsScanBannerKey.self] }
+        set { self[ShowsScanBannerKey.self] = newValue }
+    }
 }
 
 private struct ShellChrome: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(\.showsDeleteBar) private var showsDeleteBar
+    @Environment(\.showsScanBanner) private var showsScanBanner
     /// Held here, not on the bar: the bar leaves when the list empties, and the Done screen must stay.
     @State private var showingList = false
 
     func body(content: Content) -> some View {
-        content
-            .sheet(isPresented: $showingList) { DeleteListView() }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if model.scan.running { ScanBanner(done: model.scan.done, total: model.scan.total) }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 8) {
-                VStack(spacing: 8) {
-                    if let toast = model.undo {
-                        UndoToast(model: toast, onUndo: model.performUndo)
-                            .id(toast.id)  // a new toast is a new view, so it is announced again
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                    if showsDeleteBar && !model.deleteList.isEmpty { DeleteBar { showingList = true } }
+        // The banner sits above the screen rather than in a top safe-area inset: a NavigationStack does not move its
+        // bar for an inset added outside it, so the banner covered the toolbar buttons (Settings, a deck's Close and
+        // Undo, Preview's Close) for the whole first scan.
+        VStack(spacing: 0) {
+            if showsScanBanner && model.scan.running { ScanBanner(done: model.scan.done, total: model.scan.total) }
+            content
+        }
+        .sheet(isPresented: $showingList) { DeleteListView() }
+        .safeAreaInset(edge: .bottom, spacing: 8) {
+            VStack(spacing: 8) {
+                if let toast = model.undo {
+                    UndoToast(model: toast, onUndo: model.performUndo)
+                        .id(toast.id)  // a new toast is a new view, so it is announced again
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                .animation(.default, value: model.undo)
+                if showsDeleteBar && !model.deleteList.isEmpty { DeleteBar { showingList = true } }
             }
+            .animation(.default, value: model.undo)
+        }
     }
 }
 
@@ -47,13 +59,24 @@ private struct ScanBanner: View {
     let total: Int
 
     var body: some View {
-        Text("Still scanning: \(done.formatted()) of \(total.formatted()) · order may change")
-            .font(.subheadline)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .padding(.horizontal, 16)
-            .background(.regularMaterial)
-            .accessibilityIdentifier(AXID.scanBanner)
+        ZStack {
+            // Takes the room of a long count, so the banner keeps its height as the numbers grow and the screen below
+            // it does not move when a count gains a digit and wraps.
+            Text("Still scanning: \(99_999.formatted()) of \(99_999.formatted()) · order may change")
+                .hidden()
+                .accessibilityHidden(true)
+            Text("Still scanning: \(done.formatted()) of \(total.formatted()) · order may change")
+        }
+        .font(.subheadline)
+        // Like the delete bar: at the largest sizes it would take a quarter of the screen above every screen
+        // during the first scan. It stays at the first accessibility size, still far larger than the default.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 16)
+        .background(.regularMaterial)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(AXID.scanBanner)
     }
 }
 

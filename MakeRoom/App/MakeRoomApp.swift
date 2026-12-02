@@ -16,12 +16,16 @@ struct MakeRoomApp: App {
 
     private static func makeModel() -> AppModel {
         AppSupport.removeLegacyScanCache()
-        let model = AppModel(
-            scanner: LibraryScanner(cacheURL: AppSupport.scanCacheURL),
-            deleter: PhotoDeleter(),
-            storeDirectory: AppSupport.directory)
+        let real = LibraryScanner(cacheURL: AppSupport.scanCacheURL)
         #if DEBUG && targetEnvironment(simulator)
-        UITestOptions.parse(ProcessInfo.processInfo.arguments).configure(model)
+        let options = UITestOptions.parse(ProcessInfo.processInfo.arguments)
+        let scanner: any LibraryScanning = options.pacedScan.map { PacedScanner(base: real, secondsPerItem: $0) } ?? real
+        #else
+        let scanner: any LibraryScanning = real
+        #endif
+        let model = AppModel(scanner: scanner, deleter: PhotoDeleter(), storeDirectory: AppSupport.directory)
+        #if DEBUG && targetEnvironment(simulator)
+        options.configure(model)
         #endif
         return model
     }

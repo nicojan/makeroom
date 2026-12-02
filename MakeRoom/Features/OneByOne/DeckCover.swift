@@ -26,6 +26,8 @@ struct DeckCover: View {
             .toolbar(.hidden, for: .navigationBar)
         }
         .shellChrome()
+        // The scan banner pushes the screen down; leaving at the scan's end it would move the card (Ruling 58.3).
+        .environment(\.showsScanBanner, false)
         .accessibilityIdentifier(AXID.deckScreen)
         #if DEBUG && targetEnvironment(simulator)
         .overlay(alignment: .bottomLeading) {
