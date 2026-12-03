@@ -78,6 +78,8 @@ enum AXID {
     /// Debug Simulator builds: how many decks have played the swipe hint, for UI tests (an animation is hard to sample).
     static let debugSwipeHints = "debug.swipeHints"
     static let homeHidden = "home.hidden"
+    /// Home's "Still counting" line in place of the videos/photos split during the first scan (Ruling 61).
+    static let homeCounting = "home.counting"
     static let homeSettings = "home.settings"
     static let biggestMatchLine = "biggest.matchLine"
     static let biggestShow = "biggest.show"

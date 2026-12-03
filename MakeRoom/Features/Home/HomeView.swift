@@ -15,10 +15,10 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    if let top = StartHere.topWin(wins) { startCard(top) }
+                    if let top = StartHere.topWin(wins, counting: !model.hasFullItemSet) { startCard(top) }
                     HeadlineCard(
                         summary: summary, recentlyDeleted: moved, wording: wording, plan: model.settings.planBytes,
-                        isEmpty: model.libraryIsEmpty && moved.count == 0
+                        isEmpty: model.libraryIsEmpty && moved.count == 0, counting: !model.hasFullItemSet
                     ) { plan in
                         model.update { var copy = $0; copy.planBytes = plan; return copy }
                     }

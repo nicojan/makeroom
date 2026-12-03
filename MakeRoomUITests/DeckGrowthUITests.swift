@@ -87,8 +87,8 @@ final class DeckGrowthUITests: XCTestCase {
         let close = SeededLaunch.button(app, AXID.deckClose)
         let closeFrame = close.frame
         attach(app, "\(name) while growing")
-        // A deck shows no scan banner: it would push the card down, then let it jump up when the scan ends (checked
-        // below). Whether a banner is drawn over Close cannot be read here: the screen under the deck keeps its own
+        // A deck shows no scan banner: its leaving at the scan's end would move Delete and Keep (checked below for the
+        // card). Whether a banner is drawn over Close cannot be read here: the screen under the deck keeps its own
         // banner in the accessibility tree at that very spot, so the screenshots are the check.
         XCTAssertTrue(close.isHittable)
 
@@ -100,6 +100,9 @@ final class DeckGrowthUITests: XCTestCase {
         XCTAssertEqual(card.frame.minY, cardTop, accuracy: 0.5, "the scan's end did not move the card")
         XCTAssertEqual(SeededLaunch.button(app, AXID.deckClose).frame, closeFrame, "Close stayed put")
         attach(app, "\(name) grown")
+        // Ruling 61: Undo's label never wraps ("Und / o" at the largest size), so it is no taller than Close.
+        XCTAssertEqual(SeededLaunch.button(app, AXID.deckUndo).frame.height, closeFrame.height, accuracy: 0.5,
+                       "Undo's label is on one line")
 
         // Still a working deck afterwards.
         let delete = SeededLaunch.button(app, AXID.deckDelete)
@@ -124,24 +127,75 @@ final class DeckGrowthUITests: XCTestCase {
         add(shot)
     }
 
-    /// Each tab while the scan runs: the scan banner sits above the navigation bar, never over it.
+    /// Each tab while the scan runs: the scan banner sits at the bottom, above the tab bar, clear of the navigation
+    /// bar (Ruling 61).
     @MainActor
-    func testTabsDuringTheScanKeepTheirBarsBelowTheBanner() {
+    func testTabsDuringTheScanShowTheBannerAboveTheTabBar() {
         let app = launchDuringScan()
         let banner = SeededLaunch.any(app, AXID.scanBanner)
+        let tabBar = app.tabBars.firstMatch
         for tab in ["Home", "Biggest", "One by one"] {
             app.tabBars.buttons[tab].tap()
             XCTAssertTrue(banner.waitForExistence(timeout: 5), "\(tab): the scan is still running")
             let bar = app.navigationBars.firstMatch
             XCTAssertTrue(bar.waitForExistence(timeout: 5), tab)
             attach(app, "\(tab) while scanning")
-            XCTAssertGreaterThanOrEqual(bar.frame.minY, banner.frame.maxY - 0.5, "\(tab): the bar is below the scan banner")
+            XCTAssertGreaterThanOrEqual(banner.frame.minY, bar.frame.maxY, "\(tab): the banner is below the navigation bar")
+            XCTAssertLessThanOrEqual(banner.frame.maxY, tabBar.frame.minY + 0.5, "\(tab): the banner is above the tab bar")
         }
     }
 
-    /// A preview opened from Biggest while the scan runs: the scan banner stays above its Close and Info.
+    /// Ruling 61: when the first scan ends, nothing on Home or Biggest moves (the banner used to sit above the screen
+    /// and let it jump up 40 to 44 pt, so a tap at that moment could open the wrong item). Home says it is still
+    /// counting while the scan runs, in place of a videos/photos split that would read "Photos 0 KB".
     @MainActor
-    func testPreviewDuringTheScanKeepsCloseBelowTheBanner() {
+    func testScanEndMovesNothingOnHomeOrBiggest() {
+        let app = launchDuringScan()
+        let banner = SeededLaunch.any(app, AXID.scanBanner)
+        app.tabBars.buttons["Biggest"].tap()
+        let row = app.descendants(matching: .any).matching(identifier: AXID.rowInfo).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        let more = SeededLaunch.button(app, AXID.biggestMore)
+        let rowTop = row.frame.minY
+        let moreFrame = more.frame
+        app.tabBars.buttons["Home"].tap()
+        let headline = SeededLaunch.any(app, AXID.homeHeadline)
+        XCTAssertTrue(headline.waitForExistence(timeout: 10))
+        // Read "before" once 12 items are in, the size of the scanner's first batch on a real library: Start here's
+        // biggest-items row needs 10 items, so before that the paced test library shows another suggestion.
+        let enough = Date().addingTimeInterval(60)
+        while Date() < enough, (Self.scanned(banner.label) ?? 0) < 12 { Thread.sleep(forTimeInterval: 0.5) }
+        XCTAssertGreaterThanOrEqual(Self.scanned(banner.label) ?? 0, 12, "12 items scanned while the scan still runs")
+        XCTAssertTrue(banner.exists, "the scan is still running")
+        XCTAssertTrue(SeededLaunch.any(app, AXID.homeCounting).exists, "Home says it is still counting")
+        XCTAssertFalse(app.staticTexts["Photos 0 KB"].exists)
+        let headlineFrame = headline.frame
+        let settingsFrame = SeededLaunch.button(app, AXID.homeSettings).frame
+        attach(app, "Home while scanning")
+
+        XCTAssertTrue(banner.waitForNonExistence(timeout: 120), "the scan ended")
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Home after the scan")
+        // Its width follows the number, which grows; its place must not change.
+        XCTAssertEqual(headline.frame.minY, headlineFrame.minY, accuracy: 0.5, "the headline stayed put")
+        XCTAssertEqual(SeededLaunch.button(app, AXID.homeSettings).frame, settingsFrame, "Settings stayed put")
+        XCTAssertFalse(SeededLaunch.any(app, AXID.homeCounting).exists, "the counting line goes when the scan ends")
+        app.tabBars.buttons["Biggest"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertEqual(row.frame.minY, rowTop, accuracy: 0.5, "the first row stayed put")
+        XCTAssertEqual(more.frame, moreFrame, "More options stayed put")
+    }
+
+    /// "Still scanning: 12 of 21 · order may change" -> 12
+    private static func scanned(_ label: String) -> Int? {
+        guard let range = label.range(of: #"\d[\d,]*"#, options: .regularExpression) else { return nil }
+        return Int(label[range].replacingOccurrences(of: ",", with: ""))
+    }
+
+    /// A preview opened from Biggest while the scan runs shows no banner: Delete and Keep sit at the bottom, and the
+    /// banner's leaving would move them (Ruling 61). Close works.
+    @MainActor
+    func testPreviewDuringTheScanShowsNoBanner() {
         let app = launchDuringScan()
         app.tabBars.buttons["Biggest"].tap()
         let row = app.descendants(matching: .any).matching(identifier: "row.info").firstMatch
@@ -149,11 +203,10 @@ final class DeckGrowthUITests: XCTestCase {
         row.tap()
         let close = SeededLaunch.button(app, AXID.previewClose)
         XCTAssertTrue(close.waitForExistence(timeout: 10))
-        let banner = SeededLaunch.any(app, AXID.scanBanner)
-        XCTAssertTrue(banner.exists, "the scan is still running")
         attach(app, "See it bigger while scanning")
-        XCTAssertGreaterThanOrEqual(close.frame.minY, banner.frame.maxY - 0.5, "Close is below the scan banner")
-        XCTAssertGreaterThanOrEqual(SeededLaunch.button(app, AXID.previewInfoButton).frame.minY, banner.frame.maxY - 0.5)
+        let preview = SeededLaunch.any(app, AXID.previewScreen)
+        XCTAssertFalse(preview.descendants(matching: .any).matching(identifier: AXID.scanBanner).firstMatch.exists,
+                       "Preview shows no scan banner")
         XCTAssertTrue(close.isHittable)
         close.tap()
         XCTAssertTrue(row.waitForExistence(timeout: 5), "back on Biggest")

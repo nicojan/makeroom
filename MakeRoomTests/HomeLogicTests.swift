@@ -70,6 +70,21 @@ final class HomeLogicTests: XCTestCase {
         XCTAssertEqual(StartHere.topWin(rows)?.kind, .largest(count: 10))
     }
 
+    /// Ruling 61: during the first scan Start here stays on the biggest items, so its title and button do not change
+    /// under the person's finger as other wins grow past it; after the scan the biggest win takes over.
+    func testTopWinStaysOnBiggestItemsWhileCounting() {
+        func row(_ kind: WinKind, _ bytes: Int64) -> WinRow {
+            WinRow(kind: kind, tally: Tally(count: 1, bytes: bytes), action: .show(ItemQuery()))
+        }
+        let month = PeriodKey(year: 2026, month: 12)
+        let rows = [row(.heaviestMonth(month), 50), row(.largest(count: 21), 30)]
+        XCTAssertEqual(StartHere.topWin(rows, counting: true)?.kind, .largest(count: 21))
+        XCTAssertEqual(StartHere.topWin(rows, counting: false)?.kind, .heaviestMonth(month))
+        XCTAssertEqual(StartHere.topWin([row(.screenRecordings, 5)], counting: true)?.kind, .screenRecordings,
+                       "with no biggest-items row, the biggest win shows")
+        XCTAssertNil(StartHere.topWin([], counting: true))
+    }
+
     func testRoleQuestionPolicy() {
         XCTAssertTrue(RoleQuestionPolicy.shouldAsk(hasSharedLibrary: true, role: nil, putOffThisLaunch: false))
         XCTAssertFalse(RoleQuestionPolicy.shouldAsk(hasSharedLibrary: false, role: nil, putOffThisLaunch: false))

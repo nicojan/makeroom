@@ -26,7 +26,7 @@ struct DeckCover: View {
             .toolbar(.hidden, for: .navigationBar)
         }
         .shellChrome()
-        // The scan banner pushes the screen down; leaving at the scan's end it would move the card (Ruling 58.3).
+        // The scan banner sits under the screen; leaving at the scan's end it would move Delete and Keep (Ruling 61).
         .environment(\.showsScanBanner, false)
         .accessibilityIdentifier(AXID.deckScreen)
         #if MAKEROOM_NO_DELETE && DEBUG
@@ -105,10 +105,22 @@ struct DeckCover: View {
     }
 
     private func header(_ deck: DeckModel) -> some View {
+        // The labels never wrap (they broke as "Und / o" at the largest text size), so each layout either fits whole
+        // or gives way to the next: one row, then the buttons over the title, then without their icons (the words
+        // stay), then each button on its own row (Ruling 61).
         ViewThatFits(in: .horizontal) {
             HStack { closeButton(deck); Spacer(); title(deck); Spacer(); undoButton(deck) }
             VStack(spacing: 4) {
                 HStack { closeButton(deck); Spacer(); undoButton(deck) }
+                title(deck)
+            }
+            VStack(spacing: 4) {
+                HStack { closeButton(deck, icon: false); Spacer(); undoButton(deck, icon: false) }
+                title(deck)
+            }
+            VStack(spacing: 4) {
+                HStack { closeButton(deck, icon: false); Spacer() }
+                HStack { Spacer(); undoButton(deck, icon: false) }
                 title(deck)
             }
         }
@@ -116,21 +128,35 @@ struct DeckCover: View {
         .padding(.vertical, 8)
     }
 
-    private func closeButton(_ deck: DeckModel) -> some View {
+    private func closeButton(_ deck: DeckModel, icon: Bool = true) -> some View {
         Button {
             if deck.closeLeaves { leave(false) } else { deck.showSummary() }
         } label: {
-            Label("Close", systemImage: "xmark").labelStyle(.titleAndIcon).frame(minHeight: 44)
+            headerLabel("Close", systemImage: "xmark", icon: icon)
         }
         .accessibilityIdentifier(AXID.deckClose)
     }
 
-    private func undoButton(_ deck: DeckModel) -> some View {
+    private func undoButton(_ deck: DeckModel, icon: Bool = true) -> some View {
         Button(action: deck.undo) {
-            Label("Undo", systemImage: "arrow.uturn.backward").labelStyle(.titleAndIcon).frame(minHeight: 44)
+            headerLabel("Undo", systemImage: "arrow.uturn.backward", icon: icon)
         }
         .disabled(!deck.canUndo)
         .accessibilityIdentifier(AXID.deckUndo)
+    }
+
+    @ViewBuilder
+    private func headerLabel(_ title: LocalizedStringKey, systemImage: String, icon: Bool) -> some View {
+        Group {
+            if icon {
+                Label(title, systemImage: systemImage).labelStyle(.titleAndIcon)
+            } else {
+                Text(title)
+            }
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .frame(minHeight: 44)
     }
 
     private func title(_ deck: DeckModel) -> some View {

@@ -8,6 +8,9 @@ struct HeadlineCard: View {
     let wording: HeadlineWording
     let plan: Int64?
     let isEmpty: Bool
+    /// True during the first full scan: the total is partial, and the scan hands over the biggest items (mostly
+    /// videos) first, so the split would read as "Photos 0 KB" (Ruling 61).
+    let counting: Bool
     let onPlanChange: (Int64?) -> Void
 
     var body: some View {
@@ -23,7 +26,20 @@ struct HeadlineCard: View {
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 if wording.showsPlan { planSection(total.bytes) }
-                SplitBar(videos: summary.videos.bytes, photos: summary.photos.bytes)
+                if counting {
+                    // The hidden bar keeps the card's height, so nothing below it moves when the scan ends.
+                    SplitBar(videos: summary.videos.bytes, photos: summary.photos.bytes)
+                        .hidden()
+                        .accessibilityHidden(true)
+                        .overlay(alignment: .topLeading) {
+                            Text("Still counting, so this number will grow.")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier(AXID.homeCounting)
+                        }
+                } else {
+                    SplitBar(videos: summary.videos.bytes, photos: summary.photos.bytes)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -90,9 +90,14 @@ enum PlanSize {
 }
 
 enum StartHere {
-    /// The win that moves the most space; the first one on a tie.
-    static func topWin(_ rows: [WinRow]) -> WinRow? {
-        rows.reduce(nil) { best, row in
+    /// The win that moves the most space; the first one on a tie. While the first scan is `counting`, the biggest
+    /// items instead when they are a row (Ruling 61): the scan finds them first, and other wins (a month, long videos)
+    /// would overtake them as it goes on and change the card's title, height and button under the person's finger.
+    static func topWin(_ rows: [WinRow], counting: Bool = false) -> WinRow? {
+        if counting, let biggest = rows.first(where: { if case .largest = $0.kind { true } else { false } }) {
+            return biggest
+        }
+        return rows.reduce(nil) { best, row in
             guard let best else { return row }
             return row.tally.bytes > best.tally.bytes ? row : best
         }

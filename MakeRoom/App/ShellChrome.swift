@@ -2,7 +2,7 @@ import MakeRoomCore
 import SwiftUI
 
 extension View {
-    /// Adds the scanning banner on top and the undo toast and delete-list bar above the tab bar.
+    /// Adds the scanning banner, the undo toast and the delete-list bar above the tab bar.
     func shellChrome() -> some View { modifier(ShellChrome()) }
 }
 
@@ -16,8 +16,8 @@ extension EnvironmentValues {
         set { self[ShowsDeleteBarKey.self] = newValue }
     }
 
-    /// False inside a deck: the banner sits above the screen and pushes it down, so its leaving at the end of the scan
-    /// would move the card under the person's finger (Ruling 58.3). The deck's own count shows it growing.
+    /// False inside a deck and in Preview: their Delete and Keep sit at the bottom, where the banner's leaving at the
+    /// end of the scan would move them under the person's finger (Ruling 61). The deck's own count shows it growing.
     var showsScanBanner: Bool {
         get { self[ShowsScanBannerKey.self] }
         set { self[ShowsScanBannerKey.self] = newValue }
@@ -32,25 +32,24 @@ private struct ShellChrome: ViewModifier {
     @State private var showingList = false
 
     func body(content: Content) -> some View {
-        // The banner sits above the screen rather than in a top safe-area inset: a NavigationStack does not move its
-        // bar for an inset added outside it, so the banner covered the toolbar buttons (Settings, a deck's Close and
-        // Undo, Preview's Close) for the whole first scan.
-        VStack(spacing: 0) {
-            if showsScanBanner && model.scan.running { ScanBanner(done: model.scan.done, total: model.scan.total) }
-            content
-        }
-        .sheet(isPresented: $showingList) { DeleteListView() }
-        .safeAreaInset(edge: .bottom, spacing: 8) {
-            VStack(spacing: 8) {
-                if let toast = model.undo {
-                    UndoToast(model: toast, onUndo: model.performUndo)
-                        .id(toast.id)  // a new toast is a new view, so it is announced again
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+        // The banner sits at the bottom with the toast and the delete bar (Ruling 61). On top it either covered the
+        // toolbar buttons (a top inset outside the NavigationStack) or pushed the screen down and let it jump up when
+        // the scan ended (a row above the screen), so a tap at that moment could land on the wrong row. Down here its
+        // leaving moves nothing on screen: a bottom inset only changes how far the list can scroll.
+        content
+            .sheet(isPresented: $showingList) { DeleteListView() }
+            .safeAreaInset(edge: .bottom, spacing: 8) {
+                VStack(spacing: 8) {
+                    if showsScanBanner && model.scan.running { ScanBanner(done: model.scan.done, total: model.scan.total) }
+                    if let toast = model.undo {
+                        UndoToast(model: toast, onUndo: model.performUndo)
+                            .id(toast.id)  // a new toast is a new view, so it is announced again
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    if showsDeleteBar && !model.deleteList.isEmpty { DeleteBar { showingList = true } }
                 }
-                if showsDeleteBar && !model.deleteList.isEmpty { DeleteBar { showingList = true } }
+                .animation(.default, value: model.undo)
             }
-            .animation(.default, value: model.undo)
-        }
     }
 }
 
@@ -60,8 +59,8 @@ private struct ScanBanner: View {
 
     var body: some View {
         ZStack {
-            // Takes the room of a long count, so the banner keeps its height as the numbers grow and the screen below
-            // it does not move when a count gains a digit and wraps.
+            // Takes the room of a long count, so the banner keeps its height as the numbers grow and does not change
+            // the screen's bottom edge when a count gains a digit and wraps.
             Text("Still scanning: \(99_999.formatted()) of \(99_999.formatted()) · order may change")
                 .hidden()
                 .accessibilityHidden(true)
@@ -74,7 +73,8 @@ private struct ScanBanner: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
         .padding(.horizontal, 16)
-        .background(.regularMaterial)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 12)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(AXID.scanBanner)
     }

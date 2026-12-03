@@ -6715,6 +6715,16 @@
           }
         }
       }
+    },
+    "Still counting, so this number will grow." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仍在計算，這個數字還會增加。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

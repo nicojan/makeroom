@@ -55,6 +55,8 @@ struct PreviewPager: View {
                 .safeAreaInset(edge: .bottom, spacing: 0) { buttons }
         }
         .shellChrome()
+        // Delete and Keep sit at the bottom; the scan banner's leaving would move them (Ruling 61).
+        .environment(\.showsScanBanner, false)
         .accessibilityIdentifier(AXID.previewScreen)
         .sheet(isPresented: $showingInfo) {
             if let current { ItemInfo(item: current, contributorsKnown: model.contributorsKnown).presentationDetents([.medium, .large]) }
