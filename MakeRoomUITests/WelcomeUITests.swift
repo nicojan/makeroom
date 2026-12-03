@@ -50,7 +50,9 @@ final class WelcomeUITests: XCTestCase {
         button.tap()
         if !record.tapped {
             let choice = springboard.alerts.buttons[label].firstMatch
-            if choice.waitForExistence(timeout: 3) {
+            // iOS takes about 2 s to show its prompt after Continue, longer when the Mac is busy (3 s once failed
+            // in a full run). Waiting longer loosens nothing: our own code must still tap the button.
+            if choice.waitForExistence(timeout: 10) {
                 choice.tap()
                 record.tapped = true
             }
