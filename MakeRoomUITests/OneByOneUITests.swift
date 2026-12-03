@@ -22,11 +22,8 @@ final class OneByOneUITests: XCTestCase {
     }
 
     @MainActor
-    private func listCount(_ app: XCUIApplication) -> Int? {
-        let summary = SeededLaunch.listSummary(app)
-        guard summary.exists else { return nil }
-        return summary.label.range(of: #"\d+(?= items?)"#, options: .regularExpression).flatMap { Int(summary.label[$0]) }
-    }
+    /// What this deck has put on the delete list (see `SeededLaunch.deckAdded`); nil for none.
+    private func listCount(_ app: XCUIApplication) -> Int? { SeededLaunch.deckAdded(app) }
 
     @MainActor
     func testBiggestFirstDeckDeleteKeepSkipUndo() {
@@ -36,7 +33,6 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(delete.frame.height, 56)
         XCTAssertEqual(positionIndex(app), 1)
         delete.tap()
-        XCTAssertTrue(SeededLaunch.listSummary(app).waitForExistence(timeout: 5))
         XCTAssertEqual(listCount(app), 1)
         XCTAssertEqual(positionIndex(app), 2)
         let tally = SeededLaunch.any(app, AXID.deckTally)
@@ -47,9 +43,7 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertEqual(positionIndex(app), 4)
         for _ in 0..<3 { SeededLaunch.button(app, AXID.deckUndo).tap() }
         XCTAssertEqual(positionIndex(app), 1)
-        let gone = NSPredicate(format: "exists == false")
-        expectation(for: gone, evaluatedWith: SeededLaunch.listSummary(app))
-        waitForExpectations(timeout: 10)
+        XCTAssertNil(listCount(app), "undo took it back off the list")
         XCTAssertFalse(SeededLaunch.button(app, AXID.deckUndo).isEnabled, "nothing left to undo")
     }
 
@@ -98,7 +92,12 @@ final class OneByOneUITests: XCTestCase {
         // lift the buttons, or the next quick tap would land on something else.
         delete.tap()
         XCTAssertEqual(positionIndex(app), 2)
-        XCTAssertTrue(SeededLaunch.any(app, AXID.undoToast).waitForExistence(timeout: 5), "the notice shows")
+        // The deck's own copy, not the one the screen under the deck keeps in the accessibility tree.
+        let notice = SeededLaunch.any(app, AXID.deckScreen).descendants(matching: .any).matching(identifier: AXID.undoToast).firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 5), "the deck shows the notice")
+        let cardFrame = SeededLaunch.any(app, AXID.deckCard).frame
+        XCTAssertGreaterThanOrEqual(notice.frame.minY, SeededLaunch.button(app, AXID.deckClose).frame.maxY, "under the header")
+        XCTAssertLessThan(notice.frame.maxY, cardFrame.midY, "over the top of the card, clear of its size line")
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "deck after the first Delete"
         shot.lifetime = .keepAlways
@@ -115,13 +114,49 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertEqual(keep.frame, keepFrame, "Keep held still after Undo")
     }
 
+    /// Ruling 62: at the largest standard text size the whole card, with the first card's note above it, sits above
+    /// the buttons. A tall screen pins them; an iPhone SE's is too short, so its deck scrolls as before. Run on an SE
+    /// Simulator as well as the default one (MAKEROOM_SIM_UDID).
+    @MainActor
+    func testTheCardSitsAboveTheButtonsAtTheLargestStandardTextSize() {
+        let (app, _) = openDeck(extraArguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"])
+        checkCardAboveButtons(app, "XXXL")
+    }
+
+    /// The same with the iPhone on its side: too short for pinned buttons, so the deck scrolls.
+    @MainActor
+    func testTheCardSitsAboveTheButtonsInLandscape() {
+        addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
+        let (app, _) = openDeck()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        checkCardAboveButtons(app, "landscape")
+    }
+
+    @MainActor
+    private func checkCardAboveButtons(_ app: XCUIApplication, _ name: String) {
+        XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
+        XCTAssertTrue(SeededLaunch.any(app, AXID.deckNote).exists, "the first card has its note above it")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "deck \(name)"
+        shot.lifetime = .keepAlways
+        add(shot)
+        let card = SeededLaunch.any(app, AXID.deckCard).frame
+        let skip = SeededLaunch.button(app, AXID.deckSkip).frame
+        XCTAssertLessThanOrEqual(card.maxY, skip.minY + 0.5, "\(name): the card ends above Not sure, skip (\(card) vs \(skip))")
+        let note = SeededLaunch.any(app, AXID.deckNote).frame
+        XCTAssertLessThanOrEqual(note.maxY, card.minY + 0.5, "\(name): the note is above the card")
+        // Nothing pushed off the top: a pinned layout that does not fit shoves the header out of the screen.
+        let close = SeededLaunch.button(app, AXID.deckClose)
+        XCTAssertTrue(close.isHittable, "\(name): Close can be tapped")
+        XCTAssertGreaterThanOrEqual(close.frame.minY, app.windows.firstMatch.frame.minY, "\(name): Close is on screen")
+        XCTAssertGreaterThanOrEqual(note.minY, close.frame.maxY - 0.5, "\(name): the note is below the header")
+    }
+
     @MainActor
     func testSwipeLeftAddsToList() {
         let (app, _) = openDeck()
         XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
         SeededLaunch.any(app, AXID.deckCard).swipeLeft()
-        let summary = SeededLaunch.listSummary(app)
-        XCTAssertTrue(summary.waitForExistence(timeout: 5))
         XCTAssertEqual(listCount(app), 1)
         XCTAssertEqual(positionIndex(app), 2)
     }
@@ -159,7 +194,6 @@ final class OneByOneUITests: XCTestCase {
         let (app, _) = openDeck(swipeHint: true)
         XCTAssertTrue(waitForHints(app, 1))
         SeededLaunch.any(app, AXID.deckCard).swipeLeft()
-        XCTAssertTrue(SeededLaunch.listSummary(app).waitForExistence(timeout: 5))
         XCTAssertEqual(listCount(app), 1)
         XCTAssertEqual(positionIndex(app), 2)
     }
@@ -182,7 +216,7 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
         SeededLaunch.any(app, AXID.deckCard).swipeRight()
         XCTAssertEqual(positionIndex(app), 2)
-        XCTAssertFalse(SeededLaunch.listSummary(app).exists)
+        XCTAssertNil(listCount(app))
     }
 
     @MainActor

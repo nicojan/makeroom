@@ -18,6 +18,10 @@ struct DeckCover: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverRunning
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    /// The deck's whole height inside the safe area, measured outside the shell's bottom inset (whose delete bar comes
+    /// and goes with the layout chosen from it).
+    @State private var height: CGFloat?
 
     var body: some View {
         NavigationStack {
@@ -30,11 +34,12 @@ struct DeckCover: View {
         // The scan banner sits under the screen; leaving at the scan's end it would move Delete and Keep (Ruling 61).
         .environment(\.showsScanBanner, false)
         // With Delete and Keep pinned to the bottom, the delete bar arriving after the first Delete would lift them
-        // under the person's finger, and a quick second tap would land on "Check and delete". The deck's tally, its
-        // reminder and its summary lead to the list instead, and the deck shows the toast over the card (Ruling 62).
-        // At the accessibility sizes the deck scrolls, so it keeps both as before.
+        // under the person's finger, and a quick second tap would land on "Check and delete". In a pinned deck the
+        // list is reached from the reminder, the summary on Close and the "all on your list" screen, and the deck
+        // shows the toast itself, over the card (Ruling 62). A scrolling deck keeps both as before.
         .environment(\.showsDeleteBar, !pinnedLayout)
         .environment(\.showsToast, !pinnedLayout)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height = $0 }
         .accessibilityIdentifier(AXID.deckScreen)
         #if MAKEROOM_NO_DELETE && DEBUG
         .overlay(alignment: .topTrailing) {
@@ -89,17 +94,20 @@ struct DeckCover: View {
     @ViewBuilder private func content(_ deck: DeckModel) -> some View {
         VStack(spacing: 0) {
             header(deck)
-            switch deck.stage {
-            case .preparing:
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .summary:
-                DeckSummary(
-                    looked: deck.looked, added: deck.addedThisDeck, isReminder: deck.summaryKind == .reminder,
-                    canKeepGoing: deck.canKeepGoing,
-                    onCheck: { leave(true) }, onKeepGoing: deck.keepGoing)
-            case .playing:
-                if let reason = deck.emptyReason { empty(reason) } else { playing(deck) }
+            Group {
+                switch deck.stage {
+                case .preparing:
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                case .summary:
+                    DeckSummary(
+                        looked: deck.looked, added: deck.addedThisDeck, isReminder: deck.summaryKind == .reminder,
+                        canKeepGoing: deck.canKeepGoing,
+                        onCheck: { leave(true) }, onKeepGoing: deck.keepGoing)
+                case .playing:
+                    if let reason = deck.emptyReason { empty(reason) } else { playing(deck) }
+                }
             }
+            .overlay(alignment: .top) { if pinnedLayout { deckToast } }
         }
         // A grey ground lets the white card stand out in light mode (dark mode has its own grouped pair).
         .background(Color(.systemGroupedBackground))
@@ -194,13 +202,23 @@ struct DeckCover: View {
     // MARK: Playing
 
     /// Delete and Keep sit at the bottom of the screen, where a thumb rests, with the card filling the room above
-    /// (Ruling 62). At the accessibility text sizes the buttons would take most of the screen, so there the deck
-    /// scrolls with the buttons under the card, as before.
+    /// (Ruling 62). Where the card would not fit between the header and the buttons, the deck scrolls with the buttons
+    /// under the card, as before: see `pinnedLayout`.
     @ViewBuilder private func playing(_ deck: DeckModel) -> some View {
         if pinnedLayout { pinned(deck) } else { scrolling(deck) }
     }
 
-    private var pinnedLayout: Bool { !typeSize.isAccessibilitySize }
+    /// The room a pinned card needs at the larger standard text sizes: an iPhone mini's screen (728 pt inside the safe
+    /// area) fits it, an iPhone SE's (647 pt) does not.
+    private static let roomForLargeText: CGFloat = 720
+
+    /// Pinned unless the card would not fit: never at the accessibility text sizes (the buttons alone would take most
+    /// of the screen) or with the iPhone on its side, and above the default text size only on a screen tall enough.
+    private var pinnedLayout: Bool {
+        if typeSize.isAccessibilitySize || verticalSizeClass == .compact { return false }
+        if typeSize <= .large { return true }
+        return (height ?? .infinity) >= Self.roomForLargeText
+    }
 
     private func pinned(_ deck: DeckModel) -> some View {
         VStack(spacing: 12) {
@@ -213,20 +231,24 @@ struct DeckCover: View {
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        // Floats over the top of the picture, so it moves nothing when it comes and goes and leaves the card's size
-        // line in view.
-        .overlay(alignment: .top) {
-            if let toast = app.undo {
-                UndoToast(model: toast, onUndo: app.performUndo)
-                    .id(toast.id)  // a new toast is a new view, so it is announced again
-                    .padding(.top, 12)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .animation(.default, value: app.undo)
         .safeAreaInset(edge: .bottom, spacing: 12) {
             if let card = deck.current { bottomBar(deck, card) }
         }
+    }
+
+    /// A pinned deck's own toast, on every stage of the deck (a first Delete on the last card shows it over the
+    /// summary). It floats under the header, over the top of the picture, so it moves nothing when it comes and goes
+    /// and leaves the card's size line in view. Only the toast animates, never the card under it.
+    private var deckToast: some View {
+        ZStack {
+            if let toast = app.undo {
+                UndoToast(model: toast, onUndo: app.performUndo)
+                    .id(toast.id)  // a new toast is a new view, so it is announced again
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .padding(.top, 12)
+        .animation(.default, value: app.undo)
     }
 
     private func scrolling(_ deck: DeckModel) -> some View {
@@ -281,8 +303,10 @@ struct DeckCover: View {
     private func bottomBar(_ deck: DeckModel, _ card: LibraryItem) -> some View {
         VStack(spacing: 10) {
             tally(deck)
+            // Whole words only ("Not sure, s…" on an iPhone SE): side by side with icons, then without, then stacked.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) { skipButton(deck, card); biggerButton(card) }
+                HStack(spacing: 12) { skipButton(deck, card, icon: false); biggerButton(card, icon: false) }
                 VStack(spacing: 4) { skipButton(deck, card); biggerButton(card) }
             }
             decisionButtons(deck, card)
@@ -299,30 +323,47 @@ struct DeckCover: View {
         }
     }
 
-    private func skipButton(_ deck: DeckModel, _ card: LibraryItem) -> some View {
+    private func skipButton(_ deck: DeckModel, _ card: LibraryItem, icon: Bool = true) -> some View {
         Button { deck.decide(.skip, for: card.id) } label: {
-            Label("Not sure, skip", systemImage: "forward")
-                .font(.body.weight(.semibold)).lineLimit(1).frame(maxWidth: .infinity, minHeight: 44)
+            quietLabel("Not sure, skip", systemImage: "forward", icon: icon)
         }
         .buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.secondary)
         .accessibilityIdentifier(AXID.deckSkip)
     }
 
-    private func biggerButton(_ card: LibraryItem) -> some View {
+    private func biggerButton(_ card: LibraryItem, icon: Bool = true) -> some View {
         Button { deck?.stopHint(); bigger = .single(card) } label: {
-            Label("See it bigger", systemImage: "arrow.up.left.and.arrow.down.right")
-                .font(.body.weight(.semibold)).lineLimit(1).frame(maxWidth: .infinity, minHeight: 44)
+            quietLabel("See it bigger", systemImage: "arrow.up.left.and.arrow.down.right", icon: icon)
         }
         .buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.secondary)
         .accessibilityIdentifier(AXID.deckBigger)
     }
 
+    /// One line that never truncates (`fixedSize`), so a layout that would cut a word does not fit and gives way.
+    @ViewBuilder
+    private func quietLabel(_ title: LocalizedStringKey, systemImage: String, icon: Bool) -> some View {
+        Group {
+            if icon { Label(title, systemImage: systemImage) } else { Text(title) }
+        }
+        .font(.body.weight(.semibold))
+        .lineLimit(1)
+        .fixedSize()
+        .frame(maxWidth: .infinity, minHeight: 44)
+    }
+
     private func tally(_ deck: DeckModel) -> some View {
-        Text("This deck: \(deck.addedThisDeck.count) on your delete list · \(ByteFormat.string(deck.addedThisDeck.bytes))")
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .accessibilityIdentifier(AXID.deckTally)
+        ZStack {
+            // Takes the room of a long tally, so a count that gains a digit cannot wrap the line and lift "Not sure,
+            // skip" and "See it bigger" under the person's finger.
+            Text("This deck: \(9_999) on your delete list · \(ByteFormat.string(999_900_000_000))")
+                .hidden()
+                .accessibilityHidden(true)
+            Text("This deck: \(deck.addedThisDeck.count) on your delete list · \(ByteFormat.string(deck.addedThisDeck.bytes))")
+                .accessibilityIdentifier(AXID.deckTally)
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
     }
 
     private func deleteButton(_ deck: DeckModel, _ card: LibraryItem, _ loaded: Bool) -> some View {
@@ -380,6 +421,15 @@ struct DeckCover: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier(AXID.deckIncludeFavourites)
+            }
+            if reason == .allListed {
+                // The obvious next step, now that a pinned deck has no delete bar (Ruling 62). In the middle of the
+                // screen, never where a finger rests after Delete.
+                Button { leave(true) } label: {
+                    Text("Check your delete list").font(.title3.bold()).frame(minHeight: 56).padding(.horizontal, 24)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier(AXID.deckEmptyCheck)
             }
             Button { leave(false) } label: {
                 Text("Close").font(.body.weight(.semibold)).frame(minHeight: 44)

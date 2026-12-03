@@ -29,11 +29,8 @@ final class SharedWarningUITests: XCTestCase {
     }
 
     @MainActor
-    private func listCount(_ app: XCUIApplication) -> Int? {
-        let summary = SeededLaunch.listSummary(app)
-        guard summary.exists else { return nil }
-        return summary.label.range(of: #"\d+(?= items?)"#, options: .regularExpression).flatMap { Int(summary.label[$0]) }
-    }
+    /// What this deck has put on the delete list (see `SeededLaunch.deckAdded`); nil for none.
+    private func listCount(_ app: XCUIApplication) -> Int? { SeededLaunch.deckAdded(app) }
 
     @MainActor
     private func warning(_ app: XCUIApplication) -> XCUIElement { SeededLaunch.any(app, AXID.deckSharedWarning) }
