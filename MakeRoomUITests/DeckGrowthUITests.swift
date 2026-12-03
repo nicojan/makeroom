@@ -212,6 +212,45 @@ final class DeckGrowthUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5), "back on Biggest")
     }
 
+    /// Ruling 58.3: the card on screen is fixed when the deck opens, so an item bigger than it, found later in the scan,
+    /// cannot take its place. It must still be in the deck: behind the first card, biggest first. A card after the
+    /// first that is bigger than the first can only have been found after the deck opened, since the deck was biggest
+    /// first when it was built.
+    @MainActor
+    func testBiggerItemsFoundLaterComeAfterTheFirstCard() {
+        let app = openDeckDuringScan()
+        guard let early = firstPosition(app) else { return XCTFail("no card while the scan ran") }
+        XCTAssertLessThan(early.count, Self.cards, "the deck opened before the scan found everything")
+        let card = SeededLaunch.any(app, AXID.deckCard)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        guard let first = Self.bytes(card.label) else { return XCTFail("no size in \(card.label)") }
+        guard let whole = wholePosition(app, cardTop: card.frame.minY) else { return XCTFail("the deck never settled") }
+        XCTAssertEqual(whole.index, 1, "the first card stayed on screen")
+        XCTAssertEqual(Self.bytes(card.label), first, "the first card is the same item")
+
+        var later: [Double] = []
+        let skip = SeededLaunch.button(app, AXID.deckSkip)
+        for place in 2...whole.count {
+            skip.tap()
+            let label = SeededLaunch.any(app, AXID.deckPosition).label
+            XCTAssertEqual(SeededLaunch.position(label)?.index, place, label)
+            guard let size = Self.bytes(card.label) else { return XCTFail("no size in \(card.label)") }
+            later.append(size)
+        }
+        XCTAssertEqual(later, later.sorted(by: >), "the cards after the first are biggest first")
+        XCTAssertTrue(later.contains { $0 > first },
+                      "an item bigger than the first card (\(first) bytes), found later, is in the deck: \(later)")
+    }
+
+    /// "Biggest first · 1 of 9. 3.6 MB. Photo. …" -> 3.6e6 (the first size in the label).
+    private static func bytes(_ label: String) -> Double? {
+        guard let range = label.range(of: #"[\d.,]+ (KB|MB|GB)"#, options: .regularExpression) else { return nil }
+        let parts = label[range].split(separator: " ")
+        guard let value = Double(parts[0].replacingOccurrences(of: ",", with: "")) else { return nil }
+        let scale: Double = switch parts[1] { case "KB": 1e3; case "MB": 1e6; default: 1e9 }
+        return value * scale
+    }
+
     @MainActor
     func testABiggestFirstDeckOpenedDuringTheScanGrows() {
         checkGrowth(openDeckDuringScan(), screenshot: "default size")
