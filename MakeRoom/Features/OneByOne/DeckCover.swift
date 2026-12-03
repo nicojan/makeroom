@@ -165,7 +165,8 @@ struct DeckCover: View {
                         hint: deck.hintAllowed(reduceMotion: reduceMotion, voiceOver: voiceOverRunning),
                         hintStopped: deck.hintStopped,
                         onHintPlayed: deck.hintPlayed,
-                        onTouch: deck.stopHint)
+                        onTouch: deck.stopHint,
+                        returnFrom: deck.returning?.cardID == card.id ? deck.returning?.action : nil)
                         .id(card.id)
                     if deck.phase == .failed { failedNote }
                     buttons(deck, card)

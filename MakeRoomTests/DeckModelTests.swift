@@ -125,6 +125,28 @@ final class DeckModelTests: XCTestCase {
         XCTAssertFalse(deck.canUndo)
     }
 
+    func test_undoSaysWhichWayTheCardComesBack() async {
+        let app = await makeApp(library)
+        let deck = await makeDeck(app)
+        XCTAssertNil(deck.returning, "nothing undone yet")
+        loaded(deck)
+        act(deck, .delete)
+        act(deck, .keep)
+        act(deck, .skip)
+        XCTAssertNil(deck.returning, "a decision is not a return")
+        deck.undo()
+        XCTAssertEqual(deck.returning?.action, .skip)
+        XCTAssertEqual(deck.returning?.cardID, deck.current?.id)
+        deck.undo()
+        XCTAssertEqual(deck.returning?.action, .keep)
+        deck.undo()
+        XCTAssertEqual(deck.returning?.action, .delete)
+        XCTAssertEqual(deck.returning?.cardID, "A")
+        loaded(deck)
+        act(deck, .keep)
+        XCTAssertNil(deck.returning, "the next decision ends the return")
+    }
+
     // MARK: Swipe hint (Ruling 58.2)
 
     private func hints(_ deck: DeckModel) -> Bool { deck.hintAllowed(reduceMotion: false, voiceOver: false) }

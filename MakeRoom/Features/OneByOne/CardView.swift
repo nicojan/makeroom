@@ -25,6 +25,9 @@ struct CardView: View {
     var onHintPlayed: () -> Void = {}
     /// The person touched the card while a hint could still play or was playing.
     var onTouch: () -> Void = {}
+    /// Undo brought this card back: it comes back in from the side it left by (Delete left, Keep right), or fades in
+    /// after "Not sure, skip" and with Reduce Motion.
+    var returnFrom: CardAction?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var offset: CGFloat = 0
@@ -77,6 +80,33 @@ struct CardView: View {
         .onChange(of: pressing) { _, now in if !now { dragEndedOrCancelled() } }
         .onChange(of: hintStopped) { _, now in if now { cancelHint(settle: !dragging && !leaving) } }
         .onDisappear { cancelHint(settle: false) }
+        .onAppear(perform: comeBack)
+    }
+
+    // MARK: Undo
+
+    /// Where the card starts when Undo brings it back, before `comeBack` moves it into place.
+    private func startOffscreen() {
+        guard let action = returnFrom else { return }
+        if reduceMotion || action == .skip {
+            faded = true
+        } else {
+            offset = (action == .delete ? -1 : 1) * Self.flyDistance
+        }
+    }
+
+    private func comeBack() {
+        guard returnFrom != nil, !dragging, !leaving else { return }
+        startOffscreen()
+        // The start position must reach the screen before the move, or the card would simply appear in place.
+        Task { @MainActor in
+            await Task.yield()
+            if reduceMotion || returnFrom == .skip {
+                withAnimation(.easeOut(duration: 0.2)) { faded = false }
+            } else {
+                withAnimation(.spring(duration: 0.3, bounce: 0.15)) { offset = 0 }
+            }
+        }
     }
 
     // MARK: Hint

@@ -115,6 +115,14 @@ final class DeckModel {
     /// The person touched the card or asked for a decision: a hint that has not played never will, and one that is
     /// playing stops.
     private(set) var hintStopped = false
+    /// The card Undo just brought back and the decision it undid, so the card can come back the way it left.
+    /// Cleared by the next move.
+    private(set) var returning: Returning?
+
+    struct Returning: Equatable {
+        let cardID: String
+        let action: CardAction
+    }
 
     /// `growthInterval`: a growing deck rebuilds at most this often while the scan sends batches.
     init(launch: DeckLaunch, app: AppModel, growthInterval: Duration = .seconds(1)) {
@@ -328,11 +336,13 @@ final class DeckModel {
 
     func undo() {
         guard leaving == nil, warning == nil, let session,
+              let undone = session.steps.last,
               let (previous, decisions) = session.undoing(decisions: app.decisions) else { return }
         self.session = previous
         app.restore(decisions)
         stage = .playing
         cardChanged()
+        returning = Returning(cardID: undone.itemID, action: undone.action)
     }
 
     /// An item left the library while the deck was open: move past it.
@@ -376,6 +386,7 @@ final class DeckModel {
     private func cardChanged(byPerson: Bool = true) {
         if byPerson { moves += 1 }
         leaving = nil
+        returning = nil
         phase = .loading
         preloadNext()
         if current == nil, session != nil, stage == .playing, count > 0 {
