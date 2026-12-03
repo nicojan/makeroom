@@ -337,6 +337,102 @@ final class DeviceReadOnlyUITests: XCTestCase {
         XCTAssertTrue(hits.isEmpty, "Mainland terms on screen: \(hits)")
     }
 
+    // MARK: §3 first run during the scan (Ruling 59)
+
+    /// Fresh install, English: screenshots and frames of the first-run deck, Home and Biggest while the first scan
+    /// runs, then a second deck held open across the scan's end, then Home and Biggest after it. Only taps
+    /// DeviceGuard allows (Allow Full Access, Close, tabs, Biggest first); never a card control. The frames answer
+    /// "is the banner in the deck", "are Close and Undo clear of it", "does the card move at the scan's end" and
+    /// "how far do Home and Biggest move"; the screenshots are for a person to judge the look.
+    func test09_firstRunLayoutDuringScan() throws {
+        try DeviceGuard.requireNoCall()
+        let app = launch(Self.english)
+        let start = app.buttons[AXID.welcomeContinue]
+        guard start.waitForExistence(timeout: 20) else {
+            throw XCTSkip("not a fresh install: Welcome did not show (uninstall the app first)")
+        }
+        DeviceGuard.tap(start)
+        let alert = springboard.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 20), "the photo alert never showed")
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(DeviceGuard.allowPhotoAccess(alert))
+        let granted = Date()
+        func at() -> String { String(format: "%.1fs", Date().timeIntervalSince(granted)) }
+        let deckIDs = [AXID.deckClose, AXID.deckUndo, AXID.deckPosition, AXID.deckCard, AXID.scanBanner, AXID.debugDeckScan]
+
+        // 1. The first-run deck while the scan runs.
+        let deck = app.descendants(matching: .any).matching(identifier: AXID.deckScreen).firstMatch
+        XCTAssertTrue(deck.waitForExistence(timeout: 30), "the first-run deck never showed")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: AXID.deckCard).firstMatch.waitForExistence(timeout: 120))
+        snap("r59-01-deck-during")
+        record("r59.deckDuring", "\(at()) \(describe(frames(app, deckIDs), deckIDs))")
+        DeviceGuard.tap(app.buttons[AXID.deckClose].firstMatch)
+        _ = deck.waitForNonExistence(timeout: 15)
+
+        // 2. Home and Biggest while the scan runs (the first-run deck closes to Home).
+        let homeIDs = [AXID.scanBanner, AXID.homeSettings, AXID.homeHeadline]
+        _ = app.buttons[AXID.homeSettings].firstMatch.waitForExistence(timeout: 15)
+        snap("r59-02-home-during")
+        record("r59.homeDuring", "\(at()) \(describe(frames(app, homeIDs), homeIDs))")
+        DeviceGuard.tapTab(app, .biggest)
+        let biggestIDs = [AXID.scanBanner, AXID.biggestMore, AXID.rowInfo]
+        _ = app.buttons[AXID.biggestMore].firstMatch.waitForExistence(timeout: 15)
+        snap("r59-03-biggest-during")
+        record("r59.biggestDuring", "\(at()) \(describe(frames(app, biggestIDs), biggestIDs))")
+
+        // 3. A Biggest first deck held open across the scan's end. Screenshots every 2 s while it runs; the card's
+        //    frame is read each second and every change is recorded.
+        DeviceGuard.tapTab(app, .oneByOne)
+        DeviceGuard.tap(app.buttons[AXID.oneByOneBiggestFirst].firstMatch)
+        XCTAssertTrue(deck.waitForExistence(timeout: 15), "Biggest first did not open a deck")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: AXID.deckCard).firstMatch.waitForExistence(timeout: 30))
+        let opened = frames(app, deckIDs)
+        record("r59.deck2Opened", "\(at()) \(describe(opened, deckIDs))")
+        snap("r59-04-deck2-during")
+        holdDeckAcrossScanEnd(app, opened: opened, ids: deckIDs, prefix: "r59.deck2", shots: "r59-05-deck2", at: at)
+        DeviceGuard.tap(app.buttons[AXID.deckClose].firstMatch)
+        _ = deck.waitForNonExistence(timeout: 15)
+
+        // 4. Home and Biggest after the scan's end.
+        DeviceGuard.tapTab(app, .home)
+        _ = waitForScanToSettle(app)
+        snap("r59-07-home-after")
+        record("r59.homeAfter", "\(at()) \(describe(frames(app, homeIDs), homeIDs))")
+        DeviceGuard.tapTab(app, .biggest)
+        Thread.sleep(forTimeInterval: 1)
+        snap("r59-08-biggest-after")
+        record("r59.biggestAfter", "\(at()) \(describe(frames(app, biggestIDs), biggestIDs))")
+    }
+
+    /// Fresh install, English: stays in the first-run deck from its first card until the scan ends, with a
+    /// screenshot every 2 s and the card's frame read throughout (Ruling 59: the card holds still at the scan's end).
+    func test10_firstRunDeckAcrossScanEnd() throws {
+        try DeviceGuard.requireNoCall()
+        let app = launch(Self.english)
+        let start = app.buttons[AXID.welcomeContinue]
+        guard start.waitForExistence(timeout: 20) else {
+            throw XCTSkip("not a fresh install: Welcome did not show (uninstall the app first)")
+        }
+        DeviceGuard.tap(start)
+        let alert = springboard.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 20), "the photo alert never showed")
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(DeviceGuard.allowPhotoAccess(alert))
+        let granted = Date()
+        func at() -> String { String(format: "%.1fs", Date().timeIntervalSince(granted)) }
+        let deckIDs = [AXID.deckClose, AXID.deckUndo, AXID.deckPosition, AXID.deckCard, AXID.scanBanner, AXID.debugDeckScan]
+        let deck = app.descendants(matching: .any).matching(identifier: AXID.deckScreen).firstMatch
+        XCTAssertTrue(deck.waitForExistence(timeout: 30), "the first-run deck never showed")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: AXID.deckCard).firstMatch.waitForExistence(timeout: 120))
+        // Past the swipe hint (Ruling 58.2), which moves the card on purpose in the first decks after an install.
+        Thread.sleep(forTimeInterval: 4)
+        let opened = frames(app, deckIDs)
+        record("r59.deck1Opened", "\(at()) \(describe(opened, deckIDs))")
+        snap("r59-10-deck1-during")
+        holdDeckAcrossScanEnd(app, opened: opened, ids: deckIDs, prefix: "r59.deck1", shots: "r59-11-deck1", at: at)
+        DeviceGuard.tap(app.buttons[AXID.deckClose].firstMatch)
+    }
+
     // MARK: Helpers
 
     private func launch(_ language: [String]) -> XCUIApplication {
@@ -395,6 +491,64 @@ final class DeviceReadOnlyUITests: XCTestCase {
     private func visibleRowLabels(_ app: XCUIApplication) -> [String]? {
         guard let root = try? app.snapshot() else { return nil }
         return snapshots(AXID.rowInfo, in: root).map(\.label)
+    }
+
+    /// Stays in an open deck until its scan marker reads "done" (10 min at most), with a screenshot every 2 s and
+    /// every change of the card's frame recorded; then screenshots just after the end and compares the card's frame
+    /// with `opened`. Taps nothing.
+    private func holdDeckAcrossScanEnd(_ app: XCUIApplication, opened: [String: (frame: CGRect, label: String)]?,
+                                       ids: [String], prefix: String, shots name: String, at: () -> String) {
+        if opened?[AXID.debugDeckScan]?.label == "done" {
+            record(prefix, "the scan had already ended when the deck was read; card-at-scan-end not observed")
+            return
+        }
+        var lastCard = opened?[AXID.deckCard]?.frame
+        var shots = 0
+        var lastShot = Date.distantPast
+        let deadline = Date().addingTimeInterval(600)
+        var ended = false
+        while Date() < deadline {
+            if Date().timeIntervalSince(lastShot) >= 2 {
+                shots += 1
+                snap(String(format: "%@-%02d", name, shots))
+                lastShot = Date()
+            }
+            guard let now = frames(app, ids) else { Thread.sleep(forTimeInterval: 1); continue }
+            if let card = now[AXID.deckCard]?.frame, card != lastCard {
+                record("\(prefix)CardMoved", "\(at()) \(String(describing: lastCard)) -> \(card) (\(now[AXID.debugDeckScan]?.label ?? "?"))")
+                lastCard = card
+            }
+            if now[AXID.debugDeckScan]?.label == "done" { ended = true; break }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        record("\(prefix)ScanEnded", "\(ended) at \(at()) after \(shots) screenshots")
+        for i in 1...3 {
+            Thread.sleep(forTimeInterval: 0.5)
+            snap("\(name)-after-\(i)")
+        }
+        let after = frames(app, ids)
+        record("\(prefix)After", "\(at()) \(describe(after, ids))")
+        record("\(prefix)CardSameAsOpened", "\(opened?[AXID.deckCard]?.frame == after?[AXID.deckCard]?.frame)")
+    }
+
+    /// The first element with each identifier, from one snapshot: its frame and label. Nil when the app did not answer.
+    private func frames(_ app: XCUIApplication, _ ids: [String]) -> [String: (frame: CGRect, label: String)]? {
+        guard let root = try? app.snapshot() else { return nil }
+        var found: [String: (frame: CGRect, label: String)] = [:]
+        for id in ids {
+            if let first = snapshots(id, in: root).first { found[id] = (first.frame, first.label) }
+        }
+        return found
+    }
+
+    /// "deck.close y=59 h=44 | scanBanner (absent) | …", one entry per identifier asked for, in a fixed order.
+    private func describe(_ found: [String: (frame: CGRect, label: String)]?, _ ids: [String]) -> String {
+        guard let found else { return "(unread: the app did not answer)" }
+        return ids.map { id in
+            guard let entry = found[id] else { return "\(id) (absent)" }
+            let f = entry.frame
+            return String(format: "%@ x=%.0f y=%.0f w=%.0f h=%.0f [%@]", id, f.minX, f.minY, f.width, f.height, String(entry.label.prefix(60)))
+        }.joined(separator: " | ")
     }
 
     private func snapshots(_ identifier: String, in snapshot: XCUIElementSnapshot) -> [XCUIElementSnapshot] {

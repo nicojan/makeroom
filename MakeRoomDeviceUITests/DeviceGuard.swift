@@ -79,8 +79,8 @@ enum DeviceGuard {
     /// Taps a Make Room element after checking its identifier against the allowlist.
     @MainActor
     static func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        if callBlocks(file, line) { return }
         _ = element.waitForExistence(timeout: 10)  // sheets take a moment on a real iPhone
+        if callBlocks(file, line) { return }  // after the wait, so it is checked just before the tap
         let id = element.identifier
         guard tappableIDs.contains(id), !forbiddenIDs.contains(id), element.isHittable else {
             XCTFail("DeviceGuard refused to tap identifier '\(id)' (label '\(element.label)')", file: file, line: line)
@@ -92,8 +92,8 @@ enum DeviceGuard {
     /// Taps a Make Room button by exact label after checking the label allowlist.
     @MainActor
     static func tapLabel(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        if callBlocks(file, line) { return }
         _ = element.waitForExistence(timeout: 10)
+        if callBlocks(file, line) { return }  // after the wait, so it is checked just before the tap
         // A picker row reads "Type, Everything": its name, then its current value.
         let label = element.label
         let name = label.components(separatedBy: ", ").first ?? label
@@ -164,12 +164,33 @@ enum DeviceGuard {
             .matching(NSPredicate(format: "identifier CONTAINS %@", "systemApertureElementIdentifierCall")).firstMatch.exists
     }
 
-    /// Refuses a tap while a call is on: the person is using the iPhone.
+    /// True while a notification banner is on screen. A banner slides over the top of the app, where Close and
+    /// Undo sit, and a tap that lands on it opens another app: on 2026-12-02 a time-sensitive Calendar alert (which
+    /// Do Not Disturb lets through) took the deck's Close tap and opened Calendar.
+    @MainActor
+    static func bannerShowing() -> Bool {
+        XCUIApplication(bundleIdentifier: "com.apple.springboard").descendants(matching: .any)
+            .matching(identifier: "NotificationShortLookView").firstMatch.exists
+    }
+
+    /// Refuses a tap while a call is on (the person is using the iPhone), or while a notification banner is still
+    /// showing after 10 s (it could take the tap). Checked just before every tap, so the window for a banner to
+    /// arrive between the check and the tap is a fraction of a second.
     @MainActor
     private static func callBlocks(_ file: StaticString, _ line: UInt) -> Bool {
-        guard inCall() else { return false }
-        XCTFail("DeviceGuard refused a tap: the iPhone is in a call", file: file, line: line)
-        return true
+        if inCall() {
+            XCTFail("DeviceGuard refused a tap: the iPhone is in a call", file: file, line: line)
+            return true
+        }
+        let until = Date().addingTimeInterval(10)
+        while bannerShowing() {
+            guard Date() < until else {
+                XCTFail("DeviceGuard refused a tap: a notification banner stayed on screen for 10 s", file: file, line: line)
+                return true
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return false
     }
 
     /// Skips when the iPhone is in a phone or FaceTime call: the person is using it, and the call's floating

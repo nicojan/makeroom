@@ -29,6 +29,14 @@ struct DeckCover: View {
         // The scan banner pushes the screen down; leaving at the scan's end it would move the card (Ruling 58.3).
         .environment(\.showsScanBanner, false)
         .accessibilityIdentifier(AXID.deckScreen)
+        #if MAKEROOM_NO_DELETE && DEBUG
+        .overlay(alignment: .topTrailing) {
+            Color.clear.frame(width: 1, height: 1)
+                .accessibilityElement()
+                .accessibilityLabel(Text(verbatim: app.scan.running ? "running \(app.scan.done) of \(app.scan.total)" : "done"))
+                .accessibilityIdentifier(AXID.debugDeckScan)
+        }
+        #endif
         #if DEBUG && targetEnvironment(simulator)
         .overlay(alignment: .bottomLeading) {
             Color.clear.frame(width: 1, height: 1)
