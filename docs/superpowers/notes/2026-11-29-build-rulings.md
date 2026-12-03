@@ -76,6 +76,7 @@ Decisions Claude made on Nico's behalf while building `build/v1` (2026-11-29), c
 
 - Spec drift: the design doc (~lines 244 and 312) says the Shared warning shows "once per deck" and uses "Mark". Ruling 32 supersedes it; the spec was deliberately left for Nico to edit.
 - Spec line 60 was annotated with the real iOS 27.2 alert wording (Ruling 35).
+- Spec drift: line 154 shows the "Still scanning" banner without a place; since Ruling 61 it sits at the bottom above the tab bar and is hidden in a deck and in Preview. The spec's em-dash in that line's example is not the app's string ("Still scanning: N of M · order may change").
 - Settled by Ruling 53: the "I deleted them" action on the Recently Deleted row.
 - Settled by Ruling 52: sizes include the Live Photo video.
 - Settled 2026-11-30: Nico looked at the redrawn icon (Ruling 54) and approved it.
