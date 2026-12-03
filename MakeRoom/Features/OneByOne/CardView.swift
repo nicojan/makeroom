@@ -28,6 +28,9 @@ struct CardView: View {
     /// Undo brought this card back: it comes back in from the side it left by (Delete left, Keep right), or fades in
     /// after "Not sure, skip" and with Reduce Motion.
     var returnFrom: CardAction?
+    /// The card takes all the height it is given (the deck with its buttons pinned at the bottom); otherwise its picture
+    /// is 220 to 420 pt tall (the scrolling deck at the largest text sizes).
+    var fills = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var offset: CGFloat = 0
@@ -51,12 +54,16 @@ struct CardView: View {
         VStack(spacing: 0) {
             MediaView(item: item, mode: .card(autoplay: autoplay), onPhase: onPhase)
                 .frame(maxWidth: .infinity)
-                .frame(minHeight: 220, maxHeight: 420)
+                .frame(minHeight: fills ? 140 : 220, maxHeight: fills ? .infinity : 420)
+                .background(Color(.tertiarySystemFill), ignoresSafeAreaEdges: [])
                 .clipped()
             details
         }
-        .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20))
+        // Kept to the card's own bounds: a colour background otherwise spreads into the safe area, and in the deck the
+        // pinned buttons are safe area, so the card would reach under them and take their taps.
+        .background(Color(.secondarySystemGroupedBackground), ignoresSafeAreaEdges: [])
+        .clipShape(RoundedRectangle(cornerRadius: 24))
+        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
         .overlay { tint }
         .overlay { stamp }
         .offset(x: offset)

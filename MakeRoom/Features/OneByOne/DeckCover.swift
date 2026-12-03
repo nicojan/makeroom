@@ -2,8 +2,8 @@ import MakeRoomCore
 import SwiftUI
 import struct MakeRoomCore.LibraryItem
 
-/// The deck, full screen: Close and Undo on top, one card, big labelled Delete and Keep buttons, and plain text
-/// buttons for "Not sure, skip" and "See it bigger".
+/// The deck, full screen: Close and Undo on top, one card, and at the bottom big labelled Delete and Keep buttons with
+/// "Not sure, skip" and "See it bigger" just above them.
 struct DeckCover: View {
     let launch: DeckLaunch
     /// `true` when the person asked to check the delete list on the way out.
@@ -17,6 +17,7 @@ struct DeckCover: View {
     @State private var network = NetworkCost.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverRunning
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         NavigationStack {
@@ -28,6 +29,12 @@ struct DeckCover: View {
         .shellChrome()
         // The scan banner sits under the screen; leaving at the scan's end it would move Delete and Keep (Ruling 61).
         .environment(\.showsScanBanner, false)
+        // With Delete and Keep pinned to the bottom, the delete bar arriving after the first Delete would lift them
+        // under the person's finger, and a quick second tap would land on "Check and delete". The deck's tally, its
+        // reminder and its summary lead to the list instead, and the deck shows the toast over the card (Ruling 62).
+        // At the accessibility sizes the deck scrolls, so it keeps both as before.
+        .environment(\.showsDeleteBar, !pinnedLayout)
+        .environment(\.showsToast, !pinnedLayout)
         .accessibilityIdentifier(AXID.deckScreen)
         #if MAKEROOM_NO_DELETE && DEBUG
         .overlay(alignment: .topTrailing) {
@@ -94,6 +101,8 @@ struct DeckCover: View {
                 if let reason = deck.emptyReason { empty(reason) } else { playing(deck) }
             }
         }
+        // A grey ground lets the white card stand out in light mode (dark mode has its own grouped pair).
+        .background(Color(.systemGroupedBackground))
         .sheet(item: Binding(get: { deck.warning }, set: { if $0 == nil { deck.dismissWarning() } })) { _ in
             SharedWarningSheet(
                 contributorsKnown: app.contributorsKnown,
@@ -184,31 +193,77 @@ struct DeckCover: View {
 
     // MARK: Playing
 
-    private func playing(_ deck: DeckModel) -> some View {
+    /// Delete and Keep sit at the bottom of the screen, where a thumb rests, with the card filling the room above
+    /// (Ruling 62). At the accessibility text sizes the buttons would take most of the screen, so there the deck
+    /// scrolls with the buttons under the card, as before.
+    @ViewBuilder private func playing(_ deck: DeckModel) -> some View {
+        if pinnedLayout { pinned(deck) } else { scrolling(deck) }
+    }
+
+    private var pinnedLayout: Bool { !typeSize.isAccessibilitySize }
+
+    private func pinned(_ deck: DeckModel) -> some View {
+        VStack(spacing: 12) {
+            if let note = deck.note, let overview = deck.overview { noteView(note, overview) }
+            if let card = deck.current {
+                cardView(deck, card, fills: true)
+                if deck.phase == .failed { failedNote }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // Floats over the top of the picture, so it moves nothing when it comes and goes and leaves the card's size
+        // line in view.
+        .overlay(alignment: .top) {
+            if let toast = app.undo {
+                UndoToast(model: toast, onUndo: app.performUndo)
+                    .id(toast.id)  // a new toast is a new view, so it is announced again
+                    .padding(.top, 12)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.default, value: app.undo)
+        .safeAreaInset(edge: .bottom, spacing: 12) {
+            if let card = deck.current { bottomBar(deck, card) }
+        }
+    }
+
+    private func scrolling(_ deck: DeckModel) -> some View {
         ScrollView {
             VStack(spacing: 16) {
                 if let note = deck.note, let overview = deck.overview { noteView(note, overview) }
                 if let card = deck.current {
-                    CardView(
-                        item: card, autoplay: autoplay, contributorsKnown: app.contributorsKnown,
-                        positionLabel: positionText(deck),
-                        outcome: { deck.outcome(for: $0, cardID: card.id) },
-                        beginLeaving: { deck.beginLeaving(card.id) },
-                        decide: { deck.decide($0, for: card.id, viaSwipe: $1) },
-                        onPhase: { deck.mediaPhase($0, for: card.id) },
-                        hint: deck.hintAllowed(reduceMotion: reduceMotion, voiceOver: voiceOverRunning),
-                        hintStopped: deck.hintStopped,
-                        onHintPlayed: deck.hintPlayed,
-                        onTouch: deck.stopHint,
-                        returnFrom: deck.returning?.cardID == card.id ? deck.returning?.action : nil)
-                        .id(card.id)
+                    cardView(deck, card, fills: false)
                     if deck.phase == .failed { failedNote }
-                    buttons(deck, card)
+                    VStack(spacing: 12) {
+                        decisionButtons(deck, card)
+                        skipButton(deck, card)
+                        biggerButton(card)
+                        tally(deck)
+                    }
                 }
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 16)
         }
+    }
+
+    private func cardView(_ deck: DeckModel, _ card: LibraryItem, fills: Bool) -> some View {
+        CardView(
+            item: card, autoplay: autoplay, contributorsKnown: app.contributorsKnown,
+            positionLabel: positionText(deck),
+            outcome: { deck.outcome(for: $0, cardID: card.id) },
+            beginLeaving: { deck.beginLeaving(card.id) },
+            decide: { deck.decide($0, for: card.id, viaSwipe: $1) },
+            onPhase: { deck.mediaPhase($0, for: card.id) },
+            hint: deck.hintAllowed(reduceMotion: reduceMotion, voiceOver: voiceOverRunning),
+            hintStopped: deck.hintStopped,
+            onHintPlayed: deck.hintPlayed,
+            onTouch: deck.stopHint,
+            returnFrom: deck.returning?.cardID == card.id ? deck.returning?.action : nil,
+            fills: fills)
+            .id(card.id)
     }
 
     private var autoplay: Bool {
@@ -222,34 +277,59 @@ struct DeckCover: View {
             .accessibilityIdentifier(AXID.deckLoadFailed)
     }
 
-    private func buttons(_ deck: DeckModel, _ card: LibraryItem) -> some View {
-        let loaded = deck.phase == .loaded
-        return VStack(spacing: 12) {
+    /// The pinned buttons: the tally, the two quieter choices, then Delete and Keep lowest, nearest the thumb.
+    private func bottomBar(_ deck: DeckModel, _ card: LibraryItem) -> some View {
+        VStack(spacing: 10) {
+            tally(deck)
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { deleteButton(deck, card, loaded); keepButton(deck, card) }
-                VStack(spacing: 12) { deleteButton(deck, card, loaded); keepButton(deck, card) }
+                HStack(spacing: 12) { skipButton(deck, card); biggerButton(card) }
+                VStack(spacing: 4) { skipButton(deck, card); biggerButton(card) }
             }
-            Button { deck.decide(.skip, for: card.id) } label: {
-                Text("Not sure, skip").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .accessibilityIdentifier(AXID.deckSkip)
-            Button { deck.stopHint(); bigger = .single(card) } label: {
-                Text("See it bigger").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .accessibilityIdentifier(AXID.deckBigger)
-            Text("This deck: \(deck.addedThisDeck.count) on your delete list · \(ByteFormat.string(deck.addedThisDeck.bytes))")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .accessibilityIdentifier(AXID.deckTally)
+            decisionButtons(deck, card)
         }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+
+    private func decisionButtons(_ deck: DeckModel, _ card: LibraryItem) -> some View {
+        let loaded = deck.phase == .loaded
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) { deleteButton(deck, card, loaded); keepButton(deck, card) }
+            VStack(spacing: 12) { deleteButton(deck, card, loaded); keepButton(deck, card) }
+        }
+    }
+
+    private func skipButton(_ deck: DeckModel, _ card: LibraryItem) -> some View {
+        Button { deck.decide(.skip, for: card.id) } label: {
+            Label("Not sure, skip", systemImage: "forward")
+                .font(.body.weight(.semibold)).lineLimit(1).frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.secondary)
+        .accessibilityIdentifier(AXID.deckSkip)
+    }
+
+    private func biggerButton(_ card: LibraryItem) -> some View {
+        Button { deck?.stopHint(); bigger = .single(card) } label: {
+            Label("See it bigger", systemImage: "arrow.up.left.and.arrow.down.right")
+                .font(.body.weight(.semibold)).lineLimit(1).frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.secondary)
+        .accessibilityIdentifier(AXID.deckBigger)
+    }
+
+    private func tally(_ deck: DeckModel) -> some View {
+        Text("This deck: \(deck.addedThisDeck.count) on your delete list · \(ByteFormat.string(deck.addedThisDeck.bytes))")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .accessibilityIdentifier(AXID.deckTally)
     }
 
     private func deleteButton(_ deck: DeckModel, _ card: LibraryItem, _ loaded: Bool) -> some View {
         Button { deck.decide(.delete, for: card.id) } label: {
             Label("Delete", systemImage: "trash").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
         }
-        .buttonStyle(.borderedProminent).tint(.red)
+        .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(.red)
         .disabled(!loaded)
         .accessibilityHint(loaded ? Text("Adds it to your delete list. Nothing is deleted yet.") : Text("Waiting for the picture to load"))
         .accessibilityIdentifier(AXID.deckDelete)
@@ -259,7 +339,7 @@ struct DeckCover: View {
         Button { deck.decide(.keep, for: card.id) } label: {
             Label("Keep", systemImage: "checkmark.circle").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
         }
-        .buttonStyle(.borderedProminent).tint(.blue)
+        .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(.blue)
         .accessibilityIdentifier(AXID.deckKeep)
     }
 

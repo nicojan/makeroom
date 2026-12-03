@@ -73,6 +73,48 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertEqual(card.frame.minY, home.minY, accuracy: 1)
     }
 
+    /// Ruling 62: Delete and Keep sit side by side at the bottom of the screen, where a thumb rests, with "Not sure,
+    /// skip" and "See it bigger" just above them, and they hold still from card to card. They used to sit under the
+    /// card and move up when the first card's "N items here" note went away.
+    @MainActor
+    func testDeleteAndKeepSitAtTheBottomAndHoldStill() {
+        let (app, _) = openDeck()
+        let delete = SeededLaunch.button(app, AXID.deckDelete)
+        let keep = SeededLaunch.button(app, AXID.deckKeep)
+        XCTAssertTrue(SeededLaunch.waitEnabled(delete))
+        XCTAssertTrue(SeededLaunch.any(app, AXID.deckNote).exists, "the first card has its note above it")
+        let screen = app.windows.firstMatch.frame
+        let deleteFrame = delete.frame
+        let keepFrame = keep.frame
+        XCTAssertGreaterThan(deleteFrame.minY, screen.maxY - 160, "Delete is at the bottom of the screen")
+        XCTAssertEqual(deleteFrame.minY, keepFrame.minY, accuracy: 0.5, "Delete and Keep are on one row")
+        XCTAssertLessThan(deleteFrame.maxX, keepFrame.minX, "Delete on the left, Keep on the right")
+        XCTAssertGreaterThanOrEqual(deleteFrame.height, 56)
+        let skip = SeededLaunch.button(app, AXID.deckSkip)
+        XCTAssertLessThanOrEqual(skip.frame.maxY, deleteFrame.minY, "Not sure, skip is above Delete")
+        XCTAssertLessThanOrEqual(SeededLaunch.any(app, AXID.deckCard).frame.maxY, skip.frame.minY, "the card is above the buttons")
+
+        // The first Delete ever puts up the "Nothing is deleted yet" notice and starts the delete list: neither may
+        // lift the buttons, or the next quick tap would land on something else.
+        delete.tap()
+        XCTAssertEqual(positionIndex(app), 2)
+        XCTAssertTrue(SeededLaunch.any(app, AXID.undoToast).waitForExistence(timeout: 5), "the notice shows")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "deck after the first Delete"
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssertFalse(SeededLaunch.any(app, AXID.deckNote).exists, "the note has gone")
+        XCTAssertEqual(delete.frame, deleteFrame, "Delete held still")
+        XCTAssertEqual(keep.frame, keepFrame, "Keep held still")
+        keep.tap()
+        XCTAssertEqual(positionIndex(app), 3, "Keep took the tap")
+        skip.tap()
+        SeededLaunch.button(app, AXID.deckUndo).tap()
+        XCTAssertEqual(positionIndex(app), 3)
+        XCTAssertEqual(delete.frame, deleteFrame, "Delete held still after Undo")
+        XCTAssertEqual(keep.frame, keepFrame, "Keep held still after Undo")
+    }
+
     @MainActor
     func testSwipeLeftAddsToList() {
         let (app, _) = openDeck()

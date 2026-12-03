@@ -8,6 +8,7 @@ extension View {
 
 private struct ShowsDeleteBarKey: EnvironmentKey { static let defaultValue = true }
 private struct ShowsScanBannerKey: EnvironmentKey { static let defaultValue = true }
+private struct ShowsToastKey: EnvironmentKey { static let defaultValue = true }
 
 extension EnvironmentValues {
     /// False inside the delete list itself, so a Preview opened from it never offers a second list on top of it.
@@ -22,12 +23,20 @@ extension EnvironmentValues {
         get { self[ShowsScanBannerKey.self] }
         set { self[ShowsScanBannerKey.self] = newValue }
     }
+
+    /// False in a deck whose Delete and Keep are pinned to the bottom: the deck shows the toast itself, over the card,
+    /// so its coming and going never moves the buttons (Ruling 62).
+    var showsToast: Bool {
+        get { self[ShowsToastKey.self] }
+        set { self[ShowsToastKey.self] = newValue }
+    }
 }
 
 private struct ShellChrome: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(\.showsDeleteBar) private var showsDeleteBar
     @Environment(\.showsScanBanner) private var showsScanBanner
+    @Environment(\.showsToast) private var showsToast
     /// Held here, not on the bar: the bar leaves when the list empties, and the Done screen must stay.
     @State private var showingList = false
 
@@ -41,7 +50,7 @@ private struct ShellChrome: ViewModifier {
             .safeAreaInset(edge: .bottom, spacing: 8) {
                 VStack(spacing: 8) {
                     if showsScanBanner && model.scan.running { ScanBanner(done: model.scan.done, total: model.scan.total) }
-                    if let toast = model.undo {
+                    if showsToast, let toast = model.undo {
                         UndoToast(model: toast, onUndo: model.performUndo)
                             .id(toast.id)  // a new toast is a new view, so it is announced again
                             .transition(.move(edge: .bottom).combined(with: .opacity))
