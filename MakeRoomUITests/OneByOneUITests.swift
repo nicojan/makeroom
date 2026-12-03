@@ -53,6 +53,26 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertFalse(SeededLaunch.button(app, AXID.deckUndo).isEnabled, "nothing left to undo")
     }
 
+    /// Ruling 60: Undo after Keep brings the card back to its place (from the right; XCUITest waits for animations to
+    /// end, so the way it comes is checked on a screen recording of this test, see the rulings notes). The pauses
+    /// keep Keep and Undo apart on that recording.
+    @MainActor
+    func testKeepThenUndoPutsTheCardBack() {
+        let (app, _) = openDeck()
+        XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
+        let card = SeededLaunch.any(app, AXID.deckCard)
+        let home = card.frame
+        Thread.sleep(forTimeInterval: 1)
+        SeededLaunch.button(app, AXID.deckKeep).tap()
+        XCTAssertEqual(positionIndex(app), 2)
+        Thread.sleep(forTimeInterval: 1.5)
+        SeededLaunch.button(app, AXID.deckUndo).tap()
+        XCTAssertEqual(positionIndex(app), 1)
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertEqual(card.frame.minX, home.minX, accuracy: 1, "the card is back in its place")
+        XCTAssertEqual(card.frame.minY, home.minY, accuracy: 1)
+    }
+
     @MainActor
     func testSwipeLeftAddsToList() {
         let (app, _) = openDeck()
