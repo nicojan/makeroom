@@ -43,6 +43,15 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(SeededLaunch.any(app, AXID.deleteBar).waitForExistence(timeout: 10))
     }
 
+    /// With nothing on either list, Clear and Reset are not shown at all: greyed out they read as empty rows (Ruling 63).
+    @MainActor
+    func testSettingsHidesClearingWhenThereIsNothingToClear() {
+        let app = openSettings([])
+        XCTAssertTrue(app.buttons[AXID.settingsRescan].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons[AXID.settingsClearList].exists)
+        XCTAssertFalse(app.buttons[AXID.settingsResetKept].exists)
+    }
+
     /// Settings is a long list that only draws the rows on screen, so scroll until the row exists.
     @MainActor
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) -> Bool {

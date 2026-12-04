@@ -14,19 +14,16 @@ struct DeckSummary: View {
     var body: some View {
         VStack(spacing: 24) {
             if isReminder { reminderText } else { endText }
+            // With nothing put on the list in this deck, going on is the likely next step, so it leads (Ruling 63).
+            let keepGoingLeads = canKeepGoing && added.count == 0 && !isReminder
             VStack(spacing: 12) {
+                if keepGoingLeads { keepGoingButton(prominent: true) }
                 Button(action: onCheck) {
                     Text("Check your delete list").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(ProminenceStyle(prominent: !keepGoingLeads))
                 .accessibilityIdentifier(AXID.deckSummaryCheck)
-                if canKeepGoing {
-                    Button(action: onKeepGoing) {
-                        Text("Keep going").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier(AXID.deckSummaryKeepGoing)
-                }
+                if canKeepGoing && !keepGoingLeads { keepGoingButton(prominent: false) }
             }
         }
         .padding(24)
@@ -35,11 +32,20 @@ struct DeckSummary: View {
         .accessibilityIdentifier(AXID.deckSummary)
     }
 
+    private func keepGoingButton(prominent: Bool) -> some View {
+        Button(action: onKeepGoing) {
+            Text("Keep going").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
+        }
+        .buttonStyle(ProminenceStyle(prominent: prominent))
+        .accessibilityIdentifier(AXID.deckSummaryKeepGoing)
+    }
+
     private var endText: some View {
         VStack(spacing: 8) {
             Text("Looked at \(looked) items").font(.title.bold())
             Text("\(added.count) on your delete list").font(.title3)
-            Text(ByteFormat.string(added.bytes)).font(.title3).foregroundStyle(.secondary)
+            // "0 KB" under "0 on your delete list" says nothing new.
+            if added.count > 0 { Text(ByteFormat.string(added.bytes)).font(.title3).foregroundStyle(.secondary) }
         }
         .multilineTextAlignment(.center)
         .accessibilityElement(children: .contain)
@@ -56,5 +62,18 @@ struct DeckSummary: View {
         .multilineTextAlignment(.center)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AXID.deckReminder)
+    }
+}
+
+/// Filled for the one obvious next step, tinted grey for the other.
+private struct ProminenceStyle: PrimitiveButtonStyle {
+    let prominent: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        if prominent {
+            Button(role: configuration.role, action: configuration.trigger) { configuration.label }.buttonStyle(.borderedProminent)
+        } else {
+            Button(role: configuration.role, action: configuration.trigger) { configuration.label }.buttonStyle(.bordered)
+        }
     }
 }

@@ -4,10 +4,14 @@ import SwiftUI
 /// The two everyday dropdowns. They look like one control each, with the current choice written on them.
 private struct MenuLabel: View {
     let text: String
+    /// Side by side the label must fit on one line, or `ViewThatFits` stacks the two dropdowns instead of letting
+    /// "Show: Everything" break across two lines next to a one-line "Date: Any time" (Ruling 63).
+    @Environment(\.menuLabelOneLine) private var oneLine
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(text).font(.body).lineLimit(2).multilineTextAlignment(.leading)
+            Text(text).font(.body).lineLimit(oneLine ? 1 : 2).multilineTextAlignment(.leading)
+                .fixedSize(horizontal: oneLine, vertical: false)
             Spacer(minLength: 0)
             Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
         }
@@ -16,6 +20,15 @@ private struct MenuLabel: View {
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 12))
         .contentShape(RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+private struct MenuLabelOneLineKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    var menuLabelOneLine: Bool {
+        get { self[MenuLabelOneLineKey.self] }
+        set { self[MenuLabelOneLineKey.self] = newValue }
     }
 }
 
@@ -44,6 +57,8 @@ struct ShowMenu: View {
 struct DateMenu: View {
     @Binding var date: DateFilter
     var identifier = AXID.biggestDate
+    /// In a form row that already says "Date taken": just the choice, like the pickers beside it (Ruling 63).
+    var plain = false
     let onPickYears: () -> Void
 
     var body: some View {
@@ -56,7 +71,16 @@ struct DateMenu: View {
             Section("Older than…") { group(DateChoice.olderThan) }
             Button("Pick years…", action: onPickYears)
         } label: {
-            MenuLabel(text: String(localized: "Date: \(DateChoice.label(date))"))
+            if plain {
+                HStack(spacing: 4) {
+                    Text(DateChoice.label(date))
+                    Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold))
+                }
+                .foregroundStyle(.secondary)
+                .frame(minHeight: 44)
+            } else {
+                MenuLabel(text: String(localized: "Date: \(DateChoice.label(date))"))
+            }
         }
         .accessibilityLabel(Text("Date: \(DateChoice.label(date))"))
         .accessibilityIdentifier(identifier)

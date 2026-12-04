@@ -70,7 +70,7 @@ struct BiggestView: View {
     private func controls(_ query: ItemQuery) -> some View {
         let binding = queryBinding
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { showMenu(binding); dateMenu(binding) }
+            HStack(spacing: 12) { showMenu(binding); dateMenu(binding) }.environment(\.menuLabelOneLine, true)
             VStack(spacing: 8) { showMenu(binding); dateMenu(binding) }
         }
         // The two dropdowns stay at the first accessibility size at most: at the very largest they would push the

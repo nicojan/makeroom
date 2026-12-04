@@ -96,6 +96,23 @@ final class BiggestUITests: XCTestCase {
         return summary.label.range(of: #"\d+(?= items?)"#, options: .regularExpression).flatMap { Int(summary.label[$0]) }
     }
 
+    /// The Show and Date dropdowns are one line each, side by side or stacked; never "Show: / Everything" on two
+    /// lines next to a one-line Date (Ruling 63).
+    @MainActor
+    func testShowAndDateDropdownsAreOneLineEach() {
+        let app = SeededLaunch.launch(testCase: self).app
+        let show = SeededLaunch.any(app, AXID.biggestShow)
+        let date = SeededLaunch.any(app, AXID.biggestDate)
+        XCTAssertTrue(show.waitForExistence(timeout: 10))
+        XCTAssertEqual(show.frame.height, date.frame.height, accuracy: 1, "show \(show.frame) date \(date.frame)")
+        // The button is 44 pt either way, so the words themselves are measured: one line of body text is about 22 pt.
+        for menu in [show, date] {
+            let words = menu.descendants(matching: .staticText).firstMatch
+            XCTAssertTrue(words.exists, menu.debugDescription)
+            XCTAssertLessThan(words.frame.height, 30, "\(words.label) wraps: \(words.frame)")
+        }
+    }
+
     @MainActor
     func testRowsSortedBySizeDescending() {
         let launched = launchBiggest()

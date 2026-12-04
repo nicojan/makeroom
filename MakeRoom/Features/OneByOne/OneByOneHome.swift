@@ -63,26 +63,41 @@ struct OneByOneHome: View {
     private var starts: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Best place to start").font(.title3.bold()).accessibilityAddTraits(.isHeader)
-            bigButton("Biggest first", "Start with the things that take up the most space.", id: AXID.oneByOneBiggestFirst) {
-                launch = DeckLaunch(kind: .biggestFirst, options: options)
+            // One filled button for the best place to start; Surprise me is a plain row, so the eye lands on one
+            // thing (Ruling 63). Before, two identical blue pills competed.
+            Button { launch = DeckLaunch(kind: .biggestFirst, options: options) } label: {
+                HStack(spacing: 12) {
+                    startText("Biggest first", "Start with the things that take up the most space.")
+                    Image(systemName: "arrow.right").font(.title3.bold()).accessibilityHidden(true)
+                }
+                .padding(.vertical, 10).padding(.horizontal, 4)
+                .frame(minHeight: 56)
             }
-            bigButton("Surprise me", "A random mix from any year.", id: AXID.oneByOneSurprise) {
-                launch = DeckLaunch(kind: .surprise(seed: .random(in: .min ... .max)), options: options)
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.roundedRectangle(radius: 16))
+            .accessibilityIdentifier(AXID.oneByOneBiggestFirst)
+            Button { launch = DeckLaunch(kind: .surprise(seed: .random(in: .min ... .max)), options: options) } label: {
+                HStack(spacing: 12) {
+                    startText("Surprise me", "A random mix from any year.")
+                    Image(systemName: "chevron.right").font(.body.weight(.semibold)).foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+                .padding(.vertical, 10).padding(.horizontal, 16)
+                .frame(minHeight: 56)
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                .contentShape(RoundedRectangle(cornerRadius: 16))
             }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(AXID.oneByOneSurprise)
         }
     }
 
-    private func bigButton(_ title: LocalizedStringKey, _ detail: LocalizedStringKey, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.title3.bold())
-                Text(detail).font(.subheadline).multilineTextAlignment(.leading)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(minHeight: 56)
+    private func startText(_ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.title3.bold())
+            Text(detail).font(.subheadline).opacity(0.85).multilineTextAlignment(.leading)
         }
-        .buttonStyle(.borderedProminent)
-        .accessibilityIdentifier(id)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var toggles: some View {
@@ -97,7 +112,7 @@ struct OneByOneHome: View {
         }
         .font(.body)
         .padding(.horizontal, 16).padding(.vertical, 4)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
     }
 
     @ViewBuilder private var periods: some View {
@@ -119,7 +134,7 @@ struct OneByOneHome: View {
             }
             .frame(minHeight: 44)
             .padding(.horizontal, 16)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(AXID.oneByOneKept)

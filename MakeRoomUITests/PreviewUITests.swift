@@ -24,17 +24,30 @@ final class PreviewUITests: XCTestCase {
         XCTAssertEqual(SeededLaunch.position(position.label)?.index, 2, "paged to the next item in list order")
         XCTAssertFalse(SeededLaunch.listSummary(app).exists)
         let delete = SeededLaunch.button(app, AXID.previewDelete)
+        let keep = SeededLaunch.button(app, AXID.previewKeep)
         XCTAssertGreaterThanOrEqual(delete.frame.height, 44)
+        // Delete on the left, Keep on the right, on one row, as in a deck (Ruling 63).
+        XCTAssertLessThan(delete.frame.midX, keep.frame.midX, "Delete sits left of Keep, as in a deck")
+        XCTAssertEqual(delete.frame.midY, keep.frame.midY, accuracy: 2)
+        let before = (delete.frame, keep.frame)
         delete.tap()
-        let summary = SeededLaunch.listSummary(app)
-        XCTAssertTrue(summary.waitForExistence(timeout: 5))
-        XCTAssertTrue(summary.label.hasPrefix("Delete list: 1 item"), summary.label)
-        XCTAssertEqual(SeededLaunch.button(app, AXID.previewDelete).label, "On list")
         XCTAssertTrue(SeededLaunch.button(app, "undo.button").waitForExistence(timeout: 5), "adding from Preview can be undone")
-        SeededLaunch.button(app, "undo.button").tap()
-        let gone = NSPredicate(format: "exists == false")
-        expectation(for: gone, evaluatedWith: SeededLaunch.listSummary(app))
+        XCTAssertEqual(SeededLaunch.button(app, AXID.previewDelete).label, "On list")
+        // The toast and the delete list must not lift Delete and Keep under the finger (Ruling 63).
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(SeededLaunch.button(app, AXID.previewDelete).frame, before.0, "Delete moved after the first Delete")
+        XCTAssertEqual(SeededLaunch.button(app, AXID.previewKeep).frame, before.1, "Keep moved after the first Delete")
+        let preview = SeededLaunch.any(app, AXID.previewScreen)
+        XCTAssertFalse(preview.descendants(matching: .any).matching(identifier: AXID.deleteBar).firstMatch.exists,
+                       "no delete bar inside Preview")
+        let toast = SeededLaunch.button(app, "undo.button")
+        XCTAssertLessThan(toast.frame.midY, app.frame.midY, "the toast floats at the top, over the picture")
+        toast.tap()
+        let back = NSPredicate(format: "label == %@", "Delete")
+        expectation(for: back, evaluatedWith: SeededLaunch.button(app, AXID.previewDelete))
         waitForExpectations(timeout: 10)
+        SeededLaunch.button(app, AXID.previewClose).tap()
+        XCTAssertFalse(SeededLaunch.listSummary(app).waitForExistence(timeout: 2), "Undo took it back off the list")
     }
 
     @MainActor

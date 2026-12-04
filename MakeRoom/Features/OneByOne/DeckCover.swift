@@ -239,17 +239,7 @@ struct DeckCover: View {
     /// A pinned deck's own toast, on every stage of the deck (a first Delete on the last card shows it over the
     /// summary). It floats under the header, over the top of the picture, so it moves nothing when it comes and goes
     /// and leaves the card's size line in view. Only the toast animates, never the card under it.
-    private var deckToast: some View {
-        ZStack {
-            if let toast = app.undo {
-                UndoToast(model: toast, onUndo: app.performUndo)
-                    .id(toast.id)  // a new toast is a new view, so it is announced again
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .padding(.top, 12)
-        .animation(.default, value: app.undo)
-    }
+    private var deckToast: some View { TopToast() }
 
     private func scrolling(_ deck: DeckModel) -> some View {
         ScrollView {

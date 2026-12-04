@@ -56,7 +56,7 @@ struct MoreOptionsSheet: View {
 
     private var filtersSection: some View {
         Section("Filters") {
-            LabeledContent("Date taken") { DateMenu(date: $query.date, identifier: "biggest.more.date") { showingYears = true }.frame(maxWidth: 220) }
+            LabeledContent("Date taken") { DateMenu(date: $query.date, identifier: "biggest.more.date", plain: true) { showingYears = true } }
             picker("Type", $query.show, ShowChoice.all, ShowChoice.label)
             picker("Size", $query.minBytes, SizeChoice.options, SizeChoice.label)
             picker("Video length", $query.minDuration, LengthChoice.options, LengthChoice.label)

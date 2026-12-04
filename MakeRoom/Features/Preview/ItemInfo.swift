@@ -45,9 +45,10 @@ struct ItemInfo: View {
 
     private func row(_ title: LocalizedStringKey, _ value: String) -> some View {
         LabeledContent {
-            Text(value).font(.body)
+            // The fact is what a person came for, so it reads in full colour; the name of the row is the quieter part.
+            Text(value).font(.body).foregroundStyle(.primary).multilineTextAlignment(.trailing)
         } label: {
-            Text(title).font(.body)
+            Text(title).font(.body).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
     }

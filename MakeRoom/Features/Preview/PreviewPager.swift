@@ -50,16 +50,27 @@ struct PreviewPager: View {
     var body: some View {
         NavigationStack {
             pager
+                .overlay(alignment: .top) { TopToast() }
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbar }
                 .safeAreaInset(edge: .bottom, spacing: 0) { buttons }
         }
         .shellChrome()
-        // Delete and Keep sit at the bottom; the scan banner's leaving would move them (Ruling 61).
+        // Delete and Keep sit at the bottom; the scan banner's leaving would move them (Ruling 61). For the same
+        // reason the delete bar and the toast stay out of the bottom here: after the first Delete they lifted Delete
+        // and Keep under the person's finger (Ruling 63, as Ruling 62 did for the deck). The toast floats over the
+        // top of the picture instead, and the list is one Close away, on the screen underneath.
         .environment(\.showsScanBanner, false)
+        .environment(\.showsDeleteBar, false)
+        .environment(\.showsToast, false)
         .accessibilityIdentifier(AXID.previewScreen)
         .sheet(isPresented: $showingInfo) {
-            if let current { ItemInfo(item: current, contributorsKnown: model.contributorsKnown).presentationDetents([.medium, .large]) }
+            if let current {
+                // Opaque: a glass sheet let the red Delete and blue Keep underneath glow through the rows (Ruling 63).
+                ItemInfo(item: current, contributorsKnown: model.contributorsKnown)
+                    .presentationDetents([.medium, .large])
+                    .presentationBackground(Color(.systemGroupedBackground))
+            }
         }
         .sheet(isPresented: $showingWarning) {
             // Closing it some other way decides nothing; Delete asks again.
@@ -119,7 +130,9 @@ struct PreviewPager: View {
         let gone = item.map { model.item(id: $0.id) == nil } ?? true
         let onList: Bool = deck != nil ? false : item.map { if case .onList? = model.decisions.decision(for: $0.id) { true } else { false } } ?? false
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { keepButton(item, gone: gone); deleteButton(item, onList: onList, gone: gone) }
+            // Delete on the left and Keep on the right, as in a deck (Ruling 63): someone who learnt the deck reaches
+            // for the same side here.
+            HStack(spacing: 12) { deleteButton(item, onList: onList, gone: gone); keepButton(item, gone: gone) }
             VStack(spacing: 12) { deleteButton(item, onList: onList, gone: gone); keepButton(item, gone: gone) }
         }
         .padding(.horizontal, 16)
@@ -140,7 +153,7 @@ struct PreviewPager: View {
         } label: {
             Label("Keep", systemImage: "checkmark.circle").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(.blue)
         .disabled(gone)
         .accessibilityIdentifier(AXID.previewKeep)
     }
@@ -170,7 +183,7 @@ struct PreviewPager: View {
             .font(.title3.bold())
             .frame(maxWidth: .infinity, minHeight: 56)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
         .tint(onList ? Color(red: 0.84, green: 0, blue: 0.08) : .red)
         .disabled(gone || !(deck?.canDelete() ?? true))
         .accessibilityHint(onList ? Text("Takes it off your delete list") : Text("Adds it to your delete list. Nothing is deleted yet."))

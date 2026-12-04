@@ -1,7 +1,9 @@
 import MakeRoomCore
 import SwiftUI
 
-/// By period: years newest first, each opening to its months. Heavy ones are tinted and say so in words.
+/// By period: years newest first, each opening to its months, in one grouped card. Heavy ones say so with a small tag.
+/// Each row has one "Start" in plain blue words, and the arrow on the left opens the months (Ruling 63: the big grey
+/// Start pills, the blue backgrounds and the link-blue "Uses a lot of space" made the list busy).
 struct PeriodList: View {
     let years: [YearPeriod]
     let onStart: (PeriodKey) -> Void
@@ -9,14 +11,20 @@ struct PeriodList: View {
     @State private var open: Set<Int> = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(years, id: \.key) { year in
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(years.enumerated()), id: \.element.key) { index, year in
+                if index > 0 { Divider().padding(.leading, 52) }
                 yearRow(year)
                 if open.contains(year.key.year) {
-                    ForEach(year.months, id: \.key) { month in monthRow(month) }
+                    ForEach(year.months, id: \.key) { month in
+                        Divider().padding(.leading, 52)
+                        monthRow(month)
+                    }
                 }
             }
         }
+        .padding(.vertical, 4)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
         .accessibilityIdentifier(AXID.oneByOnePeriods)
     }
 
@@ -24,10 +32,14 @@ struct PeriodList: View {
         let isOpen = open.contains(year.key.year)
         return HStack(spacing: 8) {
             Button {
-                if isOpen { open.remove(year.key.year) } else { open.insert(year.key.year) }
+                withAnimation(.snappy) { if isOpen { open.remove(year.key.year) } else { open.insert(year.key.year) } }
             } label: {
-                HStack {
-                    Image(systemName: isOpen ? "chevron.down" : "chevron.right").frame(width: 24)
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.right")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
+                        .frame(width: 32)
                     label(PeriodText.title(year.key), year.tally, heavy: year.isHeavy)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -38,8 +50,7 @@ struct PeriodList: View {
             .accessibilityHint(isOpen ? Text("Hides the months") : Text("Shows the months"))
             startButton(year.key)
         }
-        .padding(12)
-        .background(background(heavy: year.isHeavy), in: RoundedRectangle(cornerRadius: 12))
+        .padding(.vertical, 8).padding(.leading, 12).padding(.trailing, 8)
         .accessibilityIdentifier(AXID.deckPeriod("\(year.key.year)"))
     }
 
@@ -49,18 +60,23 @@ struct PeriodList: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             startButton(month.key)
         }
-        .padding(12)
-        .padding(.leading, 24)
-        .background(background(heavy: month.isHeaviest), in: RoundedRectangle(cornerRadius: 12))
+        .padding(.vertical, 8).padding(.leading, 52).padding(.trailing, 8)
         .accessibilityIdentifier(AXID.deckPeriod("\(month.key.year)-\(month.key.month ?? 0)"))
     }
 
     private func label(_ title: String, _ tally: Tally, heavy: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.headline)
             Text("\(tally.count) items · \(ByteFormat.string(tally.bytes))")
                 .font(.subheadline).foregroundStyle(.secondary)
-            if heavy { Text("Uses a lot of space").font(.subheadline.weight(.semibold)).foregroundStyle(.tint) }
+            if heavy {
+                Text("Uses a lot of space")
+                    .font(.footnote.weight(.semibold))
+                    // Primary words on a light orange tag: orange text on white falls short of readable contrast.
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .background(Color.orange.opacity(0.22), in: Capsule())
+            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -69,12 +85,8 @@ struct PeriodList: View {
         Button { onStart(key) } label: {
             Text("Start").font(.body.weight(.semibold)).frame(minWidth: 64, minHeight: 44)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.borderless)
         .accessibilityLabel("Start \(PeriodText.title(key))")
-    }
-
-    private func background(heavy: Bool) -> Color {
-        heavy ? Color.accentColor.opacity(0.14) : Color(.secondarySystemGroupedBackground)
     }
 }
 

@@ -40,25 +40,34 @@ private struct ShellChrome: ViewModifier {
     /// Held here, not on the bar: the bar leaves when the list empties, and the Done screen must stay.
     @State private var showingList = false
 
-    func body(content: Content) -> some View {
+    @ViewBuilder func body(content: Content) -> some View {
         // The banner sits at the bottom with the toast and the delete bar (Ruling 61). On top it either covered the
         // toolbar buttons (a top inset outside the NavigationStack) or pushed the screen down and let it jump up when
         // the scan ended (a row above the screen), so a tap at that moment could land on the wrong row. Down here its
         // leaving moves nothing on screen: a bottom inset only changes how far the list can scroll.
-        content
-            .sheet(isPresented: $showingList) { DeleteListView() }
-            .safeAreaInset(edge: .bottom, spacing: 8) {
-                VStack(spacing: 8) {
-                    if showsScanBanner && model.scan.running { ScanBanner(done: model.scan.done, total: model.scan.total) }
-                    if showsToast, let toast = model.undo {
-                        UndoToast(model: toast, onUndo: model.performUndo)
-                            .id(toast.id)  // a new toast is a new view, so it is announced again
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                    if showsDeleteBar && !model.deleteList.isEmpty { DeleteBar { showingList = true } }
-                }
-                .animation(.default, value: model.undo)
+        let sheeted = content.sheet(isPresented: $showingList) { DeleteListView() }
+        // A bar, not a plain inset, from iOS 26: rows scrolling under it fade out like under the tab bar, instead of
+        // showing in pieces around the floating cards (Ruling 63). Layout is the same either way.
+        if #available(iOS 26.0, *) {
+            sheeted.safeAreaBar(edge: .bottom, spacing: 8) { bottomStack }
+        } else {
+            sheeted.safeAreaInset(edge: .bottom, spacing: 8) { bottomStack }
+        }
+    }
+
+    private var bottomStack: some View {
+        VStack(spacing: 8) {
+            if showsScanBanner && model.scan.running { ScanBanner(done: model.scan.done, total: model.scan.total) }
+            if showsToast, let toast = model.undo {
+                UndoToast(model: toast, onUndo: model.performUndo)
+                    .id(toast.id)  // a new toast is a new view, so it is announced again
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
+            if showsDeleteBar && !model.deleteList.isEmpty { DeleteBar { showingList = true } }
+        }
+        // A bar is offered only the width its content asks for; the cards span the screen as before.
+        .frame(maxWidth: .infinity)
+        .animation(.default, value: model.undo)
     }
 }
 
@@ -96,9 +105,11 @@ private struct DeleteBar: View {
     var body: some View {
         let tally = model.deleteListTally
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { summary(tally); open }
-            VStack(alignment: .leading, spacing: 8) { summary(tally); open }
+            HStack(spacing: 12) { summary(tally); open(fill: false) }
+            // Stacked (most phones at the default size), the button spans the bar: one clear target under the line.
+            VStack(alignment: .leading, spacing: 8) { summary(tally); open(fill: true) }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         // At the largest sizes the bar would fill a third of the screen above the tab bar. It stays at the first
         // accessibility size, which is still far larger than the default, and the screens keep room to scroll.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -117,12 +128,30 @@ private struct DeleteBar: View {
             .accessibilityIdentifier(AXID.deleteBarSummary)
     }
 
-    private var open: some View {
+    private func open(fill: Bool) -> some View {
         Button(action: onOpen) {
-            Text("Check and delete").frame(minHeight: 44)
+            Text("Check and delete").frame(maxWidth: fill ? .infinity : nil, minHeight: 44)
         }
             .buttonStyle(.borderedProminent)
             .tint(.red)
             .accessibilityIdentifier(AXID.deleteBarOpen)
+    }
+}
+
+/// The undo toast floating at the top of a screen whose Delete and Keep are pinned to the bottom (a deck, Preview), so
+/// its coming and going moves nothing (Rulings 62 and 63). Only the toast animates, never the screen under it.
+struct TopToast: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        ZStack {
+            if let toast = model.undo {
+                UndoToast(model: toast, onUndo: model.performUndo)
+                    .id(toast.id)  // a new toast is a new view, so it is announced again
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .padding(.top, 12)
+        .animation(.default, value: model.undo)
     }
 }

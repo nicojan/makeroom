@@ -125,14 +125,17 @@ struct SettingsView: View {
 
     private var yourLists: some View {
         Section {
-            Button("Clear delete list", role: .destructive) { askingClearList = true }
-                .font(.body).frame(minHeight: 44)
-                .disabled(model.deleteList.isEmpty)
-                .accessibilityIdentifier(AXID.settingsClearList)
-            Button("Reset kept items", role: .destructive) { askingResetKept = true }
-                .font(.body).frame(minHeight: 44)
-                .disabled(model.keptCount == 0)
-                .accessibilityIdentifier(AXID.settingsResetKept)
+            // Shown only when there is something to clear: a greyed-out row read as an empty, broken row (Ruling 63).
+            if !model.deleteList.isEmpty {
+                Button("Clear delete list", role: .destructive) { askingClearList = true }
+                    .font(.body).frame(minHeight: 44)
+                    .accessibilityIdentifier(AXID.settingsClearList)
+            }
+            if model.keptCount > 0 {
+                Button("Reset kept items", role: .destructive) { askingResetKept = true }
+                    .font(.body).frame(minHeight: 44)
+                    .accessibilityIdentifier(AXID.settingsResetKept)
+            }
             Button("Scan library again") { askingRescan = true }
                 .font(.body).frame(minHeight: 44)
                 .disabled(model.scan.running)
