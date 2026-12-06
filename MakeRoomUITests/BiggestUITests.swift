@@ -213,8 +213,12 @@ final class BiggestUITests: XCTestCase {
         app.buttons["biggest.more"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["biggest.moreSheet"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["biggest.showResults"].exists)
-        scrollSheet(to: app.buttons["biggest.save"], in: app)
-        XCTAssertFalse(app.buttons["biggest.save"].isEnabled, "nothing to save yet")
+        // Nothing to save yet: the row is not there at all (greyed out it read as faint and broken, Ruling 64), and
+        // the footer says how to get it.
+        let footer = app.staticTexts["Pick a filter or an order first, then you can save these choices to Home."]
+        scrollSheet(to: footer, in: app)
+        XCTAssertTrue(footer.exists, "the footer explains how to save")
+        XCTAssertFalse(app.buttons["biggest.save"].exists, "no save row while there is nothing to save")
         XCTAssertEqual(app.buttons["biggest.showResults"].label, "Show \(launched.total) items")
         app.buttons["biggest.showResults"].tap()
         XCTAssertFalse(app.descendants(matching: .any)["biggest.moreSheet"].waitForExistence(timeout: 2))

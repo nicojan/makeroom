@@ -222,9 +222,19 @@ struct DeckCover: View {
 
     private func pinned(_ deck: DeckModel) -> some View {
         VStack(spacing: 12) {
-            if let note = deck.note, let overview = deck.overview { noteView(note, overview) }
             if let card = deck.current {
                 cardView(deck, card, fills: true)
+                    // The first card's note floats over the top of the picture, so the first card is as tall as the
+                    // rest (above the card it took that room from the first card only). It gives way to the toast,
+                    // which floats in the same place.
+                    .overlay(alignment: .top) {
+                        if let note = deck.note, let overview = deck.overview, app.undo == nil {
+                            noteView(note, overview)
+                                .padding(12)
+                                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                                .padding(12)
+                        }
+                    }
                 if deck.phase == .failed { failedNote }
             }
         }
@@ -250,8 +260,19 @@ struct DeckCover: View {
                     if deck.phase == .failed { failedNote }
                     VStack(spacing: 12) {
                         decisionButtons(deck, card)
-                        skipButton(deck, card)
-                        biggerButton(card)
+                        // One line with the icon, then without it, then wrapped: a label that never wraps made the whole
+                        // deck wider than the screen at the largest text sizes, cutting off Close, Undo and the note
+                        // (Ruling 64).
+                        ViewThatFits(in: .horizontal) {
+                            skipButton(deck, card)
+                            skipButton(deck, card, icon: false)
+                            skipButton(deck, card, icon: false, wraps: true)
+                        }
+                        ViewThatFits(in: .horizontal) {
+                            biggerButton(card)
+                            biggerButton(card, icon: false)
+                            biggerButton(card, icon: false, wraps: true)
+                        }
                         tally(deck)
                     }
                 }
@@ -313,32 +334,41 @@ struct DeckCover: View {
         }
     }
 
-    private func skipButton(_ deck: DeckModel, _ card: LibraryItem, icon: Bool = true) -> some View {
+    private func skipButton(_ deck: DeckModel, _ card: LibraryItem, icon: Bool = true, wraps: Bool = false) -> some View {
         Button { deck.decide(.skip, for: card.id) } label: {
-            quietLabel("Not sure, skip", systemImage: "forward", icon: icon)
+            quietLabel("Not sure, skip", systemImage: "forward", icon: icon, wraps: wraps)
         }
         .buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.secondary)
         .accessibilityIdentifier(AXID.deckSkip)
     }
 
-    private func biggerButton(_ card: LibraryItem, icon: Bool = true) -> some View {
+    private func biggerButton(_ card: LibraryItem, icon: Bool = true, wraps: Bool = false) -> some View {
         Button { deck?.stopHint(); bigger = .single(card) } label: {
-            quietLabel("See it bigger", systemImage: "arrow.up.left.and.arrow.down.right", icon: icon)
+            quietLabel("See it bigger", systemImage: "arrow.up.left.and.arrow.down.right", icon: icon, wraps: wraps)
         }
         .buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.secondary)
         .accessibilityIdentifier(AXID.deckBigger)
     }
 
     /// One line that never truncates (`fixedSize`), so a layout that would cut a word does not fit and gives way.
+    /// `wraps` is the last resort: the words wrap to the width there is.
     @ViewBuilder
-    private func quietLabel(_ title: LocalizedStringKey, systemImage: String, icon: Bool) -> some View {
-        Group {
-            if icon { Label(title, systemImage: systemImage) } else { Text(title) }
+    private func quietLabel(_ title: LocalizedStringKey, systemImage: String, icon: Bool, wraps: Bool = false) -> some View {
+        if wraps {
+            Text(title)
+                .font(.body.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 44)
+        } else {
+            Group {
+                if icon { Label(title, systemImage: systemImage) } else { Text(title) }
+            }
+            .font(.body.weight(.semibold))
+            .lineLimit(1)
+            .fixedSize()
+            .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .font(.body.weight(.semibold))
-        .lineLimit(1)
-        .fixedSize()
-        .frame(maxWidth: .infinity, minHeight: 44)
     }
 
     private func tally(_ deck: DeckModel) -> some View {
@@ -376,7 +406,7 @@ struct DeckCover: View {
 
     // MARK: Notes
 
-    /// Said once, above the first card, when the deck holds fewer items than the list or Home row it came from.
+    /// Said once, with the first card (over its picture in a pinned deck, above it in a scrolling one), when the deck holds fewer items than the list or Home row it came from.
     private func noteView(_ note: DeckNote, _ overview: DeckOverview) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("\(overview.total.count) items here").font(.subheadline.weight(.semibold))

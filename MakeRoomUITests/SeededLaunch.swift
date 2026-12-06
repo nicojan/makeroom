@@ -10,18 +10,22 @@ enum SeededLaunch {
 
     @MainActor
     /// `swipeHint` lets decks play the swipe hint; off by default so a test's first touch never meets a moving card.
-    static func launch(extraArguments: [String] = [], swipeHint: Bool = false, testCase: XCTestCase) -> Result {
+    /// `language` and `locale` are English unless a test asks for another (the screen tour runs in zh-Hant too).
+    static func launch(extraArguments: [String] = [], swipeHint: Bool = false, language: String = "en",
+                       locale: String = "en_US", testCase: XCTestCase) -> Result {
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+        app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", locale,
                                "-uitest-reset", "-uitest-seed", "12:3"] + (swipeHint ? [] : ["-uitest-no-swipe-hint"])
             + extraArguments
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let tab = app.tabBars.buttons["Biggest"]
+        // By place, not by name, so it works in every language: Home, Biggest, One by one.
+        let tab = app.tabBars.buttons.element(boundBy: 1)
         let deadline = Date().addingTimeInterval(180)
         while Date() < deadline, !tab.exists {
-            let confirm = springboard.alerts.buttons["Delete"]
-            if confirm.exists { confirm.tap() }
+            for name in ["Delete", "刪除"] where springboard.alerts.buttons[name].exists {
+                springboard.alerts.buttons[name].tap()
+            }
             Thread.sleep(forTimeInterval: 0.5)
         }
         tab.tap()

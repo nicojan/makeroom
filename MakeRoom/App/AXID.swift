@@ -32,6 +32,7 @@ enum AXID {
     static let calloutOlder = "deleteList.callout.older"
     static let confirmSheet = "confirm.sheet"
     static let confirmTitle = "confirm.title"
+    static let confirmBody = "confirm.body"
     static let confirmBreakdown = "confirm.breakdown"
     static let confirmAsks = "confirm.iosAsks"
     static let confirmMove = "confirm.move"

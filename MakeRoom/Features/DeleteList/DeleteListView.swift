@@ -169,7 +169,11 @@ private struct ListContent: View {
     private func buttons(count: Int) -> some View {
         VStack(spacing: 8) {
             Button { Task { await flow.begin() } } label: {
-                Text("Delete \(count) items").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
+                // Wraps instead of cutting the count ("Delete 2 ite…" at the largest text size, Ruling 64).
+                Text("Delete \(count) items").font(.title3.bold())
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 56)
             }
             .buttonStyle(.borderedProminent)
             .tint(.red)

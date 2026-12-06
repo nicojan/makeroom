@@ -12,6 +12,17 @@ struct DeckSummary: View {
     let onKeepGoing: () -> Void
 
     var body: some View {
+        // Centred when it fits; scrolls when it does not, instead of cutting lines short ("0 on your del…" at the
+        // largest text size, Ruling 64).
+        ViewThatFits(in: .vertical) {
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            ScrollView { content.frame(maxWidth: .infinity) }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(AXID.deckSummary)
+    }
+
+    private var content: some View {
         VStack(spacing: 24) {
             if isReminder { reminderText } else { endText }
             // With nothing put on the list in this deck, going on is the likely next step, so it leads (Ruling 63).
@@ -27,9 +38,6 @@ struct DeckSummary: View {
             }
         }
         .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(AXID.deckSummary)
     }
 
     private func keepGoingButton(prominent: Bool) -> some View {

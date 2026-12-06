@@ -9,6 +9,11 @@ struct PeriodList: View {
     let onStart: (PeriodKey) -> Void
 
     @State private var open: Set<Int> = []
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// At the accessibility text sizes "Start" goes under the words, or it squeezes them into a narrow column
+    /// ("Sep" over "2021", the size line in four lines). Ruling 64.
+    private var stacked: Bool { typeSize.isAccessibilitySize }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -30,7 +35,7 @@ struct PeriodList: View {
 
     private func yearRow(_ year: YearPeriod) -> some View {
         let isOpen = open.contains(year.key.year)
-        return HStack(spacing: 8) {
+        return rowLayout {
             Button {
                 withAnimation(.snappy) { if isOpen { open.remove(year.key.year) } else { open.insert(year.key.year) } }
             } label: {
@@ -40,6 +45,7 @@ struct PeriodList: View {
                         .foregroundStyle(.secondary)
                         .rotationEffect(.degrees(isOpen ? 90 : 0))
                         .frame(width: 32)
+                        .accessibilityHidden(true)
                     label(PeriodText.title(year.key), year.tally, heavy: year.isHeavy)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -47,21 +53,34 @@ struct PeriodList: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // Open or closed is said as the value, so it is heard even with hints turned off.
+            .accessibilityValue(isOpen ? Text("Months shown") : Text("Months hidden"))
             .accessibilityHint(isOpen ? Text("Hides the months") : Text("Shows the months"))
             startButton(year.key)
+                .padding(.leading, stacked ? 40 : 0)
         }
         .padding(.vertical, 8).padding(.leading, 12).padding(.trailing, 8)
         .accessibilityIdentifier(AXID.deckPeriod("\(year.key.year)"))
     }
 
     private func monthRow(_ month: MonthPeriod) -> some View {
-        HStack(spacing: 8) {
+        rowLayout {
             label(PeriodText.title(month.key), month.tally, heavy: month.isHeaviest)
                 .frame(maxWidth: .infinity, alignment: .leading)
             startButton(month.key)
         }
         .padding(.vertical, 8).padding(.leading, 52).padding(.trailing, 8)
         .accessibilityIdentifier(AXID.deckPeriod("\(month.key.year)-\(month.key.month ?? 0)"))
+    }
+
+    /// Side by side, or "Start" under the words at the accessibility text sizes.
+    @ViewBuilder
+    private func rowLayout<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        if stacked {
+            VStack(alignment: .leading, spacing: 4, content: content)
+        } else {
+            HStack(spacing: 8, content: content)
+        }
     }
 
     private func label(_ title: String, _ tally: Tally, heavy: Bool) -> some View {

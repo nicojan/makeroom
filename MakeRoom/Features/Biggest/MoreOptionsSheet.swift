@@ -79,18 +79,21 @@ struct MoreOptionsSheet: View {
             }
             .disabled((shownCount ?? 0) == 0)
             .accessibilityIdentifier(AXID.biggestAddAll)
-            Button {
-                name = ShortcutNaming.suggestedName(for: query)
-                naming = true
-            } label: {
-                Text("Save these choices to Home").frame(minHeight: 44, alignment: .leading)
+            // Shown only when it can be used: greyed out it read as faint and broken (Ruling 64). The footer says how
+            // to get it.
+            if ShortcutNaming.canSave(query) {
+                Button {
+                    name = ShortcutNaming.suggestedName(for: query)
+                    naming = true
+                } label: {
+                    Text("Save these choices to Home").frame(minHeight: 44, alignment: .leading)
+                }
+                .accessibilityIdentifier(AXID.biggestSave)
             }
-            .disabled(!ShortcutNaming.canSave(query))
-            .accessibilityIdentifier(AXID.biggestSave)
         } header: {
             Text("Handy extras")
         } footer: {
-            if !ShortcutNaming.canSave(query) { Text("Pick a filter or an order first, then you can save it.") }
+            if !ShortcutNaming.canSave(query) { Text("Pick a filter or an order first, then you can save these choices to Home.") }
         }
     }
 

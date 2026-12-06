@@ -82,7 +82,9 @@ struct DateMenu: View {
                 MenuLabel(text: String(localized: "Date: \(DateChoice.label(date))"))
             }
         }
-        .accessibilityLabel(Text("Date: \(DateChoice.label(date))"))
+        // The plain one sits in the "Date taken" row, so it is read with that row's own name and its choice as the value.
+        .accessibilityLabel(plain ? Text("Date taken") : Text("Date: \(DateChoice.label(date))"))
+        .accessibilityValue(plain ? Text(DateChoice.label(date)) : Text(verbatim: ""))
         .accessibilityIdentifier(identifier)
     }
 

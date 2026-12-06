@@ -94,8 +94,9 @@ struct OneByOneHome: View {
 
     private func startText(_ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.title3.bold())
-            Text(detail).font(.subheadline).opacity(0.85).multilineTextAlignment(.leading)
+            Text(title).font(.title3.bold()).multilineTextAlignment(.leading)
+            // Full white and semibold: at 85% white on the blue button it fell below readable contrast (Ruling 64).
+            Text(detail).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

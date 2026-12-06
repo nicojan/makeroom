@@ -56,6 +56,25 @@ final class DeleteFlowUITests: XCTestCase {
         return line.label.range(of: #"^\d+"#, options: .regularExpression).flatMap { Int(line.label[$0]) }
     }
 
+    /// Ruling 64: the Recently Deleted sentence is never cut off behind the buttons. On an iPhone SE the half-height
+    /// sheet hid its end; the sheet now grows to full height when its words do not fit. Means most on a small screen.
+    @MainActor
+    func testTheConfirmationShowsAllItsWordsAboveTheButtons() {
+        let (app, _) = launch(["-uitest-add-largest", "2"])
+        openList(app, expecting: 2)
+        tapDelete(app)
+        let body = SeededLaunch.any(app, AXID.confirmBody)
+        XCTAssertTrue(body.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1.5)  // the sheet settles, and grows if it has to
+        let move = SeededLaunch.button(app, AXID.confirmMove)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "confirmation"
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssertLessThanOrEqual(body.frame.maxY, move.frame.minY + 0.5, "the sentence ends above the buttons (\(body.frame) vs \(move.frame))")
+        SeededLaunch.button(app, AXID.confirmCancel).tap()
+    }
+
     @MainActor
     func testDeleteFlowMovesItemsAfterTwoConfirmations() {
         let (app, total) = launch(["-uitest-add-largest", "2"])

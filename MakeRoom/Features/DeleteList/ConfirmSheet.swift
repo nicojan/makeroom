@@ -61,6 +61,9 @@ struct ConfirmSheet: View {
     let onMove: () -> Void
     let onCancel: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// Opens at half height, and grows to full height by itself when the words do not fit there: on an iPhone SE the
+    /// half-height sheet cut the Recently Deleted sentence off behind the buttons (Ruling 64).
+    @State private var detent = PresentationDetent.medium
 
     var body: some View {
         let summary = plan.summary
@@ -80,7 +83,7 @@ struct ConfirmSheet: View {
                 if plan.isRetry {
                     Text("Make Room will send them in smaller groups this time.").font(.body)
                 }
-                Text(ConfirmText.body).font(.body)
+                Text(ConfirmText.body).font(.body).accessibilityIdentifier(AXID.confirmBody)
                 if summary.fromOthers > 0 { Text(ConfirmText.othersLine(known: contributorsKnown)).font(.body) }
                 if let line = ConfirmText.burstLine(iosItemCount: plan.iosItemCount) {
                     Text(line).font(.body).accessibilityIdentifier(AXID.confirmBursts)
@@ -95,7 +98,15 @@ struct ConfirmSheet: View {
             .padding(24)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { buttons }
-        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom
+                > geometry.containerSize.height + 0.5
+        } action: { _, overflows in
+            if overflows && detent != .large { detent = .large }
+        }
+        .presentationDetents(
+            typeSize.isAccessibilitySize ? [.large] : [.medium, .large],
+            selection: Binding(get: { typeSize.isAccessibilitySize ? .large : detent }, set: { detent = $0 }))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AXID.confirmSheet)
     }

@@ -3413,18 +3413,18 @@
         }
       }
     },
-    "Pick a filter or an order first, then you can save it." : {
+    "Pick a filter or an order first, then you can save these choices to Home." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pick a filter or an order first, then you can save it."
+            "value" : "Pick a filter or an order first, then you can save these choices to Home."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "先選好篩選條件或排序，就能儲存。"
+            "value" : "先選好篩選條件或排序，就能把這些條件存到首頁。"
           }
         }
       }
@@ -6722,6 +6722,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仍在計算，這個數字還會增加。"
+          }
+        }
+      }
+    },
+    "Months shown" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Months shown"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已顯示月份"
+          }
+        }
+      }
+    },
+    "Months hidden" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Months hidden"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已隱藏月份"
           }
         }
       }
