@@ -74,6 +74,17 @@ final class ScreenTourUITests: XCTestCase {
         shot("11-biggest-with-list")
         app.swipeUp(); app.swipeUp()
         shot("12-biggest-scrolled")
+        // The undo toast over the scrolled list, above the delete bar: on iOS 18 to 25 rows showed in the gaps between
+        // them (Ruling 68). Taken off again at once, so the rest of the tour sees the same list.
+        if let add = app.buttons.matching(identifier: AXID.rowDelete).allElementsBoundByIndex
+            .first(where: { ["Delete", "刪除"].contains($0.label) && clear($0, inShell: true) }) {
+            add.tap()
+            if SeededLaunch.any(app, AXID.undoToast).waitForExistence(timeout: 5) {
+                Thread.sleep(forTimeInterval: 0.6)  // the toast has finished sliding in
+                shot("12b-biggest-toast")
+            }
+            if add.exists, add.isHittable { add.tap() }
+        }
         if tap(AXID.biggestMore) { shot("13-more-options"); app.swipeUp(); shot("14-more-options-scrolled")
             if !tap(AXID.biggestShowResults, wait: 3) { app.swipeDown(velocity: .fast) } }
         // A row tapped while the sheet is still closing does nothing.

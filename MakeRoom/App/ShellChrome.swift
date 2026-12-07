@@ -51,8 +51,20 @@ private struct ShellChrome: ViewModifier {
         if #available(iOS 26.0, *) {
             sheeted.safeAreaBar(edge: .bottom, spacing: 8) { bottomStack }
         } else {
-            sheeted.safeAreaInset(edge: .bottom, spacing: 8) { bottomStack }
+            // A plain inset has no backing, so rows showed in slices in the 8 pt gaps between the cards (Ruling 68). The
+            // bar's own material, the tab bar's on these versions, fills the stack behind the cards, from 8 pt above
+            // the top card down to the tab bar, only while there is a card to back.
+            sheeted.safeAreaInset(edge: .bottom, spacing: 8) {
+                bottomStack
+                    .padding(.top, hasCards ? 8 : 0)
+                    .background { if hasCards { Rectangle().fill(.bar) } }
+            }
         }
+    }
+
+    private var hasCards: Bool {
+        (showsScanBanner && model.scan.running) || (showsToast && model.undo != nil)
+            || (showsDeleteBar && !model.deleteList.isEmpty)
     }
 
     private var bottomStack: some View {
