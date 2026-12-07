@@ -11,8 +11,9 @@ enum SeededLaunch {
     @MainActor
     /// `swipeHint` lets decks play the swipe hint; off by default so a test's first touch never meets a moving card.
     /// `language` and `locale` are English unless a test asks for another (the screen tour runs in zh-Hant too).
+    /// `allowPhotos` also answers the Photos prompt on iOS 26 and later, for a test that took access away itself.
     static func launch(extraArguments: [String] = [], swipeHint: Bool = false, language: String = "en",
-                       locale: String = "en_US", testCase: XCTestCase) -> Result {
+                       locale: String = "en_US", allowPhotos: Bool = false, testCase: XCTestCase) -> Result {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", locale,
                                "-uitest-reset", "-uitest-seed", "12:3"] + (swipeHint ? [] : ["-uitest-no-swipe-hint"])
@@ -23,7 +24,7 @@ enum SeededLaunch {
         let tab = app.tabBars.buttons.element(boundBy: 1)
         let deadline = Date().addingTimeInterval(180)
         while Date() < deadline, !tab.exists {
-            answerSetupPrompts(springboard)
+            answerSetupPrompts(springboard, allowPhotos: allowPhotos)
             Thread.sleep(forTimeInterval: 0.5)
         }
         tab.tap()
@@ -35,11 +36,13 @@ enum SeededLaunch {
     /// (iOS 18.6: TCC holds the grant, the prompt comes anyway after each reinstall). From iOS 26 the grant holds, so a
     /// Photos prompt there is left alone and still fails the run.
     @MainActor
-    static func answerSetupPrompts(_ springboard: XCUIApplication) {
+    static func answerSetupPrompts(_ springboard: XCUIApplication, allowPhotos: Bool = false) {
         var names = ["Delete", "刪除"]
-        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 26 { names += ["Allow Full Access", "允許完整取用"] }
-        for name in names where springboard.alerts.buttons[name].exists {
-            springboard.alerts.buttons[name].tap()
+        if allowPhotos || ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 26 { names += ["Allow Full Access", "允許完整取用"] }
+        // The first match: iOS 27.2 lists the Photos prompt's buttons twice.
+        for name in names {
+            let button = springboard.alerts.buttons.matching(identifier: name).firstMatch
+            if button.exists { button.tap() }
         }
     }
 

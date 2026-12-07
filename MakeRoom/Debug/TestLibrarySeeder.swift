@@ -8,7 +8,7 @@ private final class IDBox: @unchecked Sendable {
     var id: String?
 }
 
-enum SeederError: Error { case imageEncoding, videoWriter(String), noPlaceholder, resetIncomplete }
+enum SeederError: Error { case imageEncoding, videoWriter(String), noPlaceholder, resetIncomplete, noPhotosAccess }
 
 /// Fills the Simulator's library with synthetic noise photos and videos for UI tests, and removes only
 /// what it created earlier (IDs tracked in a file inside Make Room's own Application Support folder).
@@ -55,7 +55,13 @@ enum TestLibrarySeeder {
 
     /// Deletes the assets this seeder created earlier (the system asks for confirmation), then Make Room's
     /// own Application Support folder. Nothing else in the library is touched.
+    /// Without full access the tracked items cannot be seen, so they would read as gone and the list of them would be
+    /// dropped, leaving them in the library for good. That happened on iOS 18, which asks for access again after every
+    /// reinstall: the reset ran before the answer. So access is asked for first, and a reset without it fails.
     static func reset() async throws {
+        guard await PHPhotoLibrary.requestAuthorization(for: .readWrite) == .authorized else {
+            throw SeederError.noPhotosAccess
+        }
         let tracked = await trackedIDs()
         let live = PhotoDeleter.existing(among: tracked)
         if !live.isEmpty {
