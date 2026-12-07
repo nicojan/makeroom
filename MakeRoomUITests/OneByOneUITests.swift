@@ -158,6 +158,36 @@ final class OneByOneUITests: XCTestCase {
         }
     }
 
+    /// A scrolling deck (the accessibility text sizes) starts each new card at its top. Kept where Keep was, the next
+    /// card showed only its buttons, and a second tap would decide on a picture nobody had seen (Ruling 65).
+    @MainActor
+    func testAfterADecisionTheNextCardStartsAtItsTop() {
+        let (app, _) = openDeck(extraArguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let keep = SeededLaunch.button(app, AXID.deckKeep)
+        XCTAssertTrue(keep.waitForExistence(timeout: 10))
+        let screen = app.windows.firstMatch.frame
+        for _ in 0..<8 where !(keep.isHittable && keep.frame.maxY <= screen.maxY) {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
+            start.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.38)))
+            Thread.sleep(forTimeInterval: 0.8)
+        }
+        XCTAssertTrue(keep.isHittable, "Keep can be reached by scrolling (\(keep.frame))")
+        let header = SeededLaunch.button(app, AXID.deckClose).frame.maxY
+        XCTAssertLessThan(SeededLaunch.any(app, AXID.deckCard).frame.minY, header, "the deck scrolled the card's top under the header")
+        keep.tap()
+        let moved = NSPredicate { _, _ in self.positionIndex(app) == 2 }
+        wait(for: [XCTNSPredicateExpectation(predicate: moved, object: nil)], timeout: 10)
+        Thread.sleep(forTimeInterval: 1)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "deck AccessibilityXXXL after Keep"
+        shot.lifetime = .keepAlways
+        add(shot)
+        let card = SeededLaunch.any(app, AXID.deckCard).frame
+        let close = SeededLaunch.button(app, AXID.deckClose).frame
+        XCTAssertGreaterThanOrEqual(card.minY, close.maxY - 0.5, "the next card's top is in view under the header (\(card))")
+        XCTAssertLessThan(card.minY, screen.midY, "the next card starts in the top half (\(card))")
+    }
+
     @MainActor
     private func checkCardAboveButtons(_ app: XCUIApplication, _ name: String) {
         XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))

@@ -12,6 +12,7 @@ struct MoreOptionsSheet: View {
     let onSave: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showingYears = false
     @State private var naming = false
     @State private var name = ""
@@ -114,8 +115,13 @@ struct MoreOptionsSheet: View {
     private func picker<V: Hashable>(
         _ title: LocalizedStringKey, _ selection: Binding<V>, _ options: [V], _ label: @escaping (V) -> String
     ) -> some View {
-        Picker(title, selection: selection) {
+        let picker = Picker(title, selection: selection) {
             ForEach(options, id: \.self) { Text(label($0)).tag($0) }
+        }
+        // At the accessibility sizes a menu cut its choice short ("Bigg…t first" on an iPhone SE); a list of choices
+        // on its own page has room for every word (Ruling 65).
+        return Group {
+            if typeSize.isAccessibilitySize { picker.pickerStyle(.navigationLink) } else { picker }
         }
         .frame(minHeight: 44)
     }

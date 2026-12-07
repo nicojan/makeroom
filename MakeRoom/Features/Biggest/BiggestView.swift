@@ -5,6 +5,7 @@ import struct MakeRoomCore.LibraryItem
 /// Biggest: the library's items largest first, with two plain dropdowns and everything else under More options.
 struct BiggestView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var state = BiggestQueryState()
     @State private var results = BiggestResults()
     @State private var tracker = ScrollTracker()
@@ -36,6 +37,9 @@ struct BiggestView: View {
                 content(snapshot, query: query)
             }
             .navigationTitle("Biggest")
+            // The title, dropdowns and count stay put above the rows. At the accessibility sizes a large title left
+            // no row in view on a small iPhone (Ruling 65), so the title sits in the bar there.
+            .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showingMore = true } label: {
@@ -91,6 +95,8 @@ struct BiggestView: View {
             .font(.body)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
+            // Capped like the dropdowns and the delete bar: it stays above the rows (Ruling 65).
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .accessibilityIdentifier(AXID.biggestMatchLine)
     }
 

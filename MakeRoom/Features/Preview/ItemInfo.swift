@@ -9,6 +9,7 @@ struct ItemInfo: View {
     let contributorsKnown: Bool
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var albums: Int?
 
     var body: some View {
@@ -46,7 +47,9 @@ struct ItemInfo: View {
     private func row(_ title: LocalizedStringKey, _ value: String) -> some View {
         LabeledContent {
             // The fact is what a person came for, so it reads in full colour; the name of the row is the quieter part.
-            Text(value).font(.body).foregroundStyle(.primary).multilineTextAlignment(.trailing)
+            // At the accessibility sizes the value goes under its name, so a long one (a date) lines up on the left.
+            Text(value).font(.body).foregroundStyle(.primary)
+                .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
         } label: {
             Text(title).font(.body).foregroundStyle(.secondary)
         }

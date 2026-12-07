@@ -674,8 +674,8 @@ final class DeviceReadOnlyUITests: XCTestCase {
 
     /// "180.2 MB. Burst of 95 photos. …" -> 180.2
     static func megabytes(_ label: String) -> Double? {
-        guard let range = label.range(of: #"^[\d.,]+ (KB|MB|GB)"#, options: .regularExpression) else { return nil }
-        let parts = label[range].split(separator: " ")
+        guard let range = label.range(of: #"^[\d.,]+[ \x{00A0}](KB|MB|GB)"#, options: .regularExpression) else { return nil }
+        let parts = label[range].split(whereSeparator: { $0 == " " || $0 == "\u{00A0}" })
         guard parts.count == 2, let number = Double(parts[0].replacingOccurrences(of: ",", with: "")) else { return nil }
         switch parts[1] {
         case "GB": return number * 1000

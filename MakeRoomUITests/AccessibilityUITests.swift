@@ -30,8 +30,7 @@ final class AccessibilityUITests: XCTestCase {
         let bar = app.buttons["deleteBar.open"]
         let deadline = Date().addingTimeInterval(180)
         while Date() < deadline, !bar.exists {
-            let confirm = springboard.alerts.buttons["Delete"]
-            if confirm.exists { confirm.tap() }
+            SeededLaunch.answerSetupPrompts(springboard)
             Thread.sleep(forTimeInterval: 0.5)
         }
         XCTAssertTrue(bar.exists, "the delete bar never appeared within 180 s of launch (\(lang.rawValue))")

@@ -59,8 +59,8 @@ final class CalloutTests: XCTestCase {
 
     func test_titleStatesTheSizeWhenEverySizeIsKnown() {
         XCTAssertEqual(ConfirmText.title(count: 61, bytes: 14_600_000_000, unknown: 0),
-                       "Move 61 items (14.6 GB) to Recently Deleted?")
-        XCTAssertEqual(ConfirmText.title(count: 1, bytes: 2_000_000, unknown: 0), "Move 1 item (2.0 MB) to Recently Deleted?")
+                       "Move 61 items (14.6\u{00A0}GB) to Recently Deleted?")
+        XCTAssertEqual(ConfirmText.title(count: 1, bytes: 2_000_000, unknown: 0), "Move 1 item (2.0\u{00A0}MB) to Recently Deleted?")
         XCTAssertNil(ConfirmText.unknownLine(count: 61, unknown: 0))
     }
 
@@ -75,7 +75,7 @@ final class CalloutTests: XCTestCase {
 
     func test_aPartlyUnknownTotalSaysWhichPartIsLeftOut() {
         XCTAssertEqual(ConfirmText.title(count: 61, bytes: 14_600_000_000, unknown: 5),
-                       "Move 61 items (14.6 GB) to Recently Deleted?")
+                       "Move 61 items (14.6\u{00A0}GB) to Recently Deleted?")
         XCTAssertEqual(ConfirmText.unknownLine(count: 61, unknown: 5),
                        "Size unknown for 5 items. They are not counted in the size above.")
     }

@@ -143,6 +143,9 @@ struct DeckCover: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+        // It stays put above the card, so like the shell's pinned bars it stops at the first accessibility size: at the
+        // largest it took a third of an iPhone SE's screen away from the picture (Ruling 65).
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     private func closeButton(_ deck: DeckModel, icon: Bool = true) -> some View {
@@ -252,8 +255,20 @@ struct DeckCover: View {
     private var deckToast: some View { TopToast() }
 
     private func scrolling(_ deck: DeckModel) -> some View {
+        ScrollViewReader { proxy in
+            scrollingContent(deck)
+                // Each new card starts at its top, picture first. Left where Keep was, the next card showed only its
+                // buttons, and a second tap decided on a picture nobody had seen (Ruling 65). A jump, not a glide.
+                .onChange(of: deck.current?.id) { proxy.scrollTo(Self.scrollTop, anchor: .top) }
+        }
+    }
+
+    private static let scrollTop = "deck.scrollTop"
+
+    private func scrollingContent(_ deck: DeckModel) -> some View {
         ScrollView {
             VStack(spacing: 16) {
+                Color.clear.frame(height: 0).id(Self.scrollTop)
                 if let note = deck.note, let overview = deck.overview { noteView(note, overview) }
                 if let card = deck.current {
                     cardView(deck, card, fills: false)

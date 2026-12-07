@@ -27,8 +27,7 @@ final class BiggestUITests: XCTestCase {
         let tab = app.tabBars.buttons["Biggest"]
         let deadline = Date().addingTimeInterval(180)
         while Date() < deadline, !tab.exists {
-            let confirm = springboard.alerts.buttons["Delete"]
-            if confirm.exists { confirm.tap() }
+            SeededLaunch.answerSetupPrompts(springboard)
             Thread.sleep(forTimeInterval: 0.5)
         }
         tab.tap()
@@ -83,8 +82,8 @@ final class BiggestUITests: XCTestCase {
 
     /// "4.2 GB", "812 KB" at the start of a row label, in bytes.
     private func bytes(fromRowLabel label: String) -> Double? {
-        guard let match = label.range(of: #"^[\d.]+ (KB|MB|GB|TB)"#, options: .regularExpression) else { return nil }
-        let pieces = label[match].split(separator: " ")
+        guard let match = label.range(of: #"^[\d.]+[ \x{00A0}](KB|MB|GB|TB)"#, options: .regularExpression) else { return nil }
+        let pieces = label[match].split(whereSeparator: { $0 == " " || $0 == "\u{00A0}" })
         guard let value = Double(pieces[0]) else { return nil }
         let scale: [String: Double] = ["KB": 1e3, "MB": 1e6, "GB": 1e9, "TB": 1e12]
         return value * (scale[String(pieces[1])] ?? 0)
@@ -153,6 +152,41 @@ final class BiggestUITests: XCTestCase {
         XCTAssertTrue(toast.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Added to your delete list. Nothing is deleted yet."].exists)
         XCTAssertFalse(app.buttons["undo.button"].exists, "a notice has nothing to undo")
+        // The toast sits in the shell's bottom stack, above the delete bar and clear of the tab bar, on both the iOS 26
+        // bar and the iOS 18-25 inset (Ruling 65).
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "biggest-toast"
+        shot.lifetime = .keepAlways
+        add(shot)
+        let bar = SeededLaunch.any(app, AXID.deleteBar)
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(toast.frame.minX, 0, "toast \(toast.frame)")
+        XCTAssertLessThanOrEqual(toast.frame.maxX, app.frame.width, "toast \(toast.frame)")
+        XCTAssertLessThanOrEqual(toast.frame.maxY, bar.frame.minY + 1, "toast \(toast.frame) above the bar \(bar.frame)")
+        XCTAssertLessThanOrEqual(bar.frame.maxY, tabBar.frame.minY + 1, "bar \(bar.frame) above the tab bar \(tabBar.frame)")
+    }
+
+    /// At the largest text size on a small screen (run it on the SE), the pinned header and the delete bar still leave
+    /// room for the list: before Ruling 65 the title, the count and "Items above" left no row in view at all.
+    @MainActor
+    func testTheListKeepsRoomAtTheLargestTextSize() {
+        let app = SeededLaunch.launch(extraArguments: ["-uitest-add-largest", "2", "-UIPreferredContentSizeCategoryName",
+                                                       "UICTContentSizeCategoryAccessibilityXXXL"], testCase: self).app
+        let bar = SeededLaunch.any(app, AXID.deleteBar)
+        XCTAssertTrue(bar.waitForExistence(timeout: 10))
+        // Scrolled a little, so "Items above" shows too, as it does once a person starts looking.
+        app.swipeUp(velocity: .slow)
+        Thread.sleep(forTimeInterval: 1.5)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "biggest AccessibilityXXXL"
+        shot.lifetime = .keepAlways
+        add(shot)
+        let line = SeededLaunch.any(app, AXID.biggestMatchLine).frame
+        let above = SeededLaunch.any(app, AXID.biggestItemsAbove)
+        let top = max(line.maxY, above.exists ? above.frame.maxY : 0)
+        let room = bar.frame.minY - top
+        XCTAssertGreaterThanOrEqual(room, 150, "room for rows between the header (\(top)) and the delete bar (\(bar.frame.minY))")
     }
 
     @MainActor

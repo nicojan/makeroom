@@ -37,9 +37,9 @@ final class BiggestLogicTests: XCTestCase {
     }
 
     func test_matchLineShowsCountSizeAndUnknowns() {
-        XCTAssertEqual(MatchLine.text(count: 38, bytes: 74_000_000_000, unknownSize: 0), "38 items · 74.0 GB")
-        XCTAssertEqual(MatchLine.text(count: 1, bytes: 5_000_000, unknownSize: 0), "1 item · 5.0 MB")
-        XCTAssertEqual(MatchLine.text(count: 38, bytes: 74_000_000_000, unknownSize: 4), "38 items · 74.0 GB (4 sizes unknown)")
+        XCTAssertEqual(MatchLine.text(count: 38, bytes: 74_000_000_000, unknownSize: 0), "38 items · 74.0\u{00A0}GB")
+        XCTAssertEqual(MatchLine.text(count: 1, bytes: 5_000_000, unknownSize: 0), "1 item · 5.0\u{00A0}MB")
+        XCTAssertEqual(MatchLine.text(count: 38, bytes: 74_000_000_000, unknownSize: 4), "38 items · 74.0\u{00A0}GB (4 sizes unknown)")
     }
 
     func test_matchLineDropsTheSizeWhenEveryOneIsUnknown() {
@@ -49,7 +49,7 @@ final class BiggestLogicTests: XCTestCase {
 
     func test_deleteBarNeverShowsAZeroSizeWhenNoSizeIsKnown() {
         XCTAssertEqual(MatchLine.deleteBar(count: 2, bytes: 0, unknownSize: 2), "Delete list: 2 items · size unknown")
-        XCTAssertEqual(MatchLine.deleteBar(count: 3, bytes: 4_000_000, unknownSize: 1), "Delete list: 3 items · 4.0 MB")
+        XCTAssertEqual(MatchLine.deleteBar(count: 3, bytes: 4_000_000, unknownSize: 1), "Delete list: 3 items · 4.0\u{00A0}MB")
     }
 
     func test_deleteListHeaderGetsTheRealUnknownCount() {
@@ -91,7 +91,7 @@ final class BiggestLogicTests: XCTestCase {
 
     func test_unknownSizeSaysSoInWords() {
         XCTAssertEqual(RowText.size(make("u", known: false)), "Size unknown")
-        XCTAssertEqual(RowText.size(make("k", bytes: 4_210_000_000)), "4.2 GB")
+        XCTAssertEqual(RowText.size(make("k", bytes: 4_210_000_000)), "4.2\u{00A0}GB")
     }
 
     func test_dateLineNamesTheLibraryOnlyWhenItIsNotTheirOwn() {
@@ -107,7 +107,7 @@ final class BiggestLogicTests: XCTestCase {
         XCTAssertEqual(all.map(\.label), ["Not on this iPhone", "Favourite", "Edited"])
         XCTAssertTrue(RowText.badges(make("y")).isEmpty)
         let spoken = RowText.spoken(make("z", kind: .video, duration: 600, favourite: true), contributorsKnown: true)
-        XCTAssertTrue(spoken.hasPrefix("1.0 MB. Video · 10 min."), spoken)
+        XCTAssertTrue(spoken.hasPrefix("1.0\u{00A0}MB. Video · 10 min."), spoken)
         XCTAssertTrue(spoken.hasSuffix("Favourite"), spoken)
     }
 

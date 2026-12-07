@@ -23,13 +23,24 @@ enum SeededLaunch {
         let tab = app.tabBars.buttons.element(boundBy: 1)
         let deadline = Date().addingTimeInterval(180)
         while Date() < deadline, !tab.exists {
-            for name in ["Delete", "刪除"] where springboard.alerts.buttons[name].exists {
-                springboard.alerts.buttons[name].tap()
-            }
+            answerSetupPrompts(springboard)
             Thread.sleep(forTimeInterval: 0.5)
         }
         tab.tap()
         return Result(app: app, total: settledCount(app, testCase: testCase))
+    }
+
+    /// Answers the system prompts a seeded launch can raise: the confirmation to delete earlier seeded items, and on
+    /// iOS 18 to 25 the Photos prompt, which those Simulators show on every run even after `simctl privacy grant`
+    /// (iOS 18.6: TCC holds the grant, the prompt comes anyway after each reinstall). From iOS 26 the grant holds, so a
+    /// Photos prompt there is left alone and still fails the run.
+    @MainActor
+    static func answerSetupPrompts(_ springboard: XCUIApplication) {
+        var names = ["Delete", "刪除"]
+        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 26 { names += ["Allow Full Access", "允許完整取用"] }
+        for name in names where springboard.alerts.buttons[name].exists {
+            springboard.alerts.buttons[name].tap()
+        }
     }
 
     /// Waits for the match count to reach the seeded 15 and then stop changing for a few seconds.

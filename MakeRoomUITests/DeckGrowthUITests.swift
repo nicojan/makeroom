@@ -23,8 +23,7 @@ final class DeckGrowthUITests: XCTestCase {
         let tab = app.tabBars.buttons["One by one"]
         let deadline = Date().addingTimeInterval(180)
         while Date() < deadline, !tab.exists {
-            let confirm = springboard.alerts.buttons["Delete"]
-            if confirm.exists { confirm.tap() }
+            SeededLaunch.answerSetupPrompts(springboard)
             Thread.sleep(forTimeInterval: 0.5)
         }
         return app
@@ -168,7 +167,7 @@ final class DeckGrowthUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(Self.scanned(banner.label) ?? 0, 12, "12 items scanned while the scan still runs")
         XCTAssertTrue(banner.exists, "the scan is still running")
         XCTAssertTrue(SeededLaunch.any(app, AXID.homeCounting).exists, "Home says it is still counting")
-        XCTAssertFalse(app.staticTexts["Photos 0 KB"].exists)
+        XCTAssertFalse(app.staticTexts["Photos 0\u{00A0}KB"].exists)
         let headlineFrame = headline.frame
         let settingsFrame = SeededLaunch.button(app, AXID.homeSettings).frame
         attach(app, "Home while scanning")
@@ -244,8 +243,8 @@ final class DeckGrowthUITests: XCTestCase {
 
     /// "Biggest first · 1 of 9. 3.6 MB. Photo. …" -> 3.6e6 (the first size in the label).
     private static func bytes(_ label: String) -> Double? {
-        guard let range = label.range(of: #"[\d.,]+ (KB|MB|GB)"#, options: .regularExpression) else { return nil }
-        let parts = label[range].split(separator: " ")
+        guard let range = label.range(of: #"[\d.,]+[ \x{00A0}](KB|MB|GB)"#, options: .regularExpression) else { return nil }
+        let parts = label[range].split(whereSeparator: { $0 == " " || $0 == "\u{00A0}" })
         guard let value = Double(parts[0].replacingOccurrences(of: ",", with: "")) else { return nil }
         let scale: Double = switch parts[1] { case "KB": 1e3; case "MB": 1e6; default: 1e9 }
         return value * scale

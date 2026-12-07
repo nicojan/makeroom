@@ -40,6 +40,35 @@ final class ScreenTourUITests: XCTestCase {
             b.tap()
             return true
         }
+        // A tap while the page still glides after a swipe only stops it, so let it come to rest first.
+        // A press and a short drag moves the page about a quarter of the screen and lets go without gliding on.
+        func swipeUp() {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
+            start.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.38)))
+            Thread.sleep(forTimeInterval: 0.8)
+        }
+        // At the largest text sizes a button can sit below the screen (a scrolling deck) or under the delete bar, where
+        // it still counts as hittable. With `inShell` its middle, where a tap lands, must sit clear of the bars.
+        func clear(_ b: XCUIElement, inShell: Bool) -> Bool {
+            guard b.exists, b.isHittable else { return false }
+            guard inShell else { return true }
+            // Only bars on top count: a screen under a full-screen cover keeps its own bars in the tree.
+            let nav = app.navigationBars.firstMatch
+            let bar = SeededLaunch.button(app, AXID.deleteBarOpen)
+            let tabBar = app.tabBars.firstMatch
+            let top = nav.exists && nav.isHittable ? nav.frame.maxY : 0
+            let bottom = [bar.exists && bar.isHittable ? bar.frame.minY - 60 : nil,
+                          tabBar.exists && tabBar.isHittable ? tabBar.frame.minY : nil]
+                .compactMap { $0 }.min() ?? app.frame.height
+            // A tap lands on the middle, and a button at the largest sizes can be taller than the room between the bars.
+            return b.frame.midY >= top + 22 && b.frame.midY <= bottom - 22
+        }
+        func reveal(_ id: String, inShell: Bool = false, tries: Int = 6) -> Bool {
+            let b = SeededLaunch.button(app, id)
+            guard b.waitForExistence(timeout: 10) else { return false }
+            for _ in 0..<tries where !clear(b, inShell: inShell) { swipeUp() }
+            return clear(b, inShell: inShell)
+        }
 
         // Biggest, with the two largest items on the list so the delete bar shows everywhere.
         shot("11-biggest-with-list")
@@ -47,14 +76,26 @@ final class ScreenTourUITests: XCTestCase {
         shot("12-biggest-scrolled")
         if tap(AXID.biggestMore) { shot("13-more-options"); app.swipeUp(); shot("14-more-options-scrolled")
             if !tap(AXID.biggestShowResults, wait: 3) { app.swipeDown(velocity: .fast) } }
+        // A row tapped while the sheet is still closing does nothing.
+        let sheet = SeededLaunch.any(app, AXID.biggestMoreSheet)
+        for _ in 0..<10 where sheet.exists { Thread.sleep(forTimeInterval: 0.5) }
         Thread.sleep(forTimeInterval: 1)
 
         // Preview and its details.
         // The first row that can be tapped now: at the largest text sizes the top rows can sit under a sheet that is
         // still closing or under the delete bar.
         _ = SeededLaunch.any(app, AXID.rowInfo).waitForExistence(timeout: 10)
-        let rows = app.descendants(matching: .any).matching(identifier: AXID.rowInfo).allElementsBoundByIndex
-        if let info = rows.first(where: { $0.exists && $0.isHittable }) { info.tap()
+        // The "items above" line over the top of the list takes a tap too, so a row must sit clear of it as well. At the
+        // largest sizes on a small screen a row is taller than the room left, so move the list until one fits.
+        func clearRow() -> XCUIElement? {
+            let above = SeededLaunch.any(app, AXID.biggestItemsAbove)
+            let rowTop = above.exists ? above.frame.maxY : 0
+            return app.descendants(matching: .any).matching(identifier: AXID.rowInfo).allElementsBoundByIndex
+                .first { clear($0, inShell: true) && $0.frame.midY >= rowTop + 22 }
+        }
+        var row = clearRow()
+        for _ in 0..<6 where row == nil { swipeUp(); row = clearRow() }
+        if let info = row { info.tap()
             shot("20-preview")
             if tap(AXID.previewInfoButton, wait: 5) { shot("21-preview-info"); app.swipeDown(velocity: .fast) }
             _ = tap(AXID.previewClose, wait: 5)
@@ -73,13 +114,19 @@ final class ScreenTourUITests: XCTestCase {
         app.swipeUp(); shot("41b-onebyone-years")
         app.swipeUp(); shot("41c-onebyone-years-more")
         app.swipeDown(); app.swipeDown(); app.swipeDown(); app.swipeDown()
-        // At the largest text sizes the button can sit under the delete bar until the page moves up a little.
-        if !SeededLaunch.button(app, AXID.oneByOneBiggestFirst).isHittable { app.swipeUp() }
-        if tap(AXID.oneByOneBiggestFirst) {
-            _ = SeededLaunch.any(app, AXID.deckCard).waitForExistence(timeout: 15)
+        Thread.sleep(forTimeInterval: 1.2)
+        // Two tries: the first tap can still meet a page coming to rest.
+        var deckOpen = false
+        for _ in 0..<2 where !deckOpen && reveal(AXID.oneByOneBiggestFirst, inShell: true) {
+            _ = tap(AXID.oneByOneBiggestFirst)
+            deckOpen = SeededLaunch.any(app, AXID.deckCard).waitForExistence(timeout: 15)
+        }
+        if deckOpen {
             shot("42-deck")
-            app.swipeUp(); shot("42b-deck-scrolled"); app.swipeDown()
-            if tap(AXID.deckKeep) { shot("43-deck-after-keep") }
+            app.swipeUp(); shot("42b-deck-scrolled"); app.swipeDown(); Thread.sleep(forTimeInterval: 1.2)
+            // A scrolling deck (the largest sizes) keeps the delete bar, and Keep can sit under it.
+            if reveal(AXID.deckKeep, inShell: true), tap(AXID.deckKeep) { shot("43-deck-after-keep") }
+            app.swipeDown(); app.swipeDown(); Thread.sleep(forTimeInterval: 1.2)
             if tap(AXID.deckClose) { shot("44-deck-summary") }
             // The summary's own Close leaves the deck; try a few times, since each Close may land on the summary.
             for _ in 0..<3 where SeededLaunch.any(app, AXID.deckScreen).exists {

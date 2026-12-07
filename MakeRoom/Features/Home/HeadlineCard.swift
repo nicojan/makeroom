@@ -96,8 +96,12 @@ private struct SplitBar: View {
     private var photoKey: some View { key(.orange, "Photos \(ByteFormat.string(photos))") }
 
     private func key(_ color: Color, _ text: LocalizedStringKey) -> some View {
-        HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 10, height: 10).accessibilityHidden(true)
+        // On the first line of its words: when "Videos 2.9 MB" wraps at the largest sizes, a centred dot floated
+        // between the lines (Ruling 65). A symbol sits on the text's baseline and grows with it.
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "circle.fill").font(.caption2).imageScale(.small).foregroundStyle(color)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .accessibilityHidden(true)
             Text(text).font(.subheadline)
         }
     }

@@ -13,6 +13,9 @@ struct RunningTotalBar: View {
                 .frame(maxWidth: .infinity, minHeight: 32)
                 .padding(.horizontal, 16)
                 .background(.regularMaterial)
+                // It covers the top of the list, so at the largest sizes it stays at the first accessibility size, like
+                // the dropdowns above it (Ruling 65).
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .accessibilityIdentifier(AXID.biggestItemsAbove)
         }
     }

@@ -19,8 +19,7 @@ final class ShellUITests: XCTestCase {
         let home = app.tabBars.buttons["Home"]
         let deadline = Date().addingTimeInterval(180)
         while Date() < deadline, !home.exists {
-            let confirm = springboard.alerts.buttons["Delete"]
-            if confirm.exists { confirm.tap() }
+            SeededLaunch.answerSetupPrompts(springboard)
             Thread.sleep(forTimeInterval: 0.5)
         }
         return app
