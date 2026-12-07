@@ -84,6 +84,47 @@ final class PreviewUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Location"].exists)
     }
 
+    /// At the largest text size each detail's value goes under its name, and a value that wraps (the date) lines up on
+    /// the left under it, not on the right (Ruling 65). Read from the pixels: the wrapped value's frame is the same
+    /// either way.
+    @MainActor
+    func testDetailsLineUpOnTheLeftAtTheLargestTextSize() {
+        let app = SeededLaunch.launch(extraArguments: ["-UIPreferredContentSizeCategoryName",
+                                                       "UICTContentSizeCategoryAccessibilityXXXL"], testCase: self).app
+        openFirstRow(app)
+        SeededLaunch.button(app, AXID.previewInfoButton).tap()
+        let info = SeededLaunch.any(app, AXID.previewInfo)
+        XCTAssertTrue(info.waitForExistence(timeout: 5))
+        let name = app.staticTexts["Date"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)  // the sheet has finished rising
+        // The value is the text just under its name.
+        let value = app.staticTexts.allElementsBoundByIndex
+            .filter { $0.exists && $0.frame.minY > name.frame.midY && $0.frame.height > 0 }
+            .min { $0.frame.minY < $1.frame.minY }
+        guard let value else { return XCTFail("no value under Date") }
+        let screenshot = app.screenshot()
+        let shot = XCTAttachment(screenshot: screenshot)
+        shot.name = "details AccessibilityXXXL"
+        shot.lifetime = .keepAlways
+        add(shot)
+        // Inside the row's card only: from iOS 26 the sheet floats with margins and rounded bottom corners, and the
+        // picture shows beside and under them; the home indicator sits at the very bottom.
+        let margin = name.frame.minX - 8
+        let bottom = min(value.frame.maxY + 2, app.frame.height - 40)
+        let rect = CGRect(x: margin, y: name.frame.minY - 2, width: app.frame.width - 2 * margin,
+                          height: bottom - name.frame.minY + 2)
+        let lines = InkLines.lines(in: screenshot, rect: rect,
+                                   background: CGPoint(x: name.frame.minX - 6, y: name.frame.midY))
+        let lefts = lines.map(\.left)
+        let measured = XCTAttachment(string: "line left edges (pt): \(lefts)")
+        measured.lifetime = .keepAlways
+        add(measured)
+        XCTAssertGreaterThanOrEqual(lines.count, 3, "the name and a value that wraps to two lines or more (\(value.label)): \(lines)")
+        let spread = (lefts.max() ?? 0) - (lefts.min() ?? 0)
+        XCTAssertLessThanOrEqual(spread, 8, "every line starts at the same left edge: \(lefts)")
+    }
+
     @MainActor
     func testPreviewFailedLoadOffersTryAgain() {
         let app = SeededLaunch.launch(extraArguments: ["-uitest-fail-loads"], testCase: self).app

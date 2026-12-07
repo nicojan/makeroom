@@ -240,6 +240,28 @@ final class BiggestUITests: XCTestCase {
         waitForMatchCount(app, launched.total)
     }
 
+    /// At the largest text size a menu cut "Biggest first" to "Bigg…t first" on the SE, so More options' choices open
+    /// as a list on their own page there (Ruling 65): Order opens a page titled Order, every choice on it in full width.
+    @MainActor
+    func testMoreOptionsOrderOpensAPageAtTheLargestTextSize() {
+        let app = SeededLaunch.launch(extraArguments: ["-UIPreferredContentSizeCategoryName",
+                                                       "UICTContentSizeCategoryAccessibilityXXXL"], testCase: self).app
+        SeededLaunch.button(app, AXID.biggestMore).tap()
+        let sheet = SeededLaunch.any(app, AXID.biggestMoreSheet)
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10))
+        let order = sheet.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Order")).firstMatch
+        XCTAssertTrue(order.waitForExistence(timeout: 5), "an Order row that opens its choices")
+        order.tap()
+        XCTAssertTrue(app.navigationBars["Order"].waitForExistence(timeout: 5), "Order opens a page of its choices")
+        for choice in ["Biggest first", "Smallest first", "Newest first"] {
+            let row = app.buttons[choice]
+            XCTAssertTrue(row.waitForExistence(timeout: 3), "\(choice) is on the page")
+            XCTAssertTrue(row.isHittable, "\(choice) can be tapped")
+            XCTAssertGreaterThanOrEqual(row.frame.minX, 0, "\(choice) starts on the screen")
+            XCTAssertLessThanOrEqual(row.frame.maxX, app.frame.width, "\(choice) ends on the screen")
+        }
+    }
+
     @MainActor
     func testMoreOptionsOpensWithLiveCountAndSaveNeedsAChoice() {
         let launched = launchBiggest()
