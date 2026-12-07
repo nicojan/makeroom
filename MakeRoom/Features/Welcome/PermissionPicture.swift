@@ -3,10 +3,16 @@ import SwiftUI
 /// A drawn stand-in for the iOS photo-access prompt, so people know which button to tap.
 /// It is decorative: VoiceOver reads one sentence instead of the individual lines.
 struct PermissionPicture: View {
+    /// The prompt's first button, as iOS words it: "Limit Access…" (限制取用⋯) up to iOS 25, read from the iOS 18.6
+    /// Simulator's prompt and its own strings; "Select Photos" (選取照片) from iOS 26 (Ruling 66).
+    static var limitedTitle: LocalizedStringKey {
+        if #available(iOS 26.0, *) { "Select Photos" } else { "Limit Access…" }
+    }
+
     var body: some View {
         VStack(spacing: 12) {
             VStack(spacing: 0) {
-                row("Select Photos", highlighted: false)
+                row(Self.limitedTitle, highlighted: false)
                 Divider()
                 row("Allow Full Access", highlighted: true)
                 Divider()

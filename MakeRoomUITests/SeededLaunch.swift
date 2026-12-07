@@ -87,6 +87,14 @@ enum SeededLaunch {
         return count
     }
 
+    /// A frame's height on the screen's pixel grid, for the 44 pt minimum: iOS 18 reports a 44 pt frame as
+    /// 43.99999999999997, the same 132 pixels at 3x.
+    @MainActor
+    static func drawnHeight(_ element: XCUIElement) -> CGFloat {
+        let scale = XCUIScreen.main.screenshot().image.scale
+        return (element.frame.height * scale).rounded() / scale
+    }
+
     /// "3 of 14" -> (3, 14), from any label containing it.
     static func position(_ label: String) -> (index: Int, count: Int)? {
         guard let match = label.range(of: #"(\d+) of (\d+)"#, options: .regularExpression) else { return nil }

@@ -39,7 +39,7 @@ final class ShellUITests: XCTestCase {
         XCTAssertTrue(summary.waitForExistence(timeout: 60))
         XCTAssertTrue(summary.label.hasPrefix("Delete list: 1 item "), summary.label)
         XCTAssertEqual(app.buttons["deleteBar.open"].label, "Check and delete")
-        XCTAssertGreaterThanOrEqual(app.buttons["deleteBar.open"].frame.height, 44)
+        XCTAssertGreaterThanOrEqual(SeededLaunch.drawnHeight(app.buttons["deleteBar.open"]), 44)
         // Full width (Ruling 63: as a bottom bar it once shrank to its content). On a phone-width screen the line and
         // the button do not fit on one row, so the button sits under the line and spans the bar.
         let bar = SeededLaunch.any(app, AXID.deleteBar)

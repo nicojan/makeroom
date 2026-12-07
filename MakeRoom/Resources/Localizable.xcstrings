@@ -215,6 +215,22 @@
         }
       }
     },
+    "Limit Access…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limit Access…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "限制取用⋯"
+          }
+        }
+      }
+    },
     "Make Room can only see some of your photos" : {
       "localizations" : {
         "en" : {

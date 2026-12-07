@@ -131,7 +131,7 @@ final class BiggestUITests: XCTestCase {
         XCTAssertFalse(app.buttons["deleteBar.open"].exists)
         let button = app.buttons.matching(identifier: "row.delete").firstMatch
         XCTAssertEqual(button.label, "Delete")
-        XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(SeededLaunch.drawnHeight(button), 44)
         button.tap()
         XCTAssertTrue(app.staticTexts["deleteBar.summary"].waitForExistence(timeout: 5))
         XCTAssertEqual(onListCount(app), 1)

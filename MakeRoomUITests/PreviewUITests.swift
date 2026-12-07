@@ -25,7 +25,7 @@ final class PreviewUITests: XCTestCase {
         XCTAssertFalse(SeededLaunch.listSummary(app).exists)
         let delete = SeededLaunch.button(app, AXID.previewDelete)
         let keep = SeededLaunch.button(app, AXID.previewKeep)
-        XCTAssertGreaterThanOrEqual(delete.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(SeededLaunch.drawnHeight(delete), 44)
         // Delete on the left, Keep on the right, on one row, as in a deck (Ruling 63).
         XCTAssertLessThan(delete.frame.midX, keep.frame.midX, "Delete sits left of Keep, as in a deck")
         XCTAssertEqual(delete.frame.midY, keep.frame.midY, accuracy: 2)

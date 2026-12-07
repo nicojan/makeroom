@@ -60,7 +60,7 @@ final class AccessibilityUITests: XCTestCase {
             if !button.isHittable { attach(app, "\(screen) NOT TAPPABLE \(button.identifier)") }
             XCTAssertTrue(button.isHittable, "\(screen): \(button.identifier) is not tappable", file: file, line: line)
             if !Self.navigationBarButtons.contains(button.identifier) {
-                XCTAssertGreaterThanOrEqual(button.frame.height, 44, "\(screen): \(button.identifier) under 44 pt", file: file, line: line)
+                XCTAssertGreaterThanOrEqual(SeededLaunch.drawnHeight(button), 44, "\(screen): \(button.identifier) under 44 pt", file: file, line: line)
             }
         }
     }

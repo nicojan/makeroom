@@ -42,7 +42,7 @@ final class HomeUITests: XCTestCase {
         let app = launch(seed: "12:3", extra: ["-uitest-video-shortcut"])
         let show = app.buttons["Show Test videos"]
         XCTAssertTrue(show.waitForExistence(timeout: 60))
-        XCTAssertGreaterThanOrEqual(show.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(SeededLaunch.drawnHeight(show), 44)
         let rowText = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Test videos'")).firstMatch
         XCTAssertTrue(rowText.waitForExistence(timeout: 5))
         let rowCount = leadingNumber(rowText.label)

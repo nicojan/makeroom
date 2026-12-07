@@ -122,8 +122,8 @@ final class LocalizationTests: XCTestCase {
         }
     }
 
-    /// Read from the real alert in the iOS 27.2 Simulator (PermissionAlertLabelsUITests keeps this true), top to
-    /// bottom. The Welcome picture draws exactly these, so a parent can match it to the alert.
+    /// Read from the real alert in the iOS 27.2 and 18.6 Simulators (PermissionAlertLabelsUITests keeps this true), top
+    /// to bottom. The Welcome picture draws exactly these, so a parent can match it to the alert.
     func test_permissionPictureUsesTheRealAlertLabels() throws {
         let all = try entries()
         func values(_ key: String, _ localization: KeyPath<Entry, [String: Any]?>) throws -> [String] {
@@ -132,6 +132,8 @@ final class LocalizationTests: XCTestCase {
         }
         let real: [(key: String, zh: String)] = [
             ("Select Photos", "選取照片"), ("Allow Full Access", "允許完整取用"), ("Don’t Allow", "不允許"),
+            // iOS 18 to 25 word the first button this way (the iOS 18.6 prompt and its TCC strings, Ruling 66).
+            ("Limit Access…", "限制取用⋯"),
         ]
         for item in real {
             XCTAssertEqual(try values(item.key, \.en), [item.key])
