@@ -9,6 +9,7 @@ extension View {
 private struct ShowsDeleteBarKey: EnvironmentKey { static let defaultValue = true }
 private struct ShowsScanBannerKey: EnvironmentKey { static let defaultValue = true }
 private struct ShowsToastKey: EnvironmentKey { static let defaultValue = true }
+private struct ShellAboveTabBarKey: EnvironmentKey { static let defaultValue = true }
 
 extension EnvironmentValues {
     /// False inside the delete list itself, so a Preview opened from it never offers a second list on top of it.
@@ -30,6 +31,13 @@ extension EnvironmentValues {
         get { self[ShowsToastKey.self] }
         set { self[ShowsToastKey.self] = newValue }
     }
+
+    /// False in a deck, which covers the tab bar: there the bottom stack's backing must run on to the screen's bottom
+    /// edge, or the card shows in a strip under the delete bar (Ruling 70). Under a tab bar it stops at the tab bar.
+    var shellAboveTabBar: Bool {
+        get { self[ShellAboveTabBarKey.self] }
+        set { self[ShellAboveTabBarKey.self] = newValue }
+    }
 }
 
 private struct ShellChrome: ViewModifier {
@@ -37,6 +45,7 @@ private struct ShellChrome: ViewModifier {
     @Environment(\.showsDeleteBar) private var showsDeleteBar
     @Environment(\.showsScanBanner) private var showsScanBanner
     @Environment(\.showsToast) private var showsToast
+    @Environment(\.shellAboveTabBar) private var aboveTabBar
     /// Held here, not on the bar: the bar leaves when the list empties, and the Done screen must stay.
     @State private var showingList = false
 
@@ -53,11 +62,15 @@ private struct ShellChrome: ViewModifier {
         } else {
             // A plain inset has no backing, so rows showed in slices in the 8 pt gaps between the cards (Ruling 68). The
             // bar's own material, the tab bar's on these versions, fills the stack behind the cards, from 8 pt above
-            // the top card down to the tab bar, only while there is a card to back.
+            // the top card down to the tab bar, only while there is a card to back. With no tab bar under it (a deck) it
+            // runs on to the screen's bottom edge, or the card shows in a strip under the delete bar (Ruling 70); under a
+            // tab bar it stops there, since a second layer of material behind the tab bar's own would show a seam.
             sheeted.safeAreaInset(edge: .bottom, spacing: 8) {
                 bottomStack
                     .padding(.top, hasCards ? 8 : 0)
-                    .background { if hasCards { Rectangle().fill(.bar) } }
+                    .background {
+                        if hasCards { Rectangle().fill(.bar).ignoresSafeArea(edges: aboveTabBar ? [] : .bottom) }
+                    }
             }
         }
     }

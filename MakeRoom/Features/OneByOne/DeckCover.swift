@@ -33,6 +33,8 @@ struct DeckCover: View {
         .shellChrome()
         // The scan banner sits under the screen; leaving at the scan's end it would move Delete and Keep (Ruling 61).
         .environment(\.showsScanBanner, false)
+        // The deck covers the tab bar, so the stack's backing runs on to the screen's bottom edge (Ruling 70).
+        .environment(\.shellAboveTabBar, false)
         // With Delete and Keep pinned to the bottom, the delete bar arriving after the first Delete would lift them
         // under the person's finger, and a quick second tap would land on "Check and delete". In a pinned deck the
         // list is reached from the reminder, the summary on Close and the "all on your list" screen, and the deck
