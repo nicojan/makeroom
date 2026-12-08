@@ -83,7 +83,8 @@ final class ScreenTourUITests: XCTestCase {
                 Thread.sleep(forTimeInterval: 0.6)  // the toast has finished sliding in
                 shot("12b-biggest-toast")
             }
-            if add.exists, add.isHittable { add.tap() }
+            // At the largest sizes the toast can cover the row's button, so Undo on the toast takes it off instead.
+            if add.exists, add.isHittable { add.tap() } else { _ = tap(AXID.undoButton, wait: 2) }
         }
         if tap(AXID.biggestMore) { shot("13-more-options"); app.swipeUp(); shot("14-more-options-scrolled")
             if !tap(AXID.biggestShowResults, wait: 3) { app.swipeDown(velocity: .fast) } }
