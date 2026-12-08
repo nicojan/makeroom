@@ -116,34 +116,39 @@ private struct ListContent: View {
         let callouts = rules.callouts(for: listed)
         let active = callouts.contains { $0.kind == filter } ? filter : nil
         let shown = rules.items(listed, matching: active)
-        Group {
-            if listed.isEmpty {
-                Text("Your delete list is empty. Tap Delete on anything in Biggest or One by one and it will show up here.")
-                    .font(.title3).multilineTextAlignment(.center)
-                    .padding(24)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityIdentifier(AXID.deleteListEmpty)
-            } else {
-                List {
-                    Section {
-                        top(header: DeleteListHeader.text(listed: listed, tally: tally), callouts: callouts,
-                            active: active, listedCount: listed.count)
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
-                    }
-                    Section {
-                        ForEach(shown) { item in
-                            DeleteListRow(item: item, contributorsKnown: app.contributorsKnown) {
-                                onOpen(request(shown, startID: item.id))
+        // Below the list, not over it in a bottom inset: in a sheet on iOS 18 an inset's backing stops at the home
+        // indicator whatever it ignores, and the list ran on under it, so a line showed sharp below the buttons at the
+        // largest text sizes (Ruling 72). Here the list ends where the buttons start.
+        VStack(spacing: 0) {
+            Group {
+                if listed.isEmpty {
+                    Text("Your delete list is empty. Tap Delete on anything in Biggest or One by one and it will show up here.")
+                        .font(.title3).multilineTextAlignment(.center)
+                        .padding(24)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityIdentifier(AXID.deleteListEmpty)
+                } else {
+                    List {
+                        Section {
+                            top(header: DeleteListHeader.text(listed: listed, tally: tally), callouts: callouts,
+                                active: active, listedCount: listed.count)
+                                .listRowSeparator(.hidden)
+                                .listRowBackground(Color.clear)
+                        }
+                        Section {
+                            ForEach(shown) { item in
+                                DeleteListRow(item: item, contributorsKnown: app.contributorsKnown) {
+                                    onOpen(request(shown, startID: item.id))
+                                }
                             }
                         }
                     }
+                    .listStyle(.plain)
                 }
-                .listStyle(.plain)
             }
+            .undoToastInset()
+            if !listed.isEmpty { DeleteListButtons(flow: flow) }
         }
-        .undoToastInset()
-        .safeAreaInset(edge: .bottom, spacing: 0) { if !listed.isEmpty { buttons(count: tally.count) } }
     }
 
     private func top(header: String, callouts: [Callout], active: CalloutKind?, listedCount: Int) -> some View {
@@ -166,8 +171,22 @@ private struct ListContent: View {
         }
     }
 
-    private func buttons(count: Int) -> some View {
-        VStack(spacing: 8) {
+    private func request(_ items: [LibraryItem], startID: String) -> PreviewRequest {
+        PreviewRequest(
+            items: items,
+            indexByID: Dictionary(items.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first }),
+            startID: startID)
+    }
+}
+
+/// "Delete N items" and "Take all off the list", at the bottom of the delete list.
+private struct DeleteListButtons: View {
+    let flow: DeleteFlow
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let count = app.deleteListTally.count
+        return VStack(spacing: 8) {
             Button { Task { await flow.begin() } } label: {
                 // Wraps instead of cutting the count ("Delete 2 ite…" at the largest text size, Ruling 64).
                 Text("Delete \(count) items").font(.title3.bold())
@@ -179,20 +198,17 @@ private struct ListContent: View {
             .tint(.red)
             .accessibilityIdentifier(AXID.deleteListDelete)
             Button { app.clearDeleteList() } label: {
-                Text("Take all off the list").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
+                // Wraps too: on an iPhone SE at the largest text size it read 「全部移出…」 (Ruling 72).
+                Text("Take all off the list").font(.body.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.bordered)
             .accessibilityIdentifier(AXID.deleteListTakeAll)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(.bar)
-    }
-
-    private func request(_ items: [LibraryItem], startID: String) -> PreviewRequest {
-        PreviewRequest(
-            items: items,
-            indexByID: Dictionary(items.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first }),
-            startID: startID)
+        .background { Rectangle().fill(.bar).ignoresSafeArea(edges: .bottom) }
     }
 }
