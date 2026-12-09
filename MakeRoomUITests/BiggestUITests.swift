@@ -19,10 +19,10 @@ final class BiggestUITests: XCTestCase {
     }
 
     @MainActor
-    private func launchBiggest() -> Launched {
+    private func launchBiggest(seed: String = "12:3", atLeast: Int = 15) -> Launched {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
-                               "-uitest-reset", "-uitest-seed", "12:3"]
+                               "-uitest-reset", "-uitest-seed", seed]
         app.launch()
         let tab = app.tabBars.buttons["Biggest"]
         let deadline = Date().addingTimeInterval(180)
@@ -31,22 +31,22 @@ final class BiggestUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.5)
         }
         tab.tap()
-        return Launched(app: app, total: settledCount(app))
+        return Launched(app: app, total: settledCount(app, atLeast: atLeast))
     }
 
-    /// Waits for the match count to reach at least the seeded 15 and then stop changing for a few seconds.
+    /// Waits for the match count to reach at least the seeded count and then stop changing for a few seconds.
     @MainActor
-    private func settledCount(_ app: XCUIApplication) -> Int {
+    private func settledCount(_ app: XCUIApplication, atLeast: Int = 15) -> Int {
         var last = -1
         var stableSince = Date()
         let deadline = Date().addingTimeInterval(120)
         while Date() < deadline {
             let now = matchCount(app) ?? -1
             if now != last { last = now; stableSince = Date() }
-            if last >= 15, Date().timeIntervalSince(stableSince) > 3 { return last }
+            if last >= atLeast, Date().timeIntervalSince(stableSince) > 3 { return last }
             Thread.sleep(forTimeInterval: 0.3)
         }
-        XCTFail("the list never settled at 15 or more items (last \(last))")
+        XCTFail("the list never settled at \(atLeast) or more items (last \(last))")
         return max(last, 0)
     }
 
@@ -122,6 +122,28 @@ final class BiggestUITests: XCTestCase {
         XCTAssertEqual(sizes.count, 3, infos.prefix(3).map(\.label).joined(separator: " | "))
         XCTAssertGreaterThanOrEqual(sizes[0], sizes[1])
         XCTAssertGreaterThanOrEqual(sizes[1], sizes[2])
+    }
+
+    /// Biggest builds only the rows on screen, on opening and after a Delete (Ruling 75). Before, a ForEach of sections
+    /// and an `if` at the top of each row made List build every row in the result both times: about 30,000 rows on a
+    /// real library, seconds of a frozen screen after each Keep or Delete, even from a deck with Biggest behind it.
+    @MainActor
+    func testOnlyTheRowsOnScreenAreBuilt() {
+        let launched = launchBiggest(seed: "30:3", atLeast: 33)
+        let app = launched.app
+        let built = app.descendants(matching: .any)["debug.rowsBuilt"]
+        XCTAssertTrue(built.waitForExistence(timeout: 5))
+        let onScreen = app.buttons.matching(identifier: "row.delete").allElementsBoundByIndex.filter(\.isHittable).count
+        // The list must run well past the screen, or building every row would look the same as building a screenful.
+        XCTAssertGreaterThan(launched.total, onScreen * 2, "list of \(launched.total), \(onScreen) on screen")
+        let opened = Int(built.value as? String ?? "") ?? -1
+        XCTAssertGreaterThan(opened, 0)
+        XCTAssertLessThan(opened, launched.total, "built \(opened) of \(launched.total) rows on opening, \(onScreen) on screen")
+        app.buttons.matching(identifier: "row.delete").firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["deleteBar.summary"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 2)  // the list's new snapshot lands after the bar
+        let afterDelete = Int(built.value as? String ?? "") ?? -1
+        XCTAssertLessThan(afterDelete, launched.total, "built \(afterDelete) of \(launched.total) rows after a Delete")
     }
 
     @MainActor

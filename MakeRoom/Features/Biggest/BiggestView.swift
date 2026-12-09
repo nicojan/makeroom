@@ -187,25 +187,32 @@ private struct BiggestList: View {
     let onOpen: (LibraryItem) -> Void
 
     var body: some View {
+        // List builds only the rows on screen when each ForEach element is one fixed view. A ForEach of sections
+        // that put out a variable number of rows (the ungrouped branch) made it build every row in the result, up to
+        // 30,000, on opening and again after every Keep or Delete (Ruling 75). So: real Sections when grouped, one
+        // flat ForEach when not.
         List {
-            ForEach(snapshot.result.sections, id: \.period) { section in
-                if grouped {
+            if grouped {
+                ForEach(snapshot.result.sections, id: \.period) { section in
                     Section {
-                        rows(section)
+                        rows(section.items)
                     } header: {
                         SectionHeader(section: section)
                     }
-                } else {
-                    rows(section)
                 }
+            } else {
+                rows(snapshot.result.items)
             }
         }
         .listStyle(.plain)
         .background { ThumbnailWindow(snapshot: snapshot, tracker: tracker) }
+        #if DEBUG && targetEnvironment(simulator)
+        .overlay(alignment: .bottomTrailing) { RowBuildCounterMarker().frame(width: 1, height: 1) }
+        #endif
     }
 
-    private func rows(_ section: ItemSection) -> some View {
-        ForEach(section.items) { item in
+    private func rows(_ items: [LibraryItem]) -> some View {
+        ForEach(items) { item in
             ItemRow(item: item, contributorsKnown: contributorsKnown, tracker: tracker) { onOpen(item) }
         }
     }

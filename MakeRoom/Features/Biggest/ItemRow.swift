@@ -18,6 +18,9 @@ struct ItemRow: View {
     }
 
     var body: some View {
+        #if DEBUG && targetEnvironment(simulator)
+        let _ = RowBuildCounter.note(item.id)
+        #endif
         let onList = onList
         layout(onList: onList)
             .padding(.vertical, 4)
@@ -46,17 +49,21 @@ struct ItemRow: View {
             .onDisappear { tracker.disappeared(item.id) }
     }
 
-    @ViewBuilder private func layout(onList: Bool) -> some View {
-        if typeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top, spacing: 12) { opening(Thumbnail(item: item)); opening(info(onList: onList)) }
-                deleteButton(onList: onList).frame(maxWidth: .infinity)
-            }
-        } else {
-            HStack(alignment: .center, spacing: 12) {
-                opening(Thumbnail(item: item))
-                opening(info(onList: onList))
-                deleteButton(onList: onList)
+    /// One view whatever the text size: an `if` at the top of a row made List build every row in the list to count
+    /// them (Ruling 75), so the choice sits inside a container.
+    private func layout(onList: Bool) -> some View {
+        VStack(spacing: 0) {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .top, spacing: 12) { opening(Thumbnail(item: item)); opening(info(onList: onList)) }
+                    deleteButton(onList: onList).frame(maxWidth: .infinity)
+                }
+            } else {
+                HStack(alignment: .center, spacing: 12) {
+                    opening(Thumbnail(item: item))
+                    opening(info(onList: onList))
+                    deleteButton(onList: onList)
+                }
             }
         }
     }
