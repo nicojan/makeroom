@@ -222,6 +222,9 @@ One short screen (Ruling 58.4): the title, one line telling the person to tap **
 - Bottom: **Keep** and **Mark** buttons. Marking never deletes.
 
 **5. Swipe** (UI name **One by one**; buttons are large labelled Delete / Keep with "Not sure, skip" and "See it bigger" as text buttons)
+
+- Pinch to zoom on the card's photo (Nico, 2026-12-12): it stays zoomed until pinched back out or double-tapped (double tap zooms in to 2.5× or back out; up to 5×; a pinch that ends near normal size settles at normal). While zoomed, one finger moves the photo and swiping is off; Delete and Keep still work and the next card starts at normal size. Rules in `CardZoom`.
+- On Delete (tapped or swiped) the card shrinks down into the Delete button's trash can while the goose on the photo sweeps (goose design, revision 2); the decision lands when the 0.4 s sweep ends, and a second tap meanwhile is refused, as a second swipe is.
 Entry screen — pick a deck (each respects the library switch and an optional "videos only" toggle; decided items are skipped; favourites skipped by default with a toggle):
 - **By period** — years, each expandable to months, every row showing item count and size ("Jul 2021 · 412 items · 9.8 GB"), sorted by date with the heaviest periods highlighted.
 - **Largest first** — unreviewed items in descending size.

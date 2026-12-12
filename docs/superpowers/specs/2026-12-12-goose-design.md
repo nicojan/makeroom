@@ -24,9 +24,9 @@ Make Room asks people to throw things away, and for the audience (Nico's parents
 ## What gets built
 
 - **Art:** the v8 mockup goose, drawn in code from its SVG paths, with a light and a dark palette (lighter head and softer browns on black). The broom is held in the beak, at mid-length, in every pose.
-- **Delete bar:** a small goose (30 pt tall) at the end of the "Delete list: …" line. When the list grows it flicks its broom (0.35 s). When the item just added is 250 MB or more, it bends down and does a full sweep instead (0.7 s).
+- **Delete bar (revision 2):** a large goose (160 pt tall, taller than the bar) standing at the bar's right end, its feet on the bar's bottom edge, hanging 10 pt past the bar's right edge and drawn over the bar and "Check and delete". It takes no taps (a tap on it reaches the button) and sits outside the bar's accessibility element, so the bar's frame stays the bar's. The bar always uses its two-line layout while the goose shows: on one line the button ends where the goose stands and the goose covered "delete". The undo toast and the scan banner are drawn above the goose's head, so it never covers Undo. When the list grows it flicks its broom (0.35 s). When the item just added is 250 MB or more, it bends down and does a full sweep instead (0.7 s). (Revision 1 had a 30 pt goose at the end of the line; Nico on the phone: "way, way too small".)
 - **The delete list's first item:** it brings the bar with it, and the goose arriving with it still flicks: the cue is kept above the bar, and a goose that appears plays a cue less than half a second old.
-- **Deck:** the same small goose at the end of "This deck: … on your delete list", reacting the same way. Delete and Keep stay as they are.
+- **Deck (revision 2):** the goose stands on the photo's top-right corner, drawn over the photo: 160 pt, never more than 40 % of the card's width or 45 % of its height (`GooseSize.onCard`). It sits outside the card's own view, so a swipe moves the card out from under it and the next card comes in under its feet. On every Delete, tapped or swiped, it does the full sweep, and the card shrinks down into the trash can on the Delete button (0.4 s, `CardView.leave`); the goose's cue is given as the card starts to go, not when the count changes after it. Keep still flies the card off to the right. With Reduce Motion the card fades and the goose stands still. The goose at the end of the deck's count line is gone. Delete and Keep stay labelled buttons. (Revision 1 had a 26 pt goose by the count; Nico wanted the top-right goose from the first mockups back, standing on the photo "so the sweeping into the trash can makes more sense".)
 - **Scan banner:** a tiny goose sweeping on a loop at the start of "Still scanning".
 - **Deck still looking:** the goose sweeping in place of the spinner while the first scan has nothing to show yet.
 - **End of a deck and the reminder:** a larger goose (72 pt) above the words that does one small hop when the screen appears.
@@ -38,9 +38,13 @@ Make Room asks people to throw things away, and for the audience (Nico's parents
 
 - It is decorative: `accessibilityHidden`, no hit testing, no new strings.
 - **Reduce Motion:** no flick, sweep or hop, and the scanning goose stands still. The blink stays, since it isn't motion across the screen.
-- **Accessibility text sizes:** the small goose in the bar, the banner and the deck count hides, so the words get the room. The larger ones (end of deck, Done, Welcome) stay.
-- **No placement changes a layout:** in the delete bar and the deck's count the goose stands just past the words' end and rises into the space above, so no line grows taller and Delete and Keep never move. On the end-of-deck screen it shows only when everything fits without scrolling.
+- **Accessibility text sizes:** the goose in the bar and the banner hides, so the words get the room, and the bar goes back to choosing one line or two by itself. The deck's goose stays (it covers the photo, not words) and shrinks with the card. The others (end of deck, Done, Welcome) stay.
+- **Layout:** the goose changes no layout except that the delete bar always uses its two-line layout while the goose shows (revision 2). Delete and Keep never move. On the end-of-deck screen it shows only when everything fits without scrolling.
+
+## Revision 2 (2026-12-12 evening, Nico on nPhone)
+
+Picked in the browser mockup `goose-corner-v3` (`.superpowers/brainstorm/`, not in git): "standing on the photo", corner goose 160, 0 pt down from the photo's top, bar goose 160 hanging 10. Also from this round, not about the goose: an 8 pt gap between the bottom stack and the floating tab bar from iOS 26 (the delete bar touched it), and pinch to zoom on the deck's photo (main design doc, §5). Not yet seen by Nico on the phone: the sweep into the trash can and pinch to zoom (installed at the end of the session). Open to look at on the phone: how much of a photo the 160 pt goose covers, the bar goose over the last row of Biggest when scrolled to the bottom (its head rises about 40 pt above the bar), and where exactly the swept card lands (the trash can's place is estimated from the card's size, `CardView.trashCan`).
 
 ## Left to the builder
 
-The exact pivot and timing curves, the blink interval (a random 3 to 6 s), and how big the goose is in each place, within the sizes above.
+The exact pivot and timing curves and the blink interval (a random 3 to 6 s). Sizes are Nico's picks (revision 2), in `GooseSize`.
