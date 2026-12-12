@@ -28,7 +28,7 @@ struct UndoToast: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, model.undoAction == nil ? 12 : 4)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .floatingCard()
         .padding(.horizontal, 12)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AXID.undoToast)

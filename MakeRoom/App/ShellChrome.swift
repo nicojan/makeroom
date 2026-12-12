@@ -58,7 +58,10 @@ private struct ShellChrome: ViewModifier {
         // A bar, not a plain inset, from iOS 26: rows scrolling under it fade out like under the tab bar, instead of
         // showing in pieces around the floating cards (Ruling 63). Layout is the same either way.
         if #available(iOS 26.0, *) {
+            // Soft, not the automatic hard edge: the page fades under the glass cards instead of being cut in a line
+            // above them (Ruling 76).
             sheeted.safeAreaBar(edge: .bottom, spacing: 8) { bottomStack }
+                .scrollEdgeEffectStyle(.soft, for: .bottom)
         } else {
             // A plain inset has no backing, so rows showed in slices in the 8 pt gaps between the cards (Ruling 68). The
             // bar's own material, the tab bar's on these versions, fills the stack behind the cards, from 8 pt above
@@ -96,6 +99,28 @@ private struct ShellChrome: ViewModifier {
     }
 }
 
+extension View {
+    /// The look of the cards floating above the page: the scan banner, the undo toast and the delete bar (Ruling 76).
+    /// From iOS 26 they are Liquid Glass, like the tab bar under them. Before, a material card on the page read grey on
+    /// grey in dark mode, so it gets a thin outline and a soft shadow to sit above the page as its own layer.
+    @ViewBuilder func floatingCard() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 14)
+        if #available(iOS 26.0, *) {
+            // Washed at half strength with the colour of a raised surface (white in light mode, a lighter grey than the
+            // page's own cards in dark mode). Plain glass let the rows behind the toast show through its words, and a
+            // wash with the page colour made the cards darker than the page in dark mode, so they read as lower.
+            glassEffect(.regular.tint(Color(uiColor: .tertiarySystemBackground).opacity(0.5)), in: shape)
+        } else {
+            // The shadow sits on the card's shape only, so the words on it stay sharp.
+            background {
+                shape.fill(.regularMaterial)
+                    .shadow(color: .black.opacity(0.18), radius: 10, y: 3)
+            }
+            .overlay { shape.strokeBorder(Color.primary.opacity(0.14), lineWidth: 1) }
+        }
+    }
+}
+
 private struct ScanBanner: View {
     let done: Int
     let total: Int
@@ -116,7 +141,7 @@ private struct ScanBanner: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
         .padding(.horizontal, 16)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .floatingCard()
         .padding(.horizontal, 12)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(AXID.scanBanner)
@@ -140,7 +165,7 @@ private struct DeleteBar: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .floatingCard()
         .padding(.horizontal, 12)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AXID.deleteBar)
