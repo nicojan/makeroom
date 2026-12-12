@@ -97,6 +97,21 @@ import Testing
         #expect(GooseReaction.forChange(from: Tally(count: 2, bytes: 9), to: Tally(count: 2, bytes: 9)) == nil)
     }
 
+    @Test func inADeckEveryDeleteIsASweepHoweverSmall() {
+        // The deck's goose stands on the photo and sweeps it off on every Delete, not only the big ones.
+        let small = GooseReaction.forChange(
+            from: Tally(count: 1, bytes: 3_000_000), to: Tally(count: 2, bytes: 4_000_000), alwaysSweeps: true)
+        #expect(small == .sweep)
+        #expect(GooseReaction.forChange(from: Tally(count: 2, bytes: 9), to: Tally(count: 1, bytes: 4), alwaysSweeps: true) == nil)
+    }
+
+    @Test func theDeckGooseFitsTheCard() {
+        // 160 pt on a phone-sized card, never more than 40 % of its width or 45 % of its height.
+        #expect(GooseSize.onCard(CGSize(width: 408, height: 610)) == 160)
+        #expect(abs(GooseSize.onCard(CGSize(width: 343, height: 610)) - 137.2) < 0.001)
+        #expect(GooseSize.onCard(CGSize(width: 408, height: 220)) == 99)
+    }
+
     // MARK: Moves
 
     @Test func everyOneOffMoveStartsAndEndsStanding() {

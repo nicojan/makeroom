@@ -3,8 +3,10 @@ import SwiftUI
 import struct MakeRoomCore.LibraryItem
 
 /// One card: the picture or video with its size and badges. Drag left to delete, right to keep, with a tint and a
-/// stamp that says which. With Reduce Motion the card fades instead of flying off. When `hint` turns on, the card
-/// slides a little left and right on its own to show that it can be swiped; it never decides anything.
+/// stamp that says which. On Delete (swiped or tapped) the card is swept down into the Delete button's trash can while
+/// the goose on it sweeps; on Keep it flies off to the right. With Reduce Motion the card fades instead. When `hint`
+/// turns on, the card slides a little left and right on its own to show that it can be swiped; it never decides
+/// anything. A pinch zooms the picture, which stays zoomed until pinched or double-tapped back (see `CardZoom`).
 struct CardView: View {
     let item: LibraryItem
     let autoplay: Bool
@@ -31,12 +33,25 @@ struct CardView: View {
     /// The card takes all the height it is given (the deck with its buttons pinned at the bottom); otherwise its picture
     /// is 220 to 420 pt tall (the scrolling deck at the largest text sizes).
     var fills = false
+    /// Goes up each time the deck's Delete button is tapped: the card is swept off the way a swipe would send it.
+    var deleteTaps = 0
+    /// The card has started into the trash can: the goose sweeps with it, not after it.
+    var onSweep: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var offset: CGFloat = 0
     @State private var faded = false
     @State private var leaving = false
     @State private var dragging = false
+    /// The card on its way into the Delete button's trash can.
+    @State private var sweptAway = false
+    @State private var zoom: CGFloat = 1
+    @State private var zoomBase: CGFloat = 1
+    @State private var pan: CGSize = .zero
+    @State private var panBase: CGSize = .zero
+    @State private var photoSize: CGSize = .zero
+    /// True while two fingers pinch; resets on its own when the system cancels the gesture.
+    @GestureState private var pinching = false
     /// True while a finger drags the card; resets on its own when the system cancels the gesture.
     @GestureState private var pressing = false
     @State private var hintTask: Task<Void, Never>?
@@ -46,6 +61,10 @@ struct CardView: View {
     private static let commit: CGFloat = 90
     private static let flyDistance: CGFloat = 520
     private static let flyTime: Duration = .milliseconds(180)
+    private static let sweepTime: Duration = .milliseconds(400)
+    /// Where the Delete button's trash can sits, in the card's own units: under the card, a fifth of the way across.
+    /// Close enough on every layout (pinned or scrolling, the button is under the card on the left).
+    private static let trashCan = UnitPoint(x: 0.2, y: 1.2)
     /// Each of the hint's three moves (left, right, back), about 1.2 s in all, after a short pause.
     private static let hintStep: Duration = .milliseconds(400)
     private static let hintPause: Duration = .milliseconds(500)
@@ -53,10 +72,15 @@ struct CardView: View {
     var body: some View {
         VStack(spacing: 0) {
             MediaView(item: item, mode: .card(autoplay: autoplay), onPhase: onPhase)
+                .scaleEffect(zoom)
+                .offset(pan)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: fills ? 140 : 220, maxHeight: fills ? .infinity : 420)
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { photoSize = $0 }
                 .background(Color(.tertiarySystemFill), ignoresSafeAreaEdges: [])
                 .clipped()
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2, perform: doubleTapped)
             details
         }
         // Kept to the card's own bounds: a colour background otherwise spreads into the safe area, and in the deck the
@@ -68,8 +92,10 @@ struct CardView: View {
         .overlay { stamp }
         .offset(x: offset)
         .rotationEffect(.degrees(reduceMotion ? 0 : Double(offset / 25)))
+        .scaleEffect(sweptAway ? 0.04 : 1, anchor: Self.trashCan)
         .opacity(faded ? 0 : 1)
         .gesture(drag)
+        .simultaneousGesture(magnify)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(positionLabel). \(RowText.spoken(item, contributorsKnown: contributorsKnown))")
         .accessibilityAction(named: Text("Delete")) { decide(.delete, false) }
@@ -86,6 +112,8 @@ struct CardView: View {
         }
         .onChange(of: pressing) { _, now in if !now { dragEndedOrCancelled() } }
         .onChange(of: hintStopped) { _, now in if now { cancelHint(settle: !dragging && !leaving) } }
+        .onChange(of: pinching) { _, now in if !now { settlePinch() } }
+        .onChange(of: deleteTaps) { deleteTapped() }
         .onDisappear { cancelHint(settle: false) }
         .onAppear(perform: comeBack)
     }
@@ -119,7 +147,7 @@ struct CardView: View {
     // MARK: Hint
 
     private func startHint() {
-        guard hintTask == nil, !leaving, !dragging, !reduceMotion else { return }
+        guard hintTask == nil, !leaving, !dragging, !reduceMotion, !CardZoom.isZoomed(zoom) else { return }
         hintTask = Task { @MainActor in
             try? await Task.sleep(for: Self.hintPause)
             guard !Task.isCancelled, !leaving, !dragging else { return }
@@ -202,6 +230,10 @@ struct CardView: View {
         DragGesture(minimumDistance: 16)
             .updating($pressing) { _, state, _ in state = true }
             .onChanged { value in
+                if pinching || CardZoom.isZoomed(zoom) {
+                    if !pinching { pan = CardZoom.clampedPan(panBase + value.translation, scale: zoom, in: photoSize) }
+                    return
+                }
                 let wide = abs(value.translation.width) > abs(value.translation.height)
                 if !dragging {
                     dragging = true
@@ -214,6 +246,13 @@ struct CardView: View {
                 offset = value.translation.width
             }
             .onEnded { value in
+                if pinching || CardZoom.isZoomed(zoom) {
+                    // A drag that began before the pinch may have moved the card: put it back.
+                    if dragging, !leaving { snapBack() }
+                    dragging = false
+                    panBase = pan
+                    return
+                }
                 dragging = false
                 guard !leaving else { return }
                 let wide = abs(value.translation.width) > abs(value.translation.height)
@@ -247,18 +286,85 @@ struct CardView: View {
         withAnimation(reduceMotion ? nil : .spring(duration: 0.25)) { offset = 0 }
     }
 
-    /// Flies off (or fades), decides, and leaves the next card to appear in the same place.
+    /// Sweeps into the trash can (Delete), flies off (Keep) or fades, decides, and leaves the next card to appear in
+    /// the same place.
     private func leave(_ action: CardAction, toward sign: CGFloat) async {
+        let sweeps = action == .delete && !reduceMotion
         if reduceMotion {
             withAnimation(.easeOut(duration: 0.15)) { faded = true }
+        } else if sweeps {
+            onSweep()
+            withAnimation(.easeIn(duration: 0.4)) { sweptAway = true }
         } else {
             withAnimation(.easeIn(duration: 0.18)) { offset = sign * Self.flyDistance }
         }
-        try? await Task.sleep(for: reduceMotion ? .milliseconds(150) : Self.flyTime)
+        try? await Task.sleep(for: reduceMotion ? .milliseconds(150) : sweeps ? Self.sweepTime : Self.flyTime)
         decide(action, true)
         // A new card is a new view. If the decision was refused this card stays, so put it back.
         leaving = false
         offset = 0
         faded = false
+        sweptAway = false
     }
+
+    /// The deck's Delete button: the same way out as a swipe to the left, so the card is swept into the trash can and
+    /// a second tap while it goes is refused, as a second swipe would be.
+    private func deleteTapped() {
+        guard !leaving else { return }
+        cancelHint(settle: !dragging)
+        switch outcome(.delete) {
+        case .done:
+            guard beginLeaving() else { return }
+            leaving = true
+            Task { await leave(.delete, toward: -1) }
+        case .needsWarning:
+            decide(.delete, false)  // raises the warning sheet; the card stays
+        case .refused: break
+        }
+    }
+
+    // MARK: Zoom
+
+    private var magnify: some Gesture {
+        MagnifyGesture()
+            .updating($pinching) { _, state, _ in state = true }
+            .onChanged { value in
+                if !CardZoom.isZoomed(zoom) {
+                    onTouch()
+                    cancelHint(settle: !leaving)
+                    if !leaving { snapBack() }
+                }
+                zoom = CardZoom.scale(from: zoomBase, pinch: value.magnification)
+                pan = CardZoom.clampedPan(pan, scale: zoom, in: photoSize)
+            }
+    }
+
+    /// The pinch is over (ended or cancelled by the system): the zoom stays where it is, unless it is nearly normal.
+    private func settlePinch() {
+        let rest = CardZoom.settled(zoom)
+        let restPan = CardZoom.clampedPan(pan, scale: rest, in: photoSize)
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.25)) {
+            zoom = rest
+            pan = restPan
+        }
+        zoomBase = rest
+        panBase = restPan
+    }
+
+    private func doubleTapped() {
+        guard !leaving else { return }
+        onTouch()
+        cancelHint(settle: !dragging)
+        let next = CardZoom.doubleTapped(from: zoom)
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.3)) {
+            zoom = next
+            pan = .zero
+        }
+        zoomBase = next
+        panBase = .zero
+    }
+}
+
+private func + (lhs: CGSize, rhs: CGSize) -> CGSize {
+    CGSize(width: lhs.width + rhs.width, height: lhs.height + rhs.height)
 }

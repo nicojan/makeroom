@@ -90,6 +90,28 @@ enum SeededLaunch {
         return count
     }
 
+    /// Delete in a deck: taps its Delete button (or swipes the card left, or runs `act`), then waits for the card's
+    /// sweep into the trash can. The decision lands when the sweep ends (about 0.4 s) and XCUITest does not wait for
+    /// that by itself, so a test reading the deck straight away would read it before the Delete. Returns once the
+    /// position moves (the next card, the reminder, the summary) or after 2 s (a Delete that asks first or is refused).
+    @MainActor
+    static func deckDelete(_ app: XCUIApplication, swipe: Bool = false, _ act: (() -> Void)? = nil) {
+        let position = any(app, AXID.deckPosition)
+        let before = position.exists ? position.label : nil
+        if let act {
+            act()
+        } else if swipe {
+            any(app, AXID.deckCard).swipeLeft()
+        } else {
+            button(app, AXID.deckDelete).tap()
+        }
+        let deadline = Date().addingTimeInterval(2)
+        while Date() < deadline {
+            if !position.exists || position.label != before { return }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+    }
+
     /// A frame's height on the screen's pixel grid, for the 44 pt minimum: iOS 18 reports a 44 pt frame as
     /// 43.99999999999997, the same 132 pixels at 3x.
     @MainActor

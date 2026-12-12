@@ -109,17 +109,18 @@ struct GooseView: View {
 struct GooseListWatcher: ViewModifier {
     let tally: Tally
     @Binding var cue: GooseCue?
+    var alwaysSweeps = false
 
     func body(content: Content) -> some View {
         content.onChange(of: tally) { old, new in
-            guard let reaction = GooseReaction.forChange(from: old, to: new) else { return }
+            guard let reaction = GooseReaction.forChange(from: old, to: new, alwaysSweeps: alwaysSweeps) else { return }
             cue = GooseCue(id: (cue?.id ?? 0) + 1, reaction: reaction)
         }
     }
 }
 
 extension View {
-    func gooseWatches(_ tally: Tally, cue: Binding<GooseCue?>) -> some View {
-        modifier(GooseListWatcher(tally: tally, cue: cue))
+    func gooseWatches(_ tally: Tally, cue: Binding<GooseCue?>, alwaysSweeps: Bool = false) -> some View {
+        modifier(GooseListWatcher(tally: tally, cue: cue, alwaysSweeps: alwaysSweeps))
     }
 }

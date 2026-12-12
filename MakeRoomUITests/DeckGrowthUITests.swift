@@ -114,7 +114,7 @@ final class DeckGrowthUITests: XCTestCase {
             drags += 1
         }
         XCTAssertTrue(delete.isHittable)
-        delete.tap()
+        SeededLaunch.deckDelete(app) { delete.tap() }
         XCTAssertEqual(SeededLaunch.position(SeededLaunch.any(app, AXID.deckPosition).label)?.index, 2)
     }
 

@@ -62,7 +62,9 @@ private struct ShellChrome: ViewModifier {
         if #available(iOS 26.0, *) {
             // Soft, not the automatic hard edge: the page fades under the glass cards instead of being cut in a line
             // above them (Ruling 76).
-            sheeted.safeAreaBar(edge: .bottom, spacing: 8) { bottomStack }
+            // The floating tab bar is a card too, so the stack keeps the same 8 pt gap above it as between its own
+            // cards; without it the delete bar's bottom edge touched the tab bar's top.
+            sheeted.safeAreaBar(edge: .bottom, spacing: 8) { bottomStack.padding(.bottom, aboveTabBar ? 8 : 0) }
                 .scrollEdgeEffectStyle(.soft, for: .bottom)
         } else {
             // A plain inset has no backing, so rows showed in slices in the 8 pt gaps between the cards (Ruling 68). The
@@ -87,11 +89,16 @@ private struct ShellChrome: ViewModifier {
 
     private var bottomStack: some View {
         VStack(spacing: 8) {
-            if showsScanBanner && model.scan.running { ScanBanner(done: model.scan.done, total: model.scan.total) }
+            // Both sit above the bar's goose, whose head rises out of the bar into their place: it must never cover
+            // the toast's Undo.
+            if showsScanBanner && model.scan.running {
+                ScanBanner(done: model.scan.done, total: model.scan.total).zIndex(1)
+            }
             if showsToast, let toast = model.undo {
                 UndoToast(model: toast, onUndo: model.performUndo)
                     .id(toast.id)  // a new toast is a new view, so it is announced again
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(1)
             }
             if showsDeleteBar && !model.deleteList.isEmpty { DeleteBar(gooseCue: gooseCue) { showingList = true } }
         }
@@ -165,16 +172,16 @@ private struct DeleteBar: View {
 
     var body: some View {
         let tally = model.deleteListTally
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { summary(tally); goose; open(fill: false) }
-            // Stacked (most phones at the default size), the button spans the bar: one clear target under the line.
-            VStack(alignment: .leading, spacing: 8) {
-                // The goose stands at the line's end without making the line taller: it rises into the bar's padding.
-                summary(tally)
-                    .padding(.trailing, gooseRoom)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(alignment: .bottomTrailing) { goose.offset(y: 2) }
-                open(fill: true)
+        Group {
+            if showsGoose {
+                // Always stacked while the goose stands at the bar's right end: on one line the button would end
+                // there and the goose would cover "delete". Spanning the bar, its words sit clear of the goose.
+                stacked(tally)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { summary(tally); open(fill: false) }
+                    stacked(tally)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -187,14 +194,36 @@ private struct DeleteBar: View {
         .padding(.horizontal, 12)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AXID.deleteBar)
+        // The goose stands at the bar's right end, taller than the bar and drawn over it and its button, its feet on
+        // the bar's bottom edge. It takes no taps: a tap on it reaches "Check and delete" underneath. It sits outside
+        // the bar's own element, so the bar's frame stays the bar's (inside, its head made the bar 160 pt taller).
+        .overlay(alignment: .bottomTrailing) {
+            GooseView(height: GooseSize.onBar, cue: gooseCue, hidesAtLargeText: true)
+                .offset(x: GooseSize.barOverhang - 12)
+        }
+    }
+
+    /// The button spans the bar under the line: one clear target (most phones at the default size, and always while
+    /// the goose shows).
+    private func stacked(_ tally: Tally) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // The line wraps before it reaches the goose, which stands over the bar's right end.
+            summary(tally)
+                .padding(.trailing, gooseRoom)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            open(fill: true)
+        }
     }
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    private static let gooseHeight: CGFloat = 30
-    private var goose: some View { GooseView(height: Self.gooseHeight, cue: gooseCue, hidesAtLargeText: true) }
-    /// The goose's width and a gap, kept free at the line's end; none when the goose steps aside at the largest sizes.
+    /// The goose steps aside at the accessibility sizes and leaves the words the room.
+    private var showsGoose: Bool { !typeSize.isAccessibilitySize }
+    /// The part of the line the goose covers (its width, less its overhang past the bar and the bar's own padding),
+    /// kept free so the words wrap before it.
     private var gooseRoom: CGFloat {
-        typeSize.isAccessibilitySize ? 0 : Self.gooseHeight * GooseArt.footprint.width / GooseArt.footprint.height + 8
+        guard showsGoose else { return 0 }
+        let width = GooseSize.onBar * GooseArt.footprint.width / GooseArt.footprint.height
+        return width - GooseSize.barOverhang - 16 + 4
     }
 
     private func summary(_ tally: Tally) -> some View {

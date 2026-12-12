@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import MakeRoomCore
 
@@ -11,10 +12,27 @@ enum GooseReaction: Equatable {
     /// An item at least this big, or several adding up to it, gets the full sweep.
     static let sweepBytes: Int64 = 250_000_000
 
-    /// The reaction to the list going from `old` to `new`, or none when nothing was added.
-    static func forChange(from old: Tally, to new: Tally) -> GooseReaction? {
+    /// The reaction to the list going from `old` to `new`, or none when nothing was added. `alwaysSweeps` is for the
+    /// deck, where the goose stands on the photo and sweeps it off on every Delete.
+    static func forChange(from old: Tally, to new: Tally, alwaysSweeps: Bool = false) -> GooseReaction? {
         guard new.count > old.count else { return nil }
-        return new.bytes - old.bytes >= sweepBytes ? .sweep : .flick
+        return alwaysSweeps || new.bytes - old.bytes >= sweepBytes ? .sweep : .flick
+    }
+}
+
+/// How big the goose stands in its two homes (Nico's picks in the v3 mockup, 2026-12-12).
+enum GooseSize {
+    /// The goose at the delete bar's right end: taller than the bar, drawn over it and its button.
+    static let onBar: CGFloat = 160
+    /// How far the bar's goose hangs past the bar's right edge.
+    static let barOverhang: CGFloat = 10
+    /// The deck's goose, standing on the photo's top-right corner.
+    static let onCardLargest: CGFloat = 160
+
+    /// The deck's goose for a card this size: 160 pt, but never more than 40 % of the card's width or 45 % of its
+    /// height, so a small card (an SE, the largest text sizes) keeps most of its picture in view.
+    static func onCard(_ card: CGSize) -> CGFloat {
+        min(onCardLargest, card.width * 0.4, card.height * 0.45)
     }
 }
 

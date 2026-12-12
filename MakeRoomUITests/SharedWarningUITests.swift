@@ -47,7 +47,7 @@ final class SharedWarningUITests: XCTestCase {
     @MainActor
     func testWarningNamesWhoAddedItWhenTheAppKnows() {
         let app = openDeck()
-        SeededLaunch.button(app, AXID.deckDelete).tap()
+        SeededLaunch.deckDelete(app)
         XCTAssertTrue(warning(app).waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Someone else added this one"].exists)
     }
@@ -55,7 +55,7 @@ final class SharedWarningUITests: XCTestCase {
     @MainActor
     func testWarningSaysOnlyWhatIsTrueWhenTheAppCannotTellWhoAddedIt() {
         let app = openDeck(extra: ["-uitest-contributors-unknown"])
-        SeededLaunch.button(app, AXID.deckDelete).tap()
+        SeededLaunch.deckDelete(app)
         XCTAssertTrue(warning(app).waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["This one is in the Shared Library"].exists)
         XCTAssertFalse(app.staticTexts["Someone else added this one"].exists, "the app cannot tell, so it must not claim it")
@@ -66,7 +66,7 @@ final class SharedWarningUITests: XCTestCase {
     @MainActor
     func testDeleteAsksForEverySharedCardAndDontAskSilencesTheRest() {
         let app = openDeck()
-        SeededLaunch.button(app, AXID.deckDelete).tap()
+        SeededLaunch.deckDelete(app)
         XCTAssertTrue(warning(app).waitForExistence(timeout: 5))
         XCTAssertNil(listCount(app), "nothing is on the list until the sheet is answered")
         SeededLaunch.button(app, AXID.deckWarningDelete).tap()
@@ -74,14 +74,14 @@ final class SharedWarningUITests: XCTestCase {
         XCTAssertEqual(listCount(app), 1)
         XCTAssertEqual(position(app), 2)
         waitForCard(app)
-        SeededLaunch.button(app, AXID.deckDelete).tap()
+        SeededLaunch.deckDelete(app)
         XCTAssertTrue(warning(app).waitForExistence(timeout: 5), "the second shared card asks again")
         SeededLaunch.button(app, AXID.deckWarningDontAsk).tap()
         assertNoWarning(app)
         XCTAssertEqual(listCount(app), 2, "Don't ask again still adds it")
         XCTAssertEqual(position(app), 3)
         waitForCard(app)
-        SeededLaunch.button(app, AXID.deckDelete).tap()
+        SeededLaunch.deckDelete(app)
         XCTAssertEqual(listCount(app), 3)
         XCTAssertFalse(warning(app).waitForExistence(timeout: 2), "the rest of this deck is silent")
     }
@@ -89,7 +89,7 @@ final class SharedWarningUITests: XCTestCase {
     @MainActor
     func testKeepAnswerKeepsTheSharedCard() {
         let app = openDeck()
-        SeededLaunch.button(app, AXID.deckDelete).tap()
+        SeededLaunch.deckDelete(app)
         XCTAssertTrue(warning(app).waitForExistence(timeout: 5))
         SeededLaunch.button(app, AXID.deckWarningKeep).tap()
         assertNoWarning(app)
@@ -100,14 +100,14 @@ final class SharedWarningUITests: XCTestCase {
     @MainActor
     func testSwipeLeftOnASharedCardAsksAndSwipeDownLeavesTheDeckUsable() {
         let app = openDeck()
-        SeededLaunch.any(app, AXID.deckCard).swipeLeft()
+        SeededLaunch.deckDelete(app, swipe: true)
         XCTAssertTrue(warning(app).waitForExistence(timeout: 5))
         XCTAssertEqual(position(app), 1, "the card stays until the sheet is answered")
         warning(app).swipeDown()
         assertNoWarning(app)
         XCTAssertNil(listCount(app), "closing the sheet decides nothing")
         // Every control works again, and the next Delete asks again.
-        SeededLaunch.button(app, AXID.deckDelete).tap()
+        SeededLaunch.deckDelete(app)
         XCTAssertTrue(warning(app).waitForExistence(timeout: 5))
         SeededLaunch.button(app, AXID.deckWarningKeep).tap()
         assertNoWarning(app)
@@ -160,7 +160,7 @@ final class SharedWarningUITests: XCTestCase {
         XCTAssertTrue(SeededLaunch.any(app, AXID.deckScreen).waitForExistence(timeout: 5))
         XCTAssertEqual(listCount(app), 1)
         waitForCard(app)
-        SeededLaunch.button(app, AXID.deckDelete).tap()
+        SeededLaunch.deckDelete(app)
         XCTAssertEqual(listCount(app), 2)
         XCTAssertFalse(warning(app).waitForExistence(timeout: 2))
     }

@@ -32,7 +32,7 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertTrue(SeededLaunch.waitEnabled(delete), "Delete waits for the picture to load")
         XCTAssertGreaterThanOrEqual(delete.frame.height, 56)
         XCTAssertEqual(positionIndex(app), 1)
-        delete.tap()
+        SeededLaunch.deckDelete(app) { delete.tap() }
         XCTAssertEqual(listCount(app), 1)
         XCTAssertEqual(positionIndex(app), 2)
         let tally = SeededLaunch.any(app, AXID.deckTally)
@@ -94,7 +94,7 @@ final class OneByOneUITests: XCTestCase {
 
         // The first Delete ever puts up the "Nothing is deleted yet" notice and starts the delete list: neither may
         // lift the buttons, or the next quick tap would land on something else.
-        delete.tap()
+        SeededLaunch.deckDelete(app) { delete.tap() }
         XCTAssertEqual(positionIndex(app), 2)
         // The deck's own copy, not the one the screen under the deck keeps in the accessibility tree.
         let notice = SeededLaunch.any(app, AXID.deckScreen).descendants(matching: .any).matching(identifier: AXID.undoToast).firstMatch
@@ -213,7 +213,7 @@ final class OneByOneUITests: XCTestCase {
     func testSwipeLeftAddsToList() {
         let (app, _) = openDeck()
         XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
-        SeededLaunch.any(app, AXID.deckCard).swipeLeft()
+        SeededLaunch.deckDelete(app, swipe: true)
         XCTAssertEqual(listCount(app), 1)
         XCTAssertEqual(positionIndex(app), 2)
     }
@@ -250,7 +250,7 @@ final class OneByOneUITests: XCTestCase {
     func testSwipeAfterHintStillWorks() {
         let (app, _) = openDeck(swipeHint: true)
         XCTAssertTrue(waitForHints(app, 1))
-        SeededLaunch.any(app, AXID.deckCard).swipeLeft()
+        SeededLaunch.deckDelete(app, swipe: true)
         XCTAssertEqual(listCount(app), 1)
         XCTAssertEqual(positionIndex(app), 2)
     }
@@ -265,6 +265,29 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertTrue(biggest.waitForExistence(timeout: 10))
         biggest.tap()
         XCTAssertTrue(waitForHints(app, 2), "the second deck played it too")
+    }
+
+    /// Pinch to zoom stays zoomed: a swipe then moves the photo and decides nothing, Delete still works, the next card
+    /// starts at normal size, and a double tap zooms back out so a swipe decides again.
+    @MainActor
+    func testAPinchZoomsAndSwipingWaitsUntilZoomedOut() {
+        let (app, _) = openDeck()
+        XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
+        let card = SeededLaunch.any(app, AXID.deckCard)
+        card.pinch(withScale: 3, velocity: 1)
+        SeededLaunch.deckDelete(app) { card.swipeLeft() }
+        XCTAssertEqual(positionIndex(app), 1, "zoomed in, a swipe moves the photo, not the card")
+        XCTAssertNil(listCount(app))
+        SeededLaunch.deckDelete(app)
+        XCTAssertEqual(listCount(app), 1, "Delete still works while zoomed")
+        XCTAssertEqual(positionIndex(app), 2)
+        // The next card starts at normal size: a swipe decides.
+        XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
+        card.pinch(withScale: 3, velocity: 1)
+        card.doubleTap()
+        SeededLaunch.deckDelete(app) { card.swipeLeft() }
+        XCTAssertEqual(listCount(app), 2, "zoomed back out, a swipe decides again")
+        XCTAssertEqual(positionIndex(app), 3)
     }
 
     @MainActor
@@ -291,7 +314,7 @@ final class OneByOneUITests: XCTestCase {
     func testCloseShowsSummary() {
         let (app, _) = openDeck()
         XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
-        SeededLaunch.button(app, AXID.deckDelete).tap()
+        SeededLaunch.deckDelete(app)
         SeededLaunch.button(app, AXID.deckKeep).tap()
         SeededLaunch.button(app, AXID.deckClose).tap()
         let summary = SeededLaunch.any(app, AXID.deckSummary)
@@ -309,7 +332,7 @@ final class OneByOneUITests: XCTestCase {
         let delete = SeededLaunch.button(app, AXID.deckDelete)
         for _ in 0..<count {
             XCTAssertTrue(SeededLaunch.waitEnabled(delete), "the card loaded", file: file, line: line)
-            delete.tap()
+            SeededLaunch.deckDelete(app) { delete.tap() }
         }
     }
 
@@ -353,7 +376,7 @@ final class OneByOneUITests: XCTestCase {
         let (app, _) = openDeck(extraArguments: ["-uitest-reminder-every", "1"])
         let delete = SeededLaunch.button(app, AXID.deckDelete)
         XCTAssertTrue(SeededLaunch.waitEnabled(delete))
-        delete.tap()
+        SeededLaunch.deckDelete(app) { delete.tap() }
         XCTAssertTrue(SeededLaunch.any(app, AXID.deckReminder).waitForExistence(timeout: 5))
         SeededLaunch.button(app, AXID.deckClose).tap()
         XCTAssertTrue(app.staticTexts["Looked at 1 item"].waitForExistence(timeout: 5))
@@ -364,7 +387,7 @@ final class OneByOneUITests: XCTestCase {
     func testSeeItBiggerReturnsToSameCardWithUndoKept() {
         let (app, _) = openDeck()
         XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
-        SeededLaunch.button(app, AXID.deckDelete).tap()
+        SeededLaunch.deckDelete(app)
         XCTAssertEqual(positionIndex(app), 2)
         XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
         SeededLaunch.button(app, AXID.deckBigger).tap()

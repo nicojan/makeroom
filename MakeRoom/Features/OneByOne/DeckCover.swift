@@ -23,6 +23,8 @@ struct DeckCover: View {
     /// and goes with the layout chosen from it).
     @State private var height: CGFloat?
     @State private var gooseCue: GooseCue?
+    /// Each tap on Delete, handed to the card so it is swept into the trash can like a swipe to the left.
+    @State private var deleteTaps = 0
 
     var body: some View {
         NavigationStack {
@@ -111,6 +113,14 @@ struct DeckCover: View {
                 }
             }
             .overlay(alignment: .top) { if pinnedLayout { deckToast } }
+        }
+        // The goose on the photo sweeps on every Delete, small or big. A swiped or tapped Delete cues it as the card
+        // starts into the trash can (`onSweep`); a Delete from elsewhere ("See it bigger", the shared warning) cues
+        // it when the count grows. One Delete never cues it twice: the count grows while the first sweep still plays.
+        .onChange(of: deck.addedThisDeck) { old, new in
+            guard GooseReaction.forChange(from: old, to: new, alwaysSweeps: true) != nil else { return }
+            if let cue = gooseCue, Date().timeIntervalSince(cue.at) < GooseMove.sweep.duration { return }
+            cueSweep()
         }
         // A grey ground lets the white card stand out in light mode (dark mode has its own grouped pair).
         .background(Color(.systemGroupedBackground))
@@ -313,8 +323,28 @@ struct DeckCover: View {
             onHintPlayed: deck.hintPlayed,
             onTouch: deck.stopHint,
             returnFrom: deck.returning?.cardID == card.id ? deck.returning?.action : nil,
-            fills: fills)
+            fills: fills,
+            deleteTaps: deleteTaps,
+            onSweep: cueSweep)
             .id(card.id)
+            // The goose stands on the photo's top-right corner, drawn above the card. It sits outside the card's own
+            // view, so it stays while the card is swiped away and the next one comes in under its feet, and outside
+            // its identity, so it is the same goose from card to card. It takes no touches: a drag on it moves the card.
+            .overlay { cardGoose }
+    }
+
+    private func cueSweep() {
+        gooseCue = GooseCue(id: (gooseCue?.id ?? 0) + 1, reaction: .sweep)
+    }
+
+    private var cardGoose: some View {
+        GeometryReader { card in
+            GooseView(height: GooseSize.onCard(card.size), cue: gooseCue)
+                .padding(.trailing, 6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private var autoplay: Bool {
@@ -389,20 +419,7 @@ struct DeckCover: View {
         }
     }
 
-    /// The deck's count with the goose just past its end, reacting as things go on the list. The goose hangs outside
-    /// the line's own frame (which already takes the room of the longest count), so it changes no layout: the words
-    /// stay centred and Delete and Keep never move.
     private func tally(_ deck: DeckModel) -> some View {
-        tallyText(deck)
-            .overlay(alignment: .bottomTrailing) {
-                GooseView(height: 26, cue: gooseCue, hidesAtLargeText: true)
-                    .alignmentGuide(.trailing) { $0[.leading] - 4 }
-                    .offset(y: 3)
-            }
-            .gooseWatches(deck.addedThisDeck, cue: $gooseCue)
-    }
-
-    private func tallyText(_ deck: DeckModel) -> some View {
         ZStack {
             // Takes the room of a long tally, so a count that gains a digit cannot wrap the line and lift "Not sure,
             // skip" and "See it bigger" under the person's finger.
@@ -418,7 +435,7 @@ struct DeckCover: View {
     }
 
     private func deleteButton(_ deck: DeckModel, _ card: LibraryItem, _ loaded: Bool) -> some View {
-        Button { deck.decide(.delete, for: card.id) } label: {
+        Button { deleteTaps += 1 } label: {
             Label("Delete", systemImage: "trash").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
         }
         .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(.red)
