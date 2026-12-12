@@ -14,16 +14,20 @@ struct DeckSummary: View {
     var body: some View {
         // Centred when it fits; scrolls when it does not, instead of cutting lines short ("0 on your del…" at the
         // largest text size, Ruling 64).
+        // The goose only where everything fits: where the words must scroll it would push the buttons further down.
         ViewThatFits(in: .vertical) {
-            content.frame(maxWidth: .infinity, maxHeight: .infinity)
-            ScrollView { content.frame(maxWidth: .infinity) }
+            content(goose: true).frame(maxWidth: .infinity, maxHeight: .infinity)
+            content(goose: false).frame(maxWidth: .infinity, maxHeight: .infinity)
+            ScrollView { content(goose: false).frame(maxWidth: .infinity) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AXID.deckSummary)
     }
 
-    private var content: some View {
+    private func content(goose: Bool) -> some View {
         VStack(spacing: 24) {
+            // A small, pleased hop: never sad, whatever was kept or put on the list (the goose design).
+            if goose { GooseView(height: 72, hopsOnAppear: true) }
             if isReminder { reminderText } else { endText }
             // With nothing put on the list in this deck, going on is the likely next step, so it leads (Ruling 63).
             let keepGoingLeads = canKeepGoing && added.count == 0 && !isReminder

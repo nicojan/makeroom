@@ -48,6 +48,8 @@ private struct ShellChrome: ViewModifier {
     @Environment(\.shellAboveTabBar) private var aboveTabBar
     /// Held here, not on the bar: the bar leaves when the list empties, and the Done screen must stay.
     @State private var showingList = false
+    /// Held here too, so the list's first item, which brings the bar with it, still gets its flick.
+    @State private var gooseCue: GooseCue?
 
     @ViewBuilder func body(content: Content) -> some View {
         // The banner sits at the bottom with the toast and the delete bar (Ruling 61). On top it either covered the
@@ -91,8 +93,11 @@ private struct ShellChrome: ViewModifier {
                     .id(toast.id)  // a new toast is a new view, so it is announced again
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            if showsDeleteBar && !model.deleteList.isEmpty { DeleteBar { showingList = true } }
+            if showsDeleteBar && !model.deleteList.isEmpty { DeleteBar(gooseCue: gooseCue) { showingList = true } }
         }
+        // The goose minds the delete list: each time something goes on it, it flicks its broom, or sweeps for
+        // something big (the goose design).
+        .gooseWatches(model.deleteListTally, cue: $gooseCue)
         // A bar is offered only the width its content asks for; the cards span the screen as before.
         .frame(maxWidth: .infinity)
         .animation(.default, value: model.undo)
@@ -124,6 +129,7 @@ extension View {
 private struct ScanBanner: View {
     let done: Int
     let total: Int
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ZStack {
@@ -134,6 +140,10 @@ private struct ScanBanner: View {
                 .accessibilityHidden(true)
             Text("Still scanning: \(done.formatted()) of \(total.formatted()) · order may change")
         }
+        // The goose sweeps while the app looks through the library: the longest wait, made a little lighter. At the
+        // accessibility sizes it steps aside and leaves no gap.
+        .padding(.leading, typeSize.isAccessibilitySize ? 0 : 30)
+        .overlay(alignment: .leading) { GooseView(height: 24, sweeping: true, hidesAtLargeText: true) }
         .font(.subheadline)
         // Like the delete bar: at the largest sizes it would take a quarter of the screen above every screen
         // during the first scan. It stays at the first accessibility size, still far larger than the default.
@@ -150,14 +160,22 @@ private struct ScanBanner: View {
 
 private struct DeleteBar: View {
     @Environment(AppModel.self) private var model
+    let gooseCue: GooseCue?
     let onOpen: () -> Void
 
     var body: some View {
         let tally = model.deleteListTally
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { summary(tally); open(fill: false) }
+            HStack(spacing: 12) { summary(tally); goose; open(fill: false) }
             // Stacked (most phones at the default size), the button spans the bar: one clear target under the line.
-            VStack(alignment: .leading, spacing: 8) { summary(tally); open(fill: true) }
+            VStack(alignment: .leading, spacing: 8) {
+                // The goose stands at the line's end without making the line taller: it rises into the bar's padding.
+                summary(tally)
+                    .padding(.trailing, gooseRoom)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(alignment: .bottomTrailing) { goose.offset(y: 2) }
+                open(fill: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // At the largest sizes the bar would fill a third of the screen above the tab bar. It stays at the first
@@ -169,6 +187,14 @@ private struct DeleteBar: View {
         .padding(.horizontal, 12)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AXID.deleteBar)
+    }
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private static let gooseHeight: CGFloat = 30
+    private var goose: some View { GooseView(height: Self.gooseHeight, cue: gooseCue, hidesAtLargeText: true) }
+    /// The goose's width and a gap, kept free at the line's end; none when the goose steps aside at the largest sizes.
+    private var gooseRoom: CGFloat {
+        typeSize.isAccessibilitySize ? 0 : Self.gooseHeight * GooseArt.footprint.width / GooseArt.footprint.height + 8
     }
 
     private func summary(_ tally: Tally) -> some View {

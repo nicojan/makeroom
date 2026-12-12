@@ -10,10 +10,15 @@ struct DoneView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 56))
-                    .foregroundStyle(.green)
-                    .accessibilityHidden(true)
+                HStack(alignment: .bottom) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 56))
+                        .foregroundStyle(.green)
+                        .accessibilityHidden(true)
+                    Spacer()
+                    // Calm, broom down: the items are in Recently Deleted, not gone, so nothing to celebrate loudly.
+                    GooseView(height: 64)
+                }
                 Text("\(done.count) items moved to Recently Deleted.")
                     .font(.title.bold())
                     .accessibilityAddTraits(.isHeader)

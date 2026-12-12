@@ -8,6 +8,7 @@ struct WelcomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                GooseView(height: 80)
                 Text("Welcome to Make Room")
                     .font(.largeTitle.bold())
                     .accessibilityAddTraits(.isHeader)

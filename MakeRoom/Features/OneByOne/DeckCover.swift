@@ -22,6 +22,7 @@ struct DeckCover: View {
     /// The deck's whole height inside the safe area, measured outside the shell's bottom inset (whose delete bar comes
     /// and goes with the layout chosen from it).
     @State private var height: CGFloat?
+    @State private var gooseCue: GooseCue?
 
     var body: some View {
         NavigationStack {
@@ -388,7 +389,20 @@ struct DeckCover: View {
         }
     }
 
+    /// The deck's count with the goose just past its end, reacting as things go on the list. The goose hangs outside
+    /// the line's own frame (which already takes the room of the longest count), so it changes no layout: the words
+    /// stay centred and Delete and Keep never move.
     private func tally(_ deck: DeckModel) -> some View {
+        tallyText(deck)
+            .overlay(alignment: .bottomTrailing) {
+                GooseView(height: 26, cue: gooseCue, hidesAtLargeText: true)
+                    .alignmentGuide(.trailing) { $0[.leading] - 4 }
+                    .offset(y: 3)
+            }
+            .gooseWatches(deck.addedThisDeck, cue: $gooseCue)
+    }
+
+    private func tallyText(_ deck: DeckModel) -> some View {
         ZStack {
             // Takes the room of a long tally, so a count that gains a digit cannot wrap the line and lift "Not sure,
             // skip" and "See it bigger" under the person's finger.
@@ -445,7 +459,10 @@ struct DeckCover: View {
 
     private func empty(_ reason: DeckEmptyReason) -> some View {
         VStack(spacing: 16) {
-            if reason == .stillLooking { ProgressView() }
+            if reason == .stillLooking {
+                // The goose sweeps while the first scan finds the first items; standing still, a spinner says it better.
+                if reduceMotion { ProgressView() } else { GooseView(height: 72, sweeping: true) }
+            }
             Text(emptyText(reason)).font(.title3).multilineTextAlignment(.center)
             if case .onlyFavourites = reason {
                 Button {

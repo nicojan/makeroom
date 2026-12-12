@@ -1,0 +1,136 @@
+import CoreGraphics
+import MakeRoomCore
+import Testing
+@testable import MakeRoom
+
+@Suite struct GooseTests {
+    // MARK: SVG paths
+
+    @Test func absoluteCommandsBuildTheRightBounds() {
+        let path = SVGPath.parse("M10 20 L30 20 L30 50 Z")
+        #expect(path.boundingRect == CGRect(x: 10, y: 20, width: 20, height: 30))
+    }
+
+    @Test func relativeCommandsFollowTheCurrentPoint() {
+        // h and v from the leg paths, q from the feet.
+        let path = SVGPath.parse("M104 166 v34 h-10")
+        #expect(path.currentPoint == CGPoint(x: 94, y: 200))
+        let foot = SVGPath.parse("M110 198 q-16 0 -24 8 q2 4 8 4 h18 q4 -2 4 -6 q0 -6 -6 -6z")
+        // Closing returns to the start.
+        #expect(foot.currentPoint == CGPoint(x: 110, y: 198))
+    }
+
+    @Test func numbersWithoutSpacesAndWithDecimalsParse() {
+        let path = SVGPath.parse("M.5-1.5L2,3")
+        #expect(path.boundingRect == CGRect(x: 0.5, y: -1.5, width: 1.5, height: 4.5))
+    }
+
+    @Test func cubicCurvesEndWhereTheyShould() {
+        let path = SVGPath.parse("M176 126 C192 120 206 122 216 130")
+        #expect(path.currentPoint == CGPoint(x: 216, y: 130))
+    }
+
+    @Test func everyGoosePathParsesToSomething() {
+        for source in GooseArt.allPathSources {
+            #expect(!SVGPath.parse(source).isEmpty, "\(source)")
+        }
+    }
+
+    @Test func garbageGivesAnEmptyPathNotACrash() {
+        #expect(SVGPath.parse("hello").isEmpty)
+        #expect(SVGPath.parse("M10").isEmpty)
+        // A broken number must not shift the pairs after it into a wrong but drawable shape.
+        #expect(SVGPath.parse("M10 - 20 L30 40").isEmpty)
+    }
+
+    @Test func realGooseShapesLandWhereTheMockupDrewThem() {
+        let body = SVGPath.parse(GooseArt.body).boundingRect
+        #expect(abs(body.minX - 70) < 1 && abs(body.maxX - 188) < 2)
+        #expect(abs(body.minY - 92) < 2 && abs(body.maxY - 178) < 2)
+        let beak = SVGPath.parse(GooseArt.beak).boundingRect
+        #expect(abs(beak.minX - 40) < 1 && abs(beak.maxX - 61) < 1)
+    }
+
+    @Test func theBroomNeverLeavesTheDrawingInAnyFrame() {
+        let moves = [GooseMove.flick, .sweep, .hop, .sweepingLoop]
+        for move in moves {
+            for step in 0...Int(move.duration * 100) {
+                let pose = move.pose(at: Double(step) / 100)
+                for point in GooseArt.broomOutline(pose) {
+                    #expect(GooseArt.canvas.contains(point), "\(pose) puts \(point) outside")
+                }
+            }
+        }
+        #expect(GooseArt.canvas.contains(GooseArt.footprint))
+    }
+
+    // MARK: The broom stays in the beak
+
+    @Test func sweepPoseKeepsTheGripAtTheBeak() {
+        // The stand pose holds the grip at (50, 43). Bending the head down about the neck's base must carry the grip
+        // with it, to the point the v8 mockup drew by hand.
+        let grip = GoosePose.sweep.gripPoint
+        #expect(abs(grip.x - 8.6) < 0.5)
+        #expect(abs(grip.y - 85.0) < 0.5)
+        #expect(GoosePose.stand.gripPoint == CGPoint(x: 50, y: 43))
+    }
+
+    // MARK: Reactions
+
+    @Test func aGrowingListFlicks() {
+        let reaction = GooseReaction.forChange(from: Tally(count: 1, bytes: 3_000_000), to: Tally(count: 2, bytes: 6_000_000))
+        #expect(reaction == .flick)
+    }
+
+    @Test func aBigItemGetsTheFullSweep() {
+        let reaction = GooseReaction.forChange(from: Tally(count: 1, bytes: 3_000_000), to: Tally(count: 2, bytes: 303_000_000))
+        #expect(reaction == .sweep)
+    }
+
+    @Test func manyItemsAtOnceAddingUpToALotSweep() {
+        let reaction = GooseReaction.forChange(from: .zero, to: Tally(count: 40, bytes: 400_000_000))
+        #expect(reaction == .sweep)
+    }
+
+    @Test func aShrinkingOrSameListDoesNothing() {
+        #expect(GooseReaction.forChange(from: Tally(count: 2, bytes: 9), to: Tally(count: 1, bytes: 4)) == nil)
+        #expect(GooseReaction.forChange(from: Tally(count: 2, bytes: 9), to: Tally(count: 2, bytes: 9)) == nil)
+    }
+
+    // MARK: Moves
+
+    @Test func everyOneOffMoveStartsAndEndsStanding() {
+        for move in [GooseMove.flick, .sweep, .hop] {
+            #expect(move.pose(at: 0) == .stand)
+            #expect(move.pose(at: move.duration) == .stand)
+            #expect(move.pose(at: move.duration + 5) == .stand)
+        }
+    }
+
+    @Test func movesStayWithinTheirPromisedLength() {
+        #expect(GooseMove.flick.duration <= 0.35)
+        #expect(GooseMove.sweep.duration <= 0.7)
+        #expect(GooseMove.hop.duration <= 0.45)
+        #expect(GooseMove.forReaction(.flick) == .flick)
+        #expect(GooseMove.forReaction(.sweep) == .sweep)
+    }
+
+    @Test func theSweepReallyReachesTheGround() {
+        #expect(GooseMove.sweep.pose(at: 0.18) == .sweep)
+        let middle = GooseMove.flick.pose(at: 0.05)
+        #expect(middle.broom > 37 && middle.broom < 75)
+    }
+
+    @Test func theLoopJoinsUpWithoutAJump() {
+        let loop = GooseMove.sweepingLoop
+        #expect(loop.pose(at: 0) == loop.pose(at: loop.duration))
+    }
+
+    @Test func blinkGapsStayInRange() {
+        var generator = SystemRandomNumberGenerator()
+        for _ in 0..<200 {
+            let gap = GooseTiming.nextBlinkGap(using: &generator)
+            #expect(gap >= 3 && gap <= 6)
+        }
+    }
+}
