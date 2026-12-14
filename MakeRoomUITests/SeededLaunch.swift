@@ -130,8 +130,10 @@ enum SeededLaunch {
     static func deckDelete(_ app: XCUIApplication, swipe: Bool = false, _ act: (() -> Void)? = nil) {
         // The card's own label ("Biggest first · 3 of 14. …"), not the header's: during the first scan the header says
         // "Still finding your biggest items…" and never changes.
+        // Read through `snapshot()`, which throws when the card has gone: `exists` then `label` raced the reminder taking
+        // the card's place after a Delete, and a `label` read on a card already gone fails the test.
         let position = any(app, AXID.deckCard)
-        let before = position.exists ? position.label : nil
+        let before = (try? position.snapshot())?.label
         if let act {
             act()
         } else if swipe {
@@ -141,7 +143,7 @@ enum SeededLaunch {
         }
         let deadline = Date().addingTimeInterval(2)
         while Date() < deadline {
-            if !position.exists || position.label != before { return }
+            guard let now = try? position.snapshot(), now.label == before else { return }
             Thread.sleep(forTimeInterval: 0.1)
         }
     }
