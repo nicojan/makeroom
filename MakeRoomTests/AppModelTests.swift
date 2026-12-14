@@ -194,10 +194,10 @@ final class AppModelTests: XCTestCase {
 
     private func makeModel(
         _ library: FakeLibrary, mode: FakeDeleter.Mode = .succeed,
-        status: PHAuthorizationStatus = .authorized
+        status: PHAuthorizationStatus = .authorized, at date: Date = Date(timeIntervalSince1970: 5000)
     ) -> AppModel {
         AppModel(scanner: library, deleter: FakeDeleter(library: library, mode: mode), storeDirectory: directory,
-                 now: { Date(timeIntervalSince1970: 5000) }, authorization: { status },
+                 now: { date }, authorization: { status },
                  requestAuthorization: { status }, watchesLibrary: false)
     }
 
@@ -212,6 +212,21 @@ final class AppModelTests: XCTestCase {
         await second.start()
         XCTAssertEqual(second.deleteList.map(\.id), ["A", "B"])
         XCTAssertEqual(second.deleteListTally, Tally(count: 2, bytes: 500))
+    }
+
+    func test_keepsExpireAfterAYearOnLaunchButListStays() async {
+        let library = FakeLibrary(items)
+        let first = makeModel(library)
+        await first.start()
+        first.keep(["A"])
+        first.addToList(["B"])
+        await first.flush()
+
+        let later = Date(timeIntervalSince1970: 5000 + 366 * 86_400)
+        let second = makeModel(library, at: later)
+        await second.start()
+        XCTAssertNil(second.decisions.decision(for: "A"))
+        XCTAssertNotNil(second.decisions.decision(for: "B"))
     }
 
     func test_moveRecordsLogAndClearsMoved() async {

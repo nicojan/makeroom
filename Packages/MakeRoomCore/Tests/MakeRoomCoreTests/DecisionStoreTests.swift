@@ -41,3 +41,16 @@ import Foundation
         .settingOnList(["listed"], at: day(2026, 9, 1))
     #expect(store.keptIDsNewestFirst == ["new", "mid", "old"])
 }
+
+@Test func test_keepsOlderThanAYearExpire() {
+    let cal = Calendar(identifier: .gregorian)
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let old = cal.date(byAdding: .day, value: -365, to: now)!
+    let recent = cal.date(byAdding: .day, value: -364, to: now)!
+    let store = DecisionStore.empty.settingKept(["a"], at: old).settingKept(["b"], at: recent).settingOnList(["c"], at: old)
+    let pruned = store.expiringKeeps(now: now, calendar: cal)
+    #expect(pruned.decision(for: "a") == nil)
+    #expect(pruned.decision(for: "b") == .kept(since: recent))
+    #expect(pruned.decision(for: "c") == .onList(since: old))
+    #expect(DecisionStore.empty.settingKept(["d"], at: now).expiringKeeps(now: now, calendar: cal).decision(for: "d") != nil)
+}

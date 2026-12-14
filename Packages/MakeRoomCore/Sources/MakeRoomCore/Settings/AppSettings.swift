@@ -22,6 +22,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var hasSeenFirstAddMessage = false
     /// How many decks have shown the swipe hint (`SwipeHint`).
     public var swipeHintsShown = 0
+    /// The deck to open next time; nil on first launch.
+    public var lastDeck: SavedDeck? = nil
 
     public static let planTiers: [Int64] = [
         50_000_000_000, 200_000_000_000, 2_000_000_000_000, 6_000_000_000_000, 12_000_000_000_000,
@@ -41,6 +43,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
             .compactMap(\.value)
         hasSeenFirstAddMessage = try c.decodeIfPresent(Bool.self, forKey: .hasSeenFirstAddMessage) ?? false
         swipeHintsShown = try c.decodeIfPresent(Int.self, forKey: .swipeHintsShown) ?? 0
+        lastDeck = (try? c.decodeIfPresent(SavedDeck.self, forKey: .lastDeck)) ?? nil
     }
 }
 

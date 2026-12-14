@@ -175,7 +175,9 @@ final class AppModel {
     func start() async {
         guard !started else { return }
         started = true
-        decisions = await load(decisionsStore, name: Self.decisionsName, fallback: .empty)
+        let loadedDecisions = await load(decisionsStore, name: Self.decisionsName, fallback: DecisionStore.empty)
+        decisions = loadedDecisions.expiringKeeps(now: now(), calendar: .current)
+        if decisions != loadedDecisions { scheduleSave() }
         log = await load(logStore, name: Self.deletionsName, fallback: .empty)
         settings = await load(settingsStore, name: Self.settingsName, fallback: AppSettings())
         storesLoaded = true

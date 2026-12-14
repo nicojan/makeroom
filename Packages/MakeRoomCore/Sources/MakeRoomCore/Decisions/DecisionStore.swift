@@ -34,6 +34,17 @@ public struct DecisionStore: Codable, Equatable, Sendable {
         return DecisionStore(entries: copy)
     }
 
+    /// How long a keep lasts before the photo comes back into decks.
+    public static let keepLifetimeDays = 365
+
+    /// Drops keeps made on or before a year ago; delete-list entries are never touched.
+    public func expiringKeeps(now: Date, calendar: Calendar) -> DecisionStore {
+        guard let cutoff = calendar.date(byAdding: .day, value: -Self.keepLifetimeDays, to: now) else { return self }
+        return DecisionStore(entries: entries.filter { _, decision in
+            if case .kept(let since) = decision { since > cutoff } else { true }
+        })
+    }
+
     public func pruned(existing: Set<String>) -> DecisionStore {
         DecisionStore(entries: entries.filter { existing.contains($0.key) })
     }
