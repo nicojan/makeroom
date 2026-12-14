@@ -87,9 +87,12 @@ struct YourSpaceSheet: View {
 
     private func rowLabel(_ title: LocalizedStringKey, systemImage: String, detail: String?) -> some View {
         HStack(spacing: 12) {
+            // Stops growing at the largest standard size: in its 28 pt column, the gear at the largest accessibility
+            // size ran into "Settings" and out to the row's edge. Decorative; the words say what the row is.
             Image(systemName: systemImage)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.tint)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(width: 28)
                 .accessibilityHidden(true)
             Text(title).font(.body).frame(maxWidth: .infinity, alignment: .leading)

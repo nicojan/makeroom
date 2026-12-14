@@ -122,6 +122,7 @@ struct DeckTiles: View {
     let onPick: (SavedDeck) -> Void
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .title3) private var disc: CGFloat = 40
 
     private struct Tile: Identifiable {
@@ -155,25 +156,45 @@ struct DeckTiles: View {
 
     private func label(_ tile: Tile) -> some View {
         let hue = DeckStyle.hue(tile.deck)
-        let isCurrent = tile.deck == current
-        return HStack(spacing: 14) {
-            DeckIconDisc(deck: tile.deck, size: DeckIconDisc.cappedSize(disc))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(tile.title).font(.title3.bold()).foregroundStyle(.primary)
-                // `.primary` too: the secondary grey on the light tint measured 3.0 to 3.2 to 1, under 4.5.
-                Text(tile.detail).font(.subheadline).foregroundStyle(.primary)
+        return Group {
+            // At the accessibility sizes the icon and the mark sit above the words, which then have the tile's whole
+            // width: beside them, an iPhone SE at the largest size broke the title as "Big- / gest / first".
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack { disc(tile); Spacer(); mark(tile) }
+                    words(tile)
+                }
+            } else {
+                HStack(spacing: 14) { disc(tile); words(tile); mark(tile) }
             }
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: isCurrent ? "checkmark" : "chevron.right")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(isCurrent ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
-                .accessibilityHidden(true)
         }
         .padding(.vertical, 12).padding(.horizontal, 16)
         .frame(minHeight: 72)
         .background(hue.opacity(DeckStyle.tintOpacity(scheme)), in: RoundedRectangle(cornerRadius: 16))
         .contentShape(RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func disc(_ tile: Tile) -> some View {
+        DeckIconDisc(deck: tile.deck, size: DeckIconDisc.cappedSize(disc))
+    }
+
+    private func words(_ tile: Tile) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(tile.title).font(.title3.bold()).foregroundStyle(.primary)
+            // `.primary` too: the secondary grey on the light tint measured 3.0 to 3.2 to 1, under 4.5.
+            Text(tile.detail).font(.subheadline).foregroundStyle(.primary)
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// A checkmark on the deck in use, a chevron on the others.
+    private func mark(_ tile: Tile) -> some View {
+        let isCurrent = tile.deck == current
+        return Image(systemName: isCurrent ? "checkmark" : "chevron.right")
+            .font(.body.weight(.semibold))
+            .foregroundStyle(isCurrent ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+            .accessibilityHidden(true)
     }
 }
 
