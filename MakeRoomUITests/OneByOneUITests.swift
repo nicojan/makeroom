@@ -200,8 +200,13 @@ final class OneByOneUITests: XCTestCase {
         let skip = SeededLaunch.button(app, AXID.deckSkip).frame
         XCTAssertLessThanOrEqual(card.maxY, skip.minY + 0.5, "\(name): the card ends above Not sure, skip (\(card) vs \(skip))")
         let note = SeededLaunch.any(app, AXID.deckNote).frame
-        // Above the card when the deck scrolls; over the top of the picture when it is pinned (Ruling 64).
-        XCTAssertLessThan(note.maxY, card.midY, "\(name): the note is above the card or over its top half")
+        // Above the card when the deck scrolls; over the foot of the picture when it is pinned, so the card keeps its
+        // size (Ruling 64) and the goose standing on the picture's top-right corner stays in view (Ruling 78).
+        if note.maxY > card.minY + 0.5 {
+            XCTAssertLessThanOrEqual(note.maxY, card.maxY + 0.5, "\(name): the note is over the card (\(note) vs \(card))")
+            XCTAssertGreaterThanOrEqual(note.minY, card.minY + card.height * 0.25,
+                                        "\(name): the note leaves the top of the picture to the goose (\(note) vs \(card))")
+        }
         // Nothing pushed off the top: a pinned layout that does not fit shoves the header out of the screen.
         let close = SeededLaunch.button(app, AXID.deckClose)
         XCTAssertTrue(close.isHittable, "\(name): Close can be tapped")

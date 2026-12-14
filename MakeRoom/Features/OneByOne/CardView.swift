@@ -79,6 +79,7 @@ struct CardView: View {
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { photoSize = $0 }
                 .background(Color(.tertiarySystemFill), ignoresSafeAreaEdges: [])
                 .clipped()
+                .anchorPreference(key: CardPhotoBounds.self, value: .bounds) { $0 }
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2, perform: doubleTapped)
             details
@@ -363,6 +364,12 @@ struct CardView: View {
         zoomBase = next
         panBase = .zero
     }
+}
+
+/// Where the card's picture is, so the deck can float the first card's note over the foot of the picture.
+struct CardPhotoBounds: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
 }
 
 private func + (lhs: CGSize, rhs: CGSize) -> CGSize {

@@ -130,8 +130,24 @@ import Testing
         #expect(GooseMove.forReaction(.sweep) == .sweep)
     }
 
-    @Test func theSweepReallyReachesTheGround() {
-        #expect(GooseMove.sweep.pose(at: 0.18) == .sweep)
+    @Test func theSweepIsOneBigStrokeTowardsTheTrashCan() {
+        // Nico (Ruling 78): one big sweep, not a swish back and forth. The broom winds up behind, then swings forward
+        // (towards the trash can, down and to the goose's front) in one stroke, then only comes back to standing.
+        let move = GooseMove.sweep
+        let angles = stride(from: 0.0, through: move.duration, by: 0.01).map { move.pose(at: $0).broom }
+        let low = angles.firstIndex(of: angles.min()!)!
+        let high = angles.firstIndex(of: angles.max()!)!
+        #expect(angles[low] < GoosePose.stand.broom, "winds up behind first")
+        #expect(low < high)
+        #expect(angles[high] >= GoosePose.sweep.broom, "the stroke reaches the ground in front")
+        #expect(zip(angles[low...high], angles[low...high].dropFirst()).allSatisfy { $0 <= $1 + 1e-9 }, "one stroke forward")
+        #expect(zip(angles[high...], angles[high...].dropFirst()).allSatisfy { $0 >= $1 - 1e-9 }, "then straight back")
+        // The stroke lands while the card shrinks into the trash can (0.4 s).
+        #expect(Double(high) * 0.01 <= 0.4)
+        #expect(move.pose(at: Double(high) * 0.01).head <= GoosePose.sweep.head + 1e-9, "head down with it")
+    }
+
+    @Test func theFlickIsAFlick() {
         let middle = GooseMove.flick.pose(at: 0.05)
         #expect(middle.broom > 37 && middle.broom < 75)
     }

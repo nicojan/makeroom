@@ -239,18 +239,7 @@ struct DeckCover: View {
     private func pinned(_ deck: DeckModel) -> some View {
         VStack(spacing: 12) {
             if let card = deck.current {
-                cardView(deck, card, fills: true)
-                    // The first card's note floats over the top of the picture, so the first card is as tall as the
-                    // rest (above the card it took that room from the first card only). It gives way to the toast,
-                    // which floats in the same place.
-                    .overlay(alignment: .top) {
-                        if let note = deck.note, let overview = deck.overview, app.undo == nil {
-                            noteView(note, overview)
-                                .padding(12)
-                                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-                                .padding(12)
-                        }
-                    }
+                cardView(deck, card, fills: true, floatsNote: true)
                 if deck.phase == .failed { failedNote }
             }
         }
@@ -310,7 +299,7 @@ struct DeckCover: View {
         }
     }
 
-    private func cardView(_ deck: DeckModel, _ card: LibraryItem, fills: Bool) -> some View {
+    private func cardView(_ deck: DeckModel, _ card: LibraryItem, fills: Bool, floatsNote: Bool = false) -> some View {
         CardView(
             item: card, autoplay: autoplay, contributorsKnown: app.contributorsKnown,
             positionLabel: positionText(deck),
@@ -327,10 +316,32 @@ struct DeckCover: View {
             deleteTaps: deleteTaps,
             onSweep: cueSweep)
             .id(card.id)
+            .overlayPreferenceValue(CardPhotoBounds.self, alignment: .topLeading) { photo in
+                if floatsNote, let photo { floatingNote(deck, over: photo) }
+            }
             // The goose stands on the photo's top-right corner, drawn above the card. It sits outside the card's own
             // view, so it stays while the card is swiped away and the next one comes in under its feet, and outside
             // its identity, so it is the same goose from card to card. It takes no touches: a drag on it moves the card.
             .overlay { cardGoose }
+    }
+
+    /// A pinned deck's first card carries its note over the foot of the picture, so the first card is as tall as the
+    /// rest (above the card it took that room from the first card only) and the goose standing on the picture's top
+    /// corner stays in view (Ruling 78; over the top, the note hid the goose). Drawn under the goose. It gives way to
+    /// the toast, as it did when both floated at the top.
+    @ViewBuilder
+    private func floatingNote(_ deck: DeckModel, over photo: Anchor<CGRect>) -> some View {
+        if let note = deck.note, let overview = deck.overview, app.undo == nil {
+            GeometryReader { proxy in
+                let rect = proxy[photo]
+                noteView(note, overview)
+                    .padding(12)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    .padding(12)
+                    .frame(width: rect.width, height: rect.height, alignment: .bottom)
+                    .offset(x: rect.minX, y: rect.minY)
+            }
+        }
     }
 
     private func cueSweep() {

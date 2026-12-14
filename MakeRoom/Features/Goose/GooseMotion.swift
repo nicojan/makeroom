@@ -84,9 +84,11 @@ struct GooseMove: Equatable {
         key(0, 0, 37), key(0.1, -10, 75), key(0.2, -6, 22), key(0.35, 0, 37),
     ])
 
-    /// 0.7 s: head down, broom to the ground, a swish back and forth, and up again.
+    /// 0.7 s: one big stroke (Ruling 78). The broom winds up behind, then the head goes down and the broom swings
+    /// through to the ground in front, towards the Delete button's trash can, landing as the card shrinks into it
+    /// (0.4 s); a moment's hold, and up again.
     static let sweep = GooseMove(keys: [
-        key(0, 0, 37), key(0.18, -45, 155), key(0.3, -45, 130), key(0.42, -45, 168), key(0.52, -42, 150), key(0.7, 0, 37),
+        key(0, 0, 37), key(0.12, 6, 8), key(0.32, -48, 175), key(0.42, -46, 172), key(0.7, 0, 37),
     ])
 
     /// 0.45 s: a small, pleased hop.
