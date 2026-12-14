@@ -38,7 +38,7 @@ enum DeviceGuard {
         AXID.confirmMove, AXID.confirmCancel, AXID.deleteSmallerGroups, AXID.deleteBackToList, AXID.doneClose,
         AXID.openPhotos, AXID.previewDelete, AXID.previewKeep, AXID.previewRetry,
         AXID.deckDelete, AXID.deckKeep, AXID.deckSkip, AXID.deckUndo, AXID.deckWarningDelete, AXID.deckWarningKeep,
-        AXID.deckWarningDontAsk, AXID.deckSummaryCheck, AXID.deckSummaryKeepGoing, AXID.deckIncludeFavourites,
+        AXID.deckWarningDontAsk, AXID.deckSummaryCheck, AXID.deckCheckAndDelete, AXID.deckSummaryKeepGoing, AXID.deckIncludeFavourites,
         AXID.settingsClearList, AXID.settingsResetKept, AXID.settingsRescan, AXID.settingsRole,
         AXID.homeRoleQuestion, AXID.homePlan, AXID.undoButton,
         AXID.chooserBiggestFirst, AXID.chooserBiggestVideos, AXID.chooserSurprise, AXID.chooserSkipFavourites,

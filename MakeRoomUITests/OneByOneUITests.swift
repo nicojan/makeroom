@@ -42,8 +42,8 @@ final class OneByOneUITests: XCTestCase {
         SeededLaunch.deckDelete(app) { delete.tap() }
         XCTAssertEqual(listCount(app), 1)
         XCTAssertEqual(positionIndex(app), 2)
-        let tally = SeededLaunch.any(app, AXID.deckTally)
-        XCTAssertTrue(tally.label.hasPrefix("This deck: 1 on your delete list · "), tally.label)
+        let control = SeededLaunch.any(app, AXID.deckCheckAndDelete)
+        XCTAssertTrue(control.label.hasPrefix("Check and delete · 1 item · "), control.label)
         SeededLaunch.button(app, AXID.deckKeep).tap()
         XCTAssertEqual(positionIndex(app), 3)
         SeededLaunch.button(app, AXID.deckSkip).tap()
@@ -322,24 +322,74 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertEqual(positionIndex(app), 2)
     }
 
-    /// No Close: the summary comes at the deck's end, and its Check opens the delete list over the deck.
+    /// No Close: the end comes after the last card, names the deck, offers the other decks, and its Check and delete
+    /// opens the delete list over the deck.
     @MainActor
-    func testTheDeckEndsOnTheSummary() {
+    func testTheDecksEndOffersOtherDecks() {
         let (app, _) = openDeck()
         let total = SeededLaunch.position(SeededLaunch.any(app, AXID.deckPosition).label)?.count ?? 0
         XCTAssertGreaterThan(total, 1)
         XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
         SeededLaunch.deckDelete(app)
-        let summary = SeededLaunch.any(app, AXID.deckSummary)
-        for _ in 1..<total where !summary.exists {
+        let end = SeededLaunch.any(app, AXID.deckEnd)
+        for _ in 1..<total where !end.exists {
             SeededLaunch.button(app, AXID.deckKeep).tap()
         }
-        XCTAssertTrue(summary.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Looked at \(total) items"].exists)
-        XCTAssertTrue(app.staticTexts["1 on your delete list"].exists)
+        XCTAssertTrue(end.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["You've seen everything in Biggest first"].exists)
+        XCTAssertTrue(SeededLaunch.any(app, AXID.chooserSurprise).exists, "the other decks start from here")
+        XCTAssertTrue(SeededLaunch.any(app, AXID.chooserBiggestVideos).exists)
         XCTAssertFalse(SeededLaunch.button(app, AXID.deckSummaryKeepGoing).exists, "nothing left to go back to")
         XCTAssertTrue(SeededLaunch.button(app, AXID.deckMenu).isHittable, "the header stays, with its way to other decks")
-        SeededLaunch.button(app, AXID.deckSummaryCheck).tap()
+        let check = SeededLaunch.button(app, AXID.deckCheckAndDelete)
+        XCTAssertTrue(check.exists, "something is on the list, so Check and delete is here too")
+        XCTAssertTrue(check.label.hasPrefix("Check and delete · 1 item · "), check.label)
+        XCTAssertGreaterThanOrEqual(SeededLaunch.drawnHeight(check), 44)
+        check.tap()
+        XCTAssertTrue(SeededLaunch.any(app, AXID.deleteCheck).waitForExistence(timeout: 10), "the delete list opens")
+    }
+
+    /// Picking another deck from the end starts it in place.
+    @MainActor
+    func testPickingADeckAtTheEndStartsIt() {
+        let (app, _) = openDeck()
+        let total = SeededLaunch.position(SeededLaunch.any(app, AXID.deckPosition).label)?.count ?? 0
+        let end = SeededLaunch.any(app, AXID.deckEnd)
+        for _ in 0..<total where !end.exists {
+            XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckKeep)))
+            SeededLaunch.button(app, AXID.deckKeep).tap()
+        }
+        XCTAssertTrue(end.waitForExistence(timeout: 5))
+        XCTAssertFalse(SeededLaunch.any(app, AXID.deckCheckAndDelete).exists, "nothing on the list, nothing to check")
+        SeededLaunch.any(app, AXID.chooserSurprise).tap()
+        // Everything was kept, and a kept item is out of every deck, so the new deck may have no cards: it is the deck
+        // that changed, in place, and the end is gone.
+        XCTAssertTrue(end.waitForNonExistence(timeout: 15), "the end gives way to the deck picked")
+        let chooser = SeededLaunch.button(app, AXID.deckChooser)
+        XCTAssertTrue(chooser.label.contains("Surprise me"), chooser.label)
+    }
+
+    /// The delete control takes the old tally's place and keeps its room while the list is empty, so Delete and Keep
+    /// never move (Ruling 62).
+    @MainActor
+    func testCheckAndDeleteAppearsInPlaceOfTheTallyAndMovesNothing() {
+        let (app, _) = openDeck()
+        let delete = SeededLaunch.button(app, AXID.deckDelete)
+        let keep = SeededLaunch.button(app, AXID.deckKeep)
+        XCTAssertTrue(SeededLaunch.waitEnabled(delete))
+        let deleteFrame = delete.frame
+        let keepFrame = keep.frame
+        let control = SeededLaunch.any(app, AXID.deckCheckAndDelete)
+        XCTAssertFalse(control.exists, "nothing on the list, no control")
+        SeededLaunch.deckDelete(app) { delete.tap() }
+        XCTAssertTrue(control.waitForExistence(timeout: 5))
+        XCTAssertTrue(control.label.contains("1 item"), control.label)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(SeededLaunch.button(app, AXID.deckDelete).frame, deleteFrame, "Delete moved")
+        XCTAssertEqual(SeededLaunch.button(app, AXID.deckKeep).frame, keepFrame, "Keep moved")
+        XCTAssertGreaterThanOrEqual(SeededLaunch.drawnHeight(SeededLaunch.button(app, AXID.deckCheckAndDelete)), 44)
+        XCTAssertLessThan(control.frame.maxY, deleteFrame.minY, "above the buttons")
+        SeededLaunch.button(app, AXID.deckCheckAndDelete).tap()
         XCTAssertTrue(SeededLaunch.any(app, AXID.deleteCheck).waitForExistence(timeout: 10), "the delete list opens")
     }
 
@@ -426,8 +476,8 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertTrue(SeededLaunch.any(app, AXID.deckScreen).waitForExistence(timeout: 5))
         XCTAssertEqual(positionIndex(app), 2)
         XCTAssertEqual(listCount(app), 1)
-        let tally = SeededLaunch.any(app, AXID.deckTally)
-        XCTAssertTrue(tally.label.hasPrefix("This deck: 1 on your delete list · "), tally.label)
+        let control = SeededLaunch.any(app, AXID.deckCheckAndDelete)
+        XCTAssertTrue(control.label.hasPrefix("Check and delete · 1 item · "), control.label)
     }
 
     /// Biggest videos is Biggest first with Videos only: the seeded library's 3 videos, and the header says so.

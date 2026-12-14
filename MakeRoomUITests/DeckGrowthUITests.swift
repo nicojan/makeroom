@@ -39,10 +39,11 @@ final class DeckGrowthUITests: XCTestCase {
         return app
     }
 
-    /// The first "N of M" the deck shows, once a card is on screen.
+    /// The first "N of M" the deck shows, once a card is on screen. Read from the card's spoken label ("Biggest first · 1 of
+    /// 3. …"): while the first scan runs the header's caption says "Still finding your biggest items…" instead of a count.
     @MainActor
     private func firstPosition(_ app: XCUIApplication) -> (index: Int, count: Int)? {
-        let label = SeededLaunch.any(app, AXID.deckPosition)
+        let label = SeededLaunch.any(app, AXID.deckCard)
         let deadline = Date().addingTimeInterval(20)
         while Date() < deadline {
             if label.exists, let position = SeededLaunch.position(label.label) { return position }
@@ -56,7 +57,7 @@ final class DeckGrowthUITests: XCTestCase {
     /// `cardTop`: where the card must stay on every poll while the deck grows.
     @MainActor
     private func wholePosition(_ app: XCUIApplication, cardTop: CGFloat) -> (index: Int, count: Int)? {
-        let label = SeededLaunch.any(app, AXID.deckPosition)
+        let label = SeededLaunch.any(app, AXID.deckCard)
         let card = SeededLaunch.any(app, AXID.deckCard)
         var last: (index: Int, count: Int)?
         var stableSince = Date()
@@ -114,7 +115,7 @@ final class DeckGrowthUITests: XCTestCase {
         }
         XCTAssertTrue(delete.isHittable)
         SeededLaunch.deckDelete(app) { delete.tap() }
-        XCTAssertEqual(SeededLaunch.position(SeededLaunch.any(app, AXID.deckPosition).label)?.index, 2)
+        XCTAssertEqual(SeededLaunch.position(SeededLaunch.any(app, AXID.deckCard).label)?.index, 2)
     }
 
     @MainActor
@@ -217,7 +218,7 @@ final class DeckGrowthUITests: XCTestCase {
         let skip = SeededLaunch.button(app, AXID.deckSkip)
         for place in 2...whole.count {
             skip.tap()
-            let label = SeededLaunch.any(app, AXID.deckPosition).label
+            let label = SeededLaunch.any(app, AXID.deckCard).label
             XCTAssertEqual(SeededLaunch.position(label)?.index, place, label)
             guard let size = Self.bytes(card.label) else { return XCTFail("no size in \(card.label)") }
             later.append(size)

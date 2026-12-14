@@ -131,16 +131,42 @@ final class ShellUITests: XCTestCase {
         XCTAssertTrue(waitForLabel(remembered, containing: "Surprise me", timeout: 30), remembered.label)
     }
 
+    /// Even in a scrolling deck (the largest text sizes) the delete list is reached from the deck's own control, not
+    /// from a bar.
     @MainActor
-    func testDeleteBarAppearsAfterAddingInAScrollingDeck() {
-        // The delete bar keeps its old rules on the deck screen until it gives way to the deck's own control: hidden
-        // in a pinned deck (Ruling 62), shown in a scrolling one (the largest text sizes).
+    func testCheckAndDeleteShowsInAScrollingDeckAndNoBarDoes() {
         let app = launch(extra: ["-uitest-add-largest", "1", "-UIPreferredContentSizeCategoryName",
                                  "UICTContentSizeCategoryAccessibilityXL"])
         XCTAssertTrue(SeededLaunch.any(app, AXID.deckScreen).waitForExistence(timeout: 30), "on the deck")
-        let summary = app.staticTexts[AXID.deleteBarSummary]
-        XCTAssertTrue(summary.waitForExistence(timeout: 60))
-        XCTAssertTrue(summary.label.hasPrefix("Delete list: 1 item "), summary.label)
-        XCTAssertEqual(app.buttons[AXID.deleteBarOpen].label, "Check and delete")
+        let control = app.buttons[AXID.deckCheckAndDelete]
+        XCTAssertTrue(control.waitForExistence(timeout: 60))
+        XCTAssertTrue(control.label.hasPrefix("Check and delete · 1 item · "), control.label)
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: AXID.deleteBar).firstMatch.exists,
+                       "the deck shows no delete bar")
+    }
+
+    /// While the first scan runs the caption says so, and when it ends the count takes its place without moving the
+    /// header (Ruling 61). `-uitest-paced-scan` slows the seeded scan down.
+    @MainActor
+    func testScanCaption() {
+        let app = launch(extra: ["-uitest-paced-scan", "1.5"])
+        let caption = SeededLaunch.any(app, AXID.deckPosition)
+        let marker = SeededLaunch.any(app, AXID.debugLibrary)
+        XCTAssertTrue(caption.waitForExistence(timeout: 15))
+        XCTAssertTrue(marker.label.hasSuffix("scanning"), "the scan is still running")
+        XCTAssertEqual(caption.label, "Still finding your biggest items…")
+        let menu = app.buttons[AXID.deckMenu]
+        let chooser = app.buttons[AXID.deckChooser]
+        let undo = app.buttons[AXID.deckUndo]
+        let before = [menu.frame, chooser.frame, undo.frame]
+        let captionBefore = caption.frame
+        let deadline = Date().addingTimeInterval(120)
+        while Date() < deadline, SeededLaunch.position(caption.label) == nil { Thread.sleep(forTimeInterval: 0.5) }
+        XCTAssertNotNil(SeededLaunch.position(caption.label), "the count replaces the caption: \(caption.label)")
+        XCTAssertTrue(marker.label.hasSuffix("done"), "and only once the scan is over: \(marker.label)")
+        XCTAssertEqual([menu.frame, chooser.frame, undo.frame], before, "the header did not move")
+        // The words differ in length, so the caption's own frame does; it stays centred on the same line.
+        XCTAssertEqual(caption.frame.midX, captionBefore.midX, accuracy: 1)
+        XCTAssertEqual(caption.frame.minY, captionBefore.minY, accuracy: 0.5)
     }
 }

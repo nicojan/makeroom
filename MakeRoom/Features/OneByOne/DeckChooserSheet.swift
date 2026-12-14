@@ -108,6 +108,8 @@ struct DeckChooserSheet: View {
 /// at the end of a deck. `current` gets a checkmark, so the deck in use is plain to see.
 struct DeckTiles: View {
     var current: SavedDeck?
+    /// A deck left out, as at the end of that deck.
+    var hiding: SavedDeck?
     let onPick: (SavedDeck) -> Void
 
     private struct Tile: Identifiable {
@@ -127,9 +129,11 @@ struct DeckTiles: View {
              systemImage: "shuffle", id: AXID.chooserSurprise),
     ]
 
+    private var shown: [Tile] { hiding == nil ? Self.tiles : Self.tiles.filter { $0.deck != hiding } }
+
     var body: some View {
         VStack(spacing: 12) {
-            ForEach(Self.tiles) { tile in
+            ForEach(shown) { tile in
                 Button { onPick(tile.deck) } label: { label(tile) }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(tile.deck == current ? .isSelected : [])

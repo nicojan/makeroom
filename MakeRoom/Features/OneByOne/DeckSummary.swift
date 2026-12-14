@@ -1,15 +1,43 @@
 import MakeRoomCore
 import SwiftUI
 
-/// Where closing or finishing a deck lands: what was looked at and what is on the delete list, then two clear ways on.
+/// The words of the swipe-first deck that depend on state, kept apart from the views so they can be tested.
+enum DeckCopy {
+    /// In the header's caption in place of "3 of 15" while the first scan still looks for the biggest items.
+    static var findingCaption: String { String(localized: "Still finding your biggest items…") }
+
+    /// Biggest first and Biggest videos only: the decks the first scan feeds. Others keep their count.
+    static func showsFindingCaption(_ launch: DeckLaunch, hasFullItemSet: Bool) -> Bool {
+        !hasFullItemSet && launch.kind == .biggestFirst
+    }
+
+    /// The delete control: "Check and delete · 12 items · 4.2 GB". With no known size at all "0 KB" would read as a
+    /// real total, so the size says it is unknown.
+    static func checkAndDelete(count: Int, bytes: Int64, unknownSize: Int) -> String {
+        if bytes == 0 && unknownSize > 0 { return String(localized: "Check and delete · \(count) items · size unknown") }
+        return String(localized: "Check and delete · \(count) items · \(ByteFormat.string(bytes))")
+    }
+
+    static func endLine(deckName: String) -> String { String(localized: "You've seen everything in \(deckName)") }
+}
+
+/// Where finishing a deck lands (and the reminder at each milestone of items put on the list): what the deck was, then
+/// the way to the delete list and the other decks to start. The deck is the app, so the way on is always here.
 struct DeckSummary: View {
-    let looked: Int
+    let deckName: String
+    /// The whole delete list, which "Check and delete" opens.
+    let listed: Tally
+    let unknownSizes: Int
+    /// What this deck added, for the reminder.
     let added: Tally
     /// The reminder at each milestone of items put on the list (`DeckReminder`), instead of the end-of-deck look.
     var isReminder = false
     let canKeepGoing: Bool
+    /// The deck that just ended, so its own tile is left out of the others.
+    var current: SavedDeck?
     let onCheck: () -> Void
     let onKeepGoing: () -> Void
+    let onPick: (SavedDeck) -> Void
 
     var body: some View {
         // Centred when it fits; scrolls when it does not, instead of cutting lines short ("0 on your del…" at the
@@ -28,20 +56,60 @@ struct DeckSummary: View {
         VStack(spacing: 24) {
             // A small, pleased hop: never sad, whatever was kept or put on the list (the goose design).
             if goose { GooseView(height: 72, hopsOnAppear: true) }
-            if isReminder { reminderText } else { endText }
-            // With nothing put on the list in this deck, going on is the likely next step, so it leads (Ruling 63).
-            let keepGoingLeads = canKeepGoing && added.count == 0 && !isReminder
+            if isReminder { reminder } else { ending }
+        }
+        .padding(24)
+    }
+
+    private var reminder: some View {
+        VStack(spacing: 24) {
+            reminderText
             VStack(spacing: 12) {
-                if keepGoingLeads { keepGoingButton(prominent: true) }
                 Button(action: onCheck) {
                     Text("Check your delete list").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
                 }
-                .buttonStyle(ProminenceStyle(prominent: !keepGoingLeads))
+                .buttonStyle(ProminenceStyle(prominent: true))
                 .accessibilityIdentifier(AXID.deckSummaryCheck)
-                if canKeepGoing && !keepGoingLeads { keepGoingButton(prominent: false) }
+                if canKeepGoing { keepGoingButton(prominent: false) }
             }
         }
-        .padding(24)
+    }
+
+    private var ending: some View {
+        // With nothing on the list, going on (when there is somewhere to go back to) is the likely next step, so it
+        // leads (Ruling 63).
+        let keepGoingLeads = canKeepGoing && listed.count == 0
+        return VStack(spacing: 24) {
+            Text(DeckCopy.endLine(deckName: deckName))
+                .font(.title.bold())
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 12) {
+                if keepGoingLeads { keepGoingButton(prominent: true) }
+                if listed.count > 0 { checkAndDeleteButton }
+                if canKeepGoing && !keepGoingLeads { keepGoingButton(prominent: false) }
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Choose what to look at").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                DeckTiles(current: nil, hiding: current, onPick: onPick)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(AXID.deckEnd)
+    }
+
+    private var checkAndDeleteButton: some View {
+        Button(action: onCheck) {
+            Label {
+                Text(verbatim: DeckCopy.checkAndDelete(count: listed.count, bytes: listed.bytes, unknownSize: unknownSizes))
+            } icon: {
+                Image(systemName: "trash").accessibilityHidden(true)
+            }
+            .font(.title3.bold())
+            .frame(maxWidth: .infinity, minHeight: 56)
+        }
+        .buttonStyle(.bordered).tint(.red).foregroundStyle(.primary)
+        .accessibilityIdentifier(AXID.deckCheckAndDelete)
     }
 
     private func keepGoingButton(prominent: Bool) -> some View {
@@ -50,17 +118,6 @@ struct DeckSummary: View {
         }
         .buttonStyle(ProminenceStyle(prominent: prominent))
         .accessibilityIdentifier(AXID.deckSummaryKeepGoing)
-    }
-
-    private var endText: some View {
-        VStack(spacing: 8) {
-            Text("Looked at \(looked) items").font(.title.bold())
-            Text("\(added.count) on your delete list").font(.title3)
-            // "0 KB" under "0 on your delete list" says nothing new.
-            if added.count > 0 { Text(ByteFormat.string(added.bytes)).font(.title3).foregroundStyle(.secondary) }
-        }
-        .multilineTextAlignment(.center)
-        .accessibilityElement(children: .contain)
     }
 
     private var reminderText: some View {

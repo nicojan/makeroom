@@ -39,11 +39,10 @@ struct MainDeckScreen: View {
         .environment(\.showsScanBanner, false)
         // No tab bar under the deck, so the stack's backing runs on to the screen's bottom edge (Ruling 70).
         .environment(\.shellAboveTabBar, false)
-        // With Delete and Keep pinned to the bottom, the delete bar arriving after the first Delete would lift them
-        // under the person's finger, and a quick second tap would land on "Check and delete". In a pinned deck the
-        // list is reached from the reminder, the summary at the deck's end and the "all on your list" screen, and the deck
-        // shows the toast itself, over the card (Ruling 62). A scrolling deck keeps both as before.
-        .environment(\.showsDeleteBar, !pinnedLayout)
+        // The deck has no delete bar: "Check and delete" sits under the card in the old tally line's place, with its
+        // room kept while the list is empty, so nothing moves under the person's finger (Ruling 62). A pinned deck
+        // shows the toast itself, over the card.
+        .environment(\.showsDeleteBar, false)
         .environment(\.showsToast, !pinnedLayout)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height = $0 }
         .accessibilityIdentifier(AXID.deckScreen)
@@ -122,9 +121,11 @@ struct MainDeckScreen: View {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .summary:
                     DeckSummary(
-                        looked: deck.looked, added: deck.addedThisDeck, isReminder: deck.summaryKind == .reminder,
-                        canKeepGoing: deck.canKeepGoing,
-                        onCheck: { showingList = true }, onKeepGoing: deck.keepGoing)
+                        deckName: DeckTitle.text(deck.launch), listed: app.deleteListTally,
+                        unknownSizes: DeleteListHeader.unknownSizes(in: app.deleteList),
+                        added: deck.addedThisDeck, isReminder: deck.summaryKind == .reminder,
+                        canKeepGoing: deck.canKeepGoing, current: app.currentSavedDeck,
+                        onCheck: { showingList = true }, onKeepGoing: deck.keepGoing, onPick: app.chooseDeck)
                 case .playing:
                     if let reason = deck.emptyReason { empty(reason) } else { playing(deck) }
                 }
@@ -226,17 +227,25 @@ struct MainDeckScreen: View {
                 // A deck that grows changes its count every second. Taking the room of a long count keeps the header
                 // from switching between its layouts under the person's finger, then or later.
                 Text("\(99_999) of \(99_999)").hidden().accessibilityHidden(true)
+                // The same for the caption the count replaces while the first scan runs: the header is as wide before
+                // the scan ends as after, so nothing in it moves when the count arrives.
+                if DeckCopy.showsFindingCaption(deck.launch, hasFullItemSet: false) {
+                    Text(verbatim: DeckCopy.findingCaption).hidden().accessibilityHidden(true)
+                }
                 Text(countText(deck)).accessibilityIdentifier(AXID.deckPosition)
             }
+            .lineLimit(1)
+            .fixedSize()
             .font(.caption)
             .foregroundStyle(.secondary)
         }
         .multilineTextAlignment(.center)
     }
 
-    /// "3 of 15" under the deck's name; nothing yet while the deck has no cards (the first-run deck before the
-    /// scan's first batch).
+    /// "3 of 15" under the deck's name; while the first scan still looks for the biggest items, that says so instead;
+    /// nothing while another deck has no cards.
     private func countText(_ deck: DeckModel) -> String {
+        if DeckCopy.showsFindingCaption(deck.launch, hasFullItemSet: app.hasFullItemSet) { return DeckCopy.findingCaption }
         guard deck.count > 0 else { return "" }
         return String(localized: "\(place(deck)) of \(deck.count)")
     }
@@ -324,7 +333,7 @@ struct MainDeckScreen: View {
                             biggerButton(card, icon: false)
                             biggerButton(card, icon: false, wraps: true)
                         }
-                        tally(deck)
+                        deleteControl()
                     }
                 }
             }
@@ -407,7 +416,7 @@ struct MainDeckScreen: View {
     /// The pinned buttons: the tally, the two quieter choices, then Delete and Keep lowest, nearest the thumb.
     private func bottomBar(_ deck: DeckModel, _ card: LibraryItem) -> some View {
         VStack(spacing: 10) {
-            tally(deck)
+            deleteControl()
             // Whole words only ("Not sure, s…" on an iPhone SE): side by side with icons, then without, then stacked.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) { skipButton(deck, card); biggerButton(card) }
@@ -465,19 +474,34 @@ struct MainDeckScreen: View {
         }
     }
 
-    private func tally(_ deck: DeckModel) -> some View {
-        ZStack {
-            // Takes the room of a long tally, so a count that gains a digit cannot wrap the line and lift "Not sure,
-            // skip" and "See it bigger" under the person's finger.
-            Text("This deck: \(9_999) on your delete list · \(ByteFormat.string(999_900_000_000))")
-                .hidden()
-                .accessibilityHidden(true)
-            Text("This deck: \(deck.addedThisDeck.count) on your delete list · \(ByteFormat.string(deck.addedThisDeck.bytes))")
-                .accessibilityIdentifier(AXID.deckTally)
+    /// "Check and delete · 12 items · 4.2 GB", under the card where the tally line was, once something is on the list.
+    /// An invisible copy of its longest form always holds the room, so Delete and Keep never move when it comes or
+    /// goes (Ruling 62).
+    private func deleteControl() -> some View {
+        let listed = app.deleteListTally
+        return deleteControlLabel(DeckCopy.checkAndDelete(count: 9_999, bytes: 999_900_000_000_000, unknownSize: 0))
+            .hidden()
+            .accessibilityHidden(true)
+            .overlay {
+                if !app.deleteList.isEmpty {
+                    let text = DeckCopy.checkAndDelete(
+                        count: listed.count, bytes: listed.bytes, unknownSize: DeleteListHeader.unknownSizes(in: app.deleteList))
+                    Button { showingList = true } label: { deleteControlLabel(text).frame(maxHeight: .infinity) }
+                        .buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.red).foregroundStyle(.primary)
+                        .accessibilityLabel(Text(verbatim: text))
+                        .accessibilityIdentifier(AXID.deckCheckAndDelete)
+                }
+            }
+    }
+
+    private func deleteControlLabel(_ text: String) -> some View {
+        Label {
+            Text(verbatim: text).multilineTextAlignment(.center)
+        } icon: {
+            Image(systemName: "trash").accessibilityHidden(true)
         }
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-        .multilineTextAlignment(.center)
+        .font(.subheadline.weight(.semibold))
+        .frame(maxWidth: .infinity, minHeight: 44)
     }
 
     private func deleteButton(_ deck: DeckModel, _ card: LibraryItem, _ loaded: Bool) -> some View {
@@ -548,6 +572,7 @@ struct MainDeckScreen: View {
                 Button { showingChooser = true } label: {
                     Text("Choose what to look at").font(.body.weight(.semibold)).frame(minHeight: 44)
                 }
+                .accessibilityIdentifier(AXID.deckChoose)
             }
         }
         .padding(24)

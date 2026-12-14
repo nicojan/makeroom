@@ -579,4 +579,34 @@ final class DeckModelTests: XCTestCase {
         XCTAssertLessThan(listing, 16)
         XCTAssertEqual(app.decisions.keptIDsNewestFirst.count, runs)
     }
+
+    // MARK: Swipe-first words
+
+    func test_checkAndDeleteControlSaysHowManyAndHowBig() {
+        XCTAssertEqual(DeckCopy.checkAndDelete(count: 1, bytes: 4_200_000_000, unknownSize: 0),
+                       "Check and delete · 1 item · 4.2\u{00A0}GB")
+        XCTAssertEqual(DeckCopy.checkAndDelete(count: 12, bytes: 4_200_000_000, unknownSize: 0),
+                       "Check and delete · 12 items · 4.2\u{00A0}GB")
+    }
+
+    func test_checkAndDeleteNeverShowsAZeroSizeWhenNoSizeIsKnown() {
+        XCTAssertEqual(DeckCopy.checkAndDelete(count: 2, bytes: 0, unknownSize: 2), "Check and delete · 2 items · size unknown")
+    }
+
+    func test_endLineNamesTheDeck() {
+        XCTAssertEqual(DeckCopy.endLine(deckName: "Biggest first"), "You've seen everything in Biggest first")
+    }
+
+    func test_captionReplacesTheCountOnlyForBiggestDecksWhileTheFirstScanRuns() {
+        let biggest = DeckLaunch(kind: .biggestFirst, options: DeckOptions())
+        var videosOnly = DeckOptions()
+        videosOnly.videosOnly = true
+        let videos = DeckLaunch(kind: .biggestFirst, options: videosOnly)
+        let surprise = DeckLaunch(kind: .surprise(seed: 1), options: DeckOptions())
+        XCTAssertTrue(DeckCopy.showsFindingCaption(biggest, hasFullItemSet: false))
+        XCTAssertTrue(DeckCopy.showsFindingCaption(videos, hasFullItemSet: false))
+        XCTAssertFalse(DeckCopy.showsFindingCaption(surprise, hasFullItemSet: false), "other decks keep the count")
+        XCTAssertFalse(DeckCopy.showsFindingCaption(biggest, hasFullItemSet: true), "the scan is over")
+        XCTAssertEqual(DeckCopy.findingCaption, "Still finding your biggest items…")
+    }
 }

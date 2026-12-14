@@ -100,6 +100,14 @@ final class AccessibilityUITests: XCTestCase {
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
             pulls += 1
         }
+        // The other way round: a tall card whose top has scrolled up under the navigation bar, so that only its foot
+        // shows. Bring its top back into view.
+        pulls = 0
+        while element.frame.minY < screen.height * 0.1, element.frame.height > screen.height * 0.15, pulls < 15 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+            pulls += 1
+        }
         let frame = element.frame
         let top = max(frame.minY, screen.height * 0.25)
         let bottom = min(frame.maxY, screen.height * 0.7)

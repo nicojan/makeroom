@@ -114,7 +114,12 @@ enum AXID {
     static let deckBigger = "deck.bigger"
     static let deckLoadFailed = "deck.loadFailed"
     static let deckNote = "deck.note"
-    static let deckTally = "deck.tally"
+    /// Under the card, in the old tally line's place: opens the delete list. Absent while the list is empty.
+    static let deckCheckAndDelete = "deck.checkAndDelete"
+    /// The end-of-deck screen (the reminder is `deckReminder`).
+    static let deckEnd = "deck.end"
+    /// "Choose what to look at" on the empty screens.
+    static let deckChoose = "deck.choose"
     static let deckEmpty = "deck.empty"
     static let deckIncludeFavourites = "deck.includeFavourites"
     static let deckSummary = "deck.summary"

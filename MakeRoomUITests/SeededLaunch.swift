@@ -111,14 +111,14 @@ enum SeededLaunch {
 
     static func listSummary(_ app: XCUIApplication) -> XCUIElement { app.staticTexts.matching(identifier: "deleteBar.summary").firstMatch }
 
-    /// How many items the open deck has put on the delete list, from the deck's own tally ("This deck: 3 on your delete
-    /// list · 9.1 MB"); nil for none, or when no deck is open. A deck with Delete and Keep pinned at the bottom shows
-    /// no delete bar (Ruling 62): a `listSummary` found then belongs to the screen under the deck.
+    /// How many items are on the delete list, from the deck's "Check and delete · 3 items · 9.1 MB" control; nil for
+    /// none, or when no deck is open. A deck with Delete and Keep pinned at the bottom shows no delete bar (Ruling 62):
+    /// a `listSummary` found then belongs to the screen under the deck.
     static func deckAdded(_ app: XCUIApplication) -> Int? {
-        let tally = any(app, AXID.deckScreen).descendants(matching: .any).matching(identifier: AXID.deckTally).firstMatch
-        guard tally.exists,
-              let range = tally.label.range(of: #"(?<=This deck: )\d+"#, options: .regularExpression),
-              let count = Int(tally.label[range]), count > 0 else { return nil }
+        let control = any(app, AXID.deckScreen).descendants(matching: .any).matching(identifier: AXID.deckCheckAndDelete).firstMatch
+        guard control.exists,
+              let range = control.label.range(of: #"(?<=Check and delete · )\d+"#, options: .regularExpression),
+              let count = Int(control.label[range]), count > 0 else { return nil }
         return count
     }
 

@@ -20,12 +20,9 @@ enum GooseReaction: Equatable {
     }
 }
 
-/// How big the goose stands in its two homes (Nico's picks in the v3 mockup, 2026-12-12).
+/// How big the goose stands on the deck's card (Nico's pick in the v3 mockup, 2026-12-12; the delete bar's goose retired
+/// with swipe first).
 enum GooseSize {
-    /// The goose at the delete bar's right end: taller than the bar, drawn over it and its button.
-    static let onBar: CGFloat = 160
-    /// How far the bar's goose hangs past the bar's right edge.
-    static let barOverhang: CGFloat = 10
     /// The deck's goose, standing on the photo's top-right corner.
     static let onCardLargest: CGFloat = 160
 
@@ -40,8 +37,8 @@ enum GooseSize {
 struct GooseCue: Equatable {
     let id: Int
     let reaction: GooseReaction
-    /// When the list changed. A goose that appears with the change (the delete bar arrives with the list's first
-    /// item) still plays a cue this fresh; an old one it never replays.
+    /// When the list changed. A goose that appears with the change still plays a cue this fresh; an old one it never
+    /// replays.
     var at = Date()
 
     static let freshFor: TimeInterval = 0.5
