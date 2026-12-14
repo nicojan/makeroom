@@ -27,6 +27,8 @@ struct MainDeckScreen: View {
     @State private var deleteTaps = 0
     /// The card fades in when another deck takes the screen (not with Reduce Motion).
     @State private var cardOpacity = 1.0
+    /// A pinned card's size, for how far the goose standing on it reaches down (the toast floats under it).
+    @State private var pinnedCardSize: CGSize?
 
     var body: some View {
         NavigationStack {
@@ -138,7 +140,7 @@ struct MainDeckScreen: View {
                 }
             }
             .opacity(DeckFade.opacity(stage: deck.stage, fade: cardOpacity))
-            .overlay(alignment: .top) { if pinnedLayout { deckToast } }
+            .overlay(alignment: .top) { if pinnedLayout { deckToast.padding(.top, toastDrop(deck)) } }
         }
         // The goose on the photo sweeps on every Delete, small or big. A swiped or tapped Delete cues it as the card
         // starts into the trash can (`onSweep`); a Delete from elsewhere ("See it bigger", the shared warning) cues
@@ -311,6 +313,7 @@ struct MainDeckScreen: View {
         VStack(spacing: 12) {
             if let card = deck.current {
                 cardView(deck, card, fills: true, floatsNote: true)
+                    .onGeometryChange(for: CGSize.self, of: { $0.size }) { pinnedCardSize = $0 }
                 if deck.phase == .failed { failedNote }
             }
         }
@@ -326,6 +329,14 @@ struct MainDeckScreen: View {
     /// summary). It floats under the header, over the top of the picture, so it moves nothing when it comes and goes
     /// and leaves the card's size line in view. Only the toast animates, never the card under it.
     private var deckToast: some View { TopToast() }
+
+    /// Over a card, the toast floats below the goose standing on the picture's top corner: over the top it hid the
+    /// goose, and its sweep with the Delete that brought the toast (as the note once did, Ruling 78). The card's
+    /// layout size, not its drawn one, so the toast holds still while the card is dragged or swept.
+    private func toastDrop(_ deck: DeckModel) -> CGFloat {
+        guard deck.stage == .playing, deck.current != nil, let size = pinnedCardSize else { return 0 }
+        return Self.cardTopPadding + GooseSize.onCard(size)
+    }
 
     private func scrolling(_ deck: DeckModel) -> some View {
         ScrollViewReader { proxy in

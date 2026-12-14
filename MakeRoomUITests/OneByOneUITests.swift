@@ -108,7 +108,11 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertTrue(notice.waitForExistence(timeout: 5), "the deck shows the notice")
         let cardFrame = SeededLaunch.any(app, AXID.deckCard).frame
         XCTAssertGreaterThanOrEqual(notice.frame.minY, SeededLaunch.button(app, AXID.deckMenu).frame.maxY, "under the header")
-        XCTAssertLessThan(notice.frame.maxY, cardFrame.midY, "over the top of the card, clear of its size line")
+        // Under the goose standing on the picture's top corner (over the top, it hid the goose as the note once did,
+        // Ruling 78), and clear of the size line at the card's foot.
+        let goose = min(160, cardFrame.width * 0.4, cardFrame.height * 0.45)
+        XCTAssertGreaterThanOrEqual(notice.frame.minY, cardFrame.minY + goose, "below the goose on the card")
+        XCTAssertLessThan(notice.frame.maxY, cardFrame.maxY - 100, "clear of the card's size line")
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "deck after the first Delete"
         shot.lifetime = .keepAlways
