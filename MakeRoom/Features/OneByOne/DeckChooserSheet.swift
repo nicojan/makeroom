@@ -157,7 +157,7 @@ struct DeckTiles: View {
         let hue = DeckStyle.hue(tile.deck)
         let isCurrent = tile.deck == current
         return HStack(spacing: 14) {
-            DeckIconDisc(deck: tile.deck, size: disc)
+            DeckIconDisc(deck: tile.deck, size: DeckIconDisc.cappedSize(disc))
             VStack(alignment: .leading, spacing: 2) {
                 Text(tile.title).font(.title3.bold()).foregroundStyle(.primary)
                 // `.primary` too: the secondary grey on the light tint measured 3.0 to 3.2 to 1, under 4.5.
@@ -181,6 +181,11 @@ struct DeckTiles: View {
 struct DeckIconDisc: View {
     let deck: SavedDeck
     let size: CGFloat
+
+    /// The disc grows with the text size, but never past this, so at the largest sizes the title keeps its room on
+    /// a small iPhone.
+    static let largestSize: CGFloat = 56
+    static func cappedSize(_ scaled: CGFloat) -> CGFloat { min(scaled, largestSize) }
 
     var body: some View {
         Image(systemName: DeckStyle.symbol(deck))

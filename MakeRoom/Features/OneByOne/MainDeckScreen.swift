@@ -137,7 +137,7 @@ struct MainDeckScreen: View {
                     if let reason = deck.emptyReason { empty(reason) } else { playing(deck) }
                 }
             }
-            .opacity(cardOpacity)
+            .opacity(DeckFade.opacity(stage: deck.stage, fade: cardOpacity))
             .overlay(alignment: .top) { if pinnedLayout { deckToast } }
         }
         // The goose on the photo sweeps on every Delete, small or big. A swiped or tapped Delete cues it as the card
@@ -427,8 +427,12 @@ struct MainDeckScreen: View {
         words.accessibilitySpeechAnnouncementPriority = .high
         AccessibilityNotification.Announcement(words).post()
         guard !reduceMotion else { return }
+        // The Delete's own sweep is already cued (its onChange comes first), so a cue that differs after the wait is
+        // a newer Delete's sweep, which the hop must not replace.
+        let cueNow = gooseCue
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(GooseMove.sweep.duration))
+            guard GooseCue.hopStillDue(cueWhenCelebrating: cueNow, now: gooseCue) else { return }
             gooseCue = GooseCue(id: (gooseCue?.id ?? 0) + 1, reaction: .hop)
         }
     }
@@ -653,5 +657,13 @@ enum DeckTitle {
         formatter.timeZone = calendar.timeZone
         formatter.setLocalizedDateFormatFromTemplate("yMMMM")
         return formatter.string(from: date)
+    }
+}
+
+/// The card area's fade while a deck switches. The spinner of a deck still building stays out of it, so it shows at
+/// once; the cards and the end screen fade in.
+enum DeckFade {
+    static func opacity(stage: DeckModel.Stage, fade: Double) -> Double {
+        stage == .preparing ? 1 : fade
     }
 }

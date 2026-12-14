@@ -177,4 +177,31 @@ import Testing
             #expect(gap >= 3 && gap <= 6)
         }
     }
+
+    // MARK: Milestone hop
+
+    @Test func theHopPlaysWhenNothingNewerArrived() {
+        let sweep = GooseCue(id: 4, reaction: .sweep)
+        #expect(GooseCue.hopStillDue(cueWhenCelebrating: sweep, now: sweep))
+        #expect(GooseCue.hopStillDue(cueWhenCelebrating: nil, now: nil))
+    }
+
+    @Test func aNewerDeletesSweepIsNeverReplacedByTheHop() {
+        let first = GooseCue(id: 4, reaction: .sweep)
+        let second = GooseCue(id: 5, reaction: .sweep)
+        #expect(!GooseCue.hopStillDue(cueWhenCelebrating: first, now: second))
+    }
+
+    // MARK: Deck screen
+
+    @Test func theSpinnerStaysOutOfTheFade() {
+        #expect(DeckFade.opacity(stage: .preparing, fade: 0) == 1)
+        #expect(DeckFade.opacity(stage: .playing, fade: 0) == 0)
+        #expect(DeckFade.opacity(stage: .summary, fade: 0.4) == 0.4)
+    }
+
+    @Test func tileIconsStopGrowingAtTheLargestText() {
+        #expect(DeckIconDisc.cappedSize(40) == 40)
+        #expect(DeckIconDisc.cappedSize(100) == DeckIconDisc.largestSize)
+    }
 }

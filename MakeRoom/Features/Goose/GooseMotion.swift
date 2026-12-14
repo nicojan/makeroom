@@ -46,6 +46,12 @@ struct GooseCue: Equatable {
     static let freshFor: TimeInterval = 0.5
 
     func isFresh(now: Date = Date()) -> Bool { now.timeIntervalSince(at) < Self.freshFor }
+
+    /// The milestone hop waits for the Delete's sweep to end. It still plays only if no newer cue (another Delete's
+    /// sweep) arrived meanwhile; every Delete does one big sweep and nothing cuts it off.
+    static func hopStillDue(cueWhenCelebrating: GooseCue?, now: GooseCue?) -> Bool {
+        cueWhenCelebrating?.id == now?.id
+    }
 }
 
 /// A movement as poses at points in time, eased between them.
