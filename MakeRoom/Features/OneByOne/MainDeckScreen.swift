@@ -536,10 +536,11 @@ struct MainDeckScreen: View {
     private func deleteControl() -> some View {
         let listed = app.deleteListTally
         // Both longest forms: "size unknown" is the wider one at a realistic count, and a line that wrapped inside a
-        // fixed height would be cut off (Ruling 64).
+        // fixed height would be cut off (Ruling 64). Measured as the same button, padding and all: measured as the bare
+        // words, the button's padding left too little room and the largest size cut the size off ("2 items · 1…").
         return ZStack {
-            CheckAndDeleteLabel(text: DeckCopy.checkAndDelete(count: 9_999, bytes: 999_900_000_000_000, unknownSize: 0))
-            CheckAndDeleteLabel(text: DeckCopy.checkAndDelete(count: 9_999, bytes: 0, unknownSize: 9_999))
+            checkAndDeleteButton(DeckCopy.checkAndDelete(count: 9_999, bytes: 999_900_000_000_000, unknownSize: 0))
+            checkAndDeleteButton(DeckCopy.checkAndDelete(count: 9_999, bytes: 0, unknownSize: 9_999))
         }
             .hidden()
             .accessibilityHidden(true)
@@ -547,12 +548,16 @@ struct MainDeckScreen: View {
                 if !app.deleteList.isEmpty {
                     let text = DeckCopy.checkAndDelete(
                         count: listed.count, bytes: listed.bytes, unknownSize: DeleteListHeader.unknownSizes(in: app.deleteList))
-                    Button { showingList = true } label: { CheckAndDeleteLabel(text: text).frame(maxHeight: .infinity) }
-                        .buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.red).foregroundStyle(.primary)
+                    checkAndDeleteButton(text, fills: true) { showingList = true }
                         .accessibilityLabel(Text(verbatim: text))
                         .accessibilityIdentifier(AXID.deckCheckAndDelete)
                 }
             }
+    }
+
+    private func checkAndDeleteButton(_ text: String, fills: Bool = false, action: @escaping () -> Void = {}) -> some View {
+        Button(action: action) { CheckAndDeleteLabel(text: text).frame(maxHeight: fills ? .infinity : nil) }
+            .buttonStyle(.bordered).buttonBorderShape(CheckAndDeleteLabel.shape).tint(.red).foregroundStyle(.primary)
     }
 
     private func deleteButton(_ deck: DeckModel, _ card: LibraryItem, _ loaded: Bool) -> some View {

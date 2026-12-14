@@ -109,7 +109,7 @@ struct DeckSummary: View {
                 text: DeckCopy.checkAndDelete(count: listed.count, bytes: listed.bytes, unknownSize: unknownSizes),
                 minHeight: 56)
         }
-        .buttonStyle(.bordered).tint(.red).foregroundStyle(.primary)
+        .buttonStyle(.bordered).buttonBorderShape(CheckAndDeleteLabel.shape).tint(.red).foregroundStyle(.primary)
         .accessibilityIdentifier(AXID.deckCheckAndDelete)
     }
 
