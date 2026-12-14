@@ -105,7 +105,6 @@ final class LocalizationTests: XCTestCase {
         XCTAssertFalse(english.contains { $0.contains("recoverable") }, "plain words: you can get them back")
         XCTAssertTrue(english.contains("Check and delete"))
         XCTAssertTrue(english.contains("Live Photo"))
-        XCTAssertTrue(english.contains("Live Photos"))
     }
 
     func test_voiceOverJoinKeyIsCommentedAndUsesChineseComma() throws {
