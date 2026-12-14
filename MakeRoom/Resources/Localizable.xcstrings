@@ -4318,6 +4318,23 @@
         }
       }
     },
+    "%@ on your delete list" : {
+      "comment" : "VoiceOver, when the delete list passes a size milestone. %@ is a size such as 4 GB.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ on your delete list"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刪除清單裡已有 %@"
+          }
+        }
+      }
+    },
     "%lld on your delete list" : {
       "localizations" : {
         "en" : {

@@ -41,6 +41,9 @@ final class AppModel {
     /// `currentDeck` has been set from the saved choice, the items on hand and the settings. Until then the deck
     /// screen waits, so it never builds a deck it would throw away a moment later.
     private(set) var deckReady = false
+    /// The highest delete-list milestone (`DeleteMilestone`) already celebrated in this launch, so undoing below it
+    /// and passing it again stays quiet.
+    private(set) var celebratedMilestone: Int64 = 0
 
     #if DEBUG && targetEnvironment(simulator)
     /// `-uitest-shared-others N`: the N largest items read as someone else's in a Shared Library, and the app
@@ -431,6 +434,14 @@ final class AppModel {
         currentSavedDeck = saved
         deckReady = true
         update { var copy = $0; copy.lastDeck = saved; return copy }
+    }
+
+    /// The milestone the list passed in growing from `old` to `new` bytes, when it is above every one celebrated so
+    /// far in this launch; it then counts as celebrated. Nil otherwise.
+    func celebrateMilestone(from old: Int64, to new: Int64) -> Int64? {
+        guard let milestone = DeleteMilestone.crossed(from: old, to: new), milestone > celebratedMilestone else { return nil }
+        celebratedMilestone = milestone
+        return milestone
     }
 
     /// Skip favourites, from Choose what to look at: saved as the setting, and the deck on screen starts again

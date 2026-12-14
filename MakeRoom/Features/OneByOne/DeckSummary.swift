@@ -18,6 +18,11 @@ enum DeckCopy {
         return String(localized: "Check and delete · \(count) items · \(ByteFormat.string(bytes))")
     }
 
+    /// Said by VoiceOver when the delete list passes a milestone: "4 GB on your delete list".
+    static func milestoneAnnouncement(bytes: Int64) -> String {
+        String(localized: "\(ByteFormat.string(bytes)) on your delete list")
+    }
+
     static func endLine(deckName: String) -> String { String(localized: "You've seen everything in \(deckName)") }
 }
 
@@ -100,13 +105,9 @@ struct DeckSummary: View {
 
     private var checkAndDeleteButton: some View {
         Button(action: onCheck) {
-            Label {
-                Text(verbatim: DeckCopy.checkAndDelete(count: listed.count, bytes: listed.bytes, unknownSize: unknownSizes))
-            } icon: {
-                Image(systemName: "trash").accessibilityHidden(true)
-            }
-            .font(.title3.bold())
-            .frame(maxWidth: .infinity, minHeight: 56)
+            CheckAndDeleteLabel(
+                text: DeckCopy.checkAndDelete(count: listed.count, bytes: listed.bytes, unknownSize: unknownSizes),
+                minHeight: 56)
         }
         .buttonStyle(.bordered).tint(.red).foregroundStyle(.primary)
         .accessibilityIdentifier(AXID.deckCheckAndDelete)

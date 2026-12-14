@@ -118,6 +118,14 @@ enum GooseArt {
         return local.map { $0.applying(transform) }
     }
 
+    /// How far the broom of a goose `height` points tall reaches above the top of its frame in `pose`, the pole's
+    /// round end included (zero when it stays inside).
+    static func broomRise(_ pose: GoosePose, height: CGFloat) -> CGFloat {
+        let poleRadius: CGFloat = 3
+        let top = (broomOutline(pose).map(\.y).min() ?? footprint.minY) - poleRadius
+        return max(0, (footprint.minY - top) * height / footprint.height)
+    }
+
     /// Draws the goose in `pose` into a context already scaled to the art's units, with (0, 0) at the art's origin.
     static func draw(_ pose: GoosePose, eyeOpen: Bool, palette: GoosePalette, in context: GraphicsContext) {
         let s = shapes

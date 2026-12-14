@@ -82,6 +82,12 @@ final class DeckModel {
     /// What happened to a decision the person asked for.
     enum Outcome { case done, refused, needsWarning }
 
+    /// A milestone passed, with a fresh id each time so the screen hears every one.
+    struct Milestone: Equatable {
+        let id: Int
+        let bytes: Int64
+    }
+
     let launch: DeckLaunch
     private(set) var stage = Stage.preparing
     private(set) var session: DeckSession?
@@ -90,6 +96,9 @@ final class DeckModel {
     private(set) var warning: LibraryItem?
     /// Bumps on every move, so the screen can give a haptic and the card can be replaced.
     private(set) var moves = 0
+    /// The last delete-list milestone this deck passed for the first time in the launch (`AppModel.celebrateMilestone`):
+    /// the screen answers each new one with the goose's hop, a success haptic and a VoiceOver announcement.
+    private(set) var milestone: Milestone?
     /// What the summary is for while `stage` is `.summary`.
     private(set) var summaryKind = SummaryKind.ending
     /// The highest reminder milestone already shown in this deck, so undoing and deleting again stays quiet.
@@ -311,8 +320,12 @@ final class DeckModel {
               let (next, decisions) = session.deciding(action, loaded: phase == .loaded, at: .now, decisions: app.decisions)
         else { return }
         self.session = next.skippingVanished(existing: app.presentIDs)
+        let listedBefore = app.deleteListTally.bytes
         app.restore(decisions)
-        if action == .delete { app.noteFirstAddIfNeeded() }
+        if action == .delete {
+            app.noteFirstAddIfNeeded()
+            celebrateIfDue(from: listedBefore)
+        }
         cardChanged()
         if action == .delete { remindIfDue() }
     }
@@ -328,6 +341,11 @@ final class DeckModel {
         lastReminder = milestone
         summaryKind = .reminder
         stage = .summary
+    }
+
+    private func celebrateIfDue(from listedBefore: Int64) {
+        guard let bytes = app.celebrateMilestone(from: listedBefore, to: app.deleteListTally.bytes) else { return }
+        milestone = Milestone(id: (milestone?.id ?? 0) + 1, bytes: bytes)
     }
 
     func undo() {

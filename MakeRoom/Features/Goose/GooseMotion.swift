@@ -8,6 +8,8 @@ enum GooseReaction: Equatable {
     case flick
     /// Head down and a full sweep, for something big: the effort matches the size.
     case sweep
+    /// A small, pleased hop, when the delete list passes a milestone.
+    case hop
 
     /// An item at least this big, or several adding up to it, gets the full sweep.
     static let sweepBytes: Int64 = 250_000_000
@@ -102,6 +104,7 @@ struct GooseMove: Equatable {
         switch reaction {
         case .flick: flick
         case .sweep: sweep
+        case .hop: hop
         }
     }
 }

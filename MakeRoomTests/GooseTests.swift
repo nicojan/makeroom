@@ -105,6 +105,19 @@ import Testing
         #expect(GooseReaction.forChange(from: Tally(count: 2, bytes: 9), to: Tally(count: 1, bytes: 4), alwaysSweeps: true) == nil)
     }
 
+    @Test func aMilestoneCuesThePleasedHop() {
+        #expect(GooseMove.forReaction(.hop) == .hop)
+        #expect(GooseMove.forReaction(.sweep) == .sweep)
+    }
+
+    @Test func theBroomAtRestClearsTheDecksCaption() {
+        // The goose stands on the photo's top corner and its broom reaches above it. At rest it must stay in the gap
+        // under the count beneath the deck's name; a sweep's or hop's tip may slip behind the opaque header.
+        let rise = GooseArt.broomRise(.stand, height: GooseSize.onCardLargest)
+        #expect(rise > 0, "the broom does reach above the goose")
+        #expect(rise <= MainDeckScreen.headerGap + MainDeckScreen.cardTopPadding, "rise \(rise)")
+    }
+
     @Test func theDeckGooseFitsTheCard() {
         // 160 pt on a phone-sized card, never more than 40 % of its width or 45 % of its height.
         #expect(GooseSize.onCard(CGSize(width: 408, height: 610)) == 160)

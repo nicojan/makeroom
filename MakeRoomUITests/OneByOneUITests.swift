@@ -223,6 +223,32 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(note.minY, caption.maxY - 0.5, "\(name): the note is below the header")
     }
 
+    /// The goose stands on the photo's top-right corner and its broom reaches above the photo. It must never cover the
+    /// count under the deck's name: at rest it stays in the gap under the header, and the tip of a sweep passes
+    /// behind the header. The goose is hidden from VoiceOver, so the pixels say where its broom is.
+    @MainActor
+    func testTheGoosesBroomNeverCoversTheCount() {
+        let (app, _) = openDeck()
+        XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
+        let caption = SeededLaunch.any(app, AXID.deckPosition).frame
+        let card = SeededLaunch.any(app, AXID.deckCard).frame
+        // The broom of a 160 pt goose at rest rises 17.5 pt above the photo (`GooseArt.broomRise`).
+        XCTAssertGreaterThanOrEqual(card.minY - caption.maxY, 17.5, "room for the broom under the count (\(caption) vs \(card))")
+        let area = caption.insetBy(dx: -8, dy: 0)
+        // A control first: the same count finds the broom where the goose stands, so a zero below means something.
+        let goose = CGRect(x: card.maxX - 200, y: card.minY - 20, width: 200, height: 180)
+        XCTAssertGreaterThan(BroomPixels.count(in: app.screenshot(), rect: goose), 0, "the broom is found by the goose")
+        for moment in ["at rest", "after a Delete"] {
+            if moment == "after a Delete" { SeededLaunch.button(app, AXID.deckDelete).tap() }
+            let screenshot = app.screenshot()
+            let shot = XCTAttachment(screenshot: screenshot)
+            shot.name = "broom and count, \(moment)"
+            shot.lifetime = .keepAlways
+            add(shot)
+            XCTAssertEqual(BroomPixels.count(in: screenshot, rect: area), 0, "\(moment): the broom is over the count \(area)")
+        }
+    }
+
     @MainActor
     func testSwipeLeftAddsToList() {
         let (app, _) = openDeck()
@@ -553,5 +579,38 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertTrue(SeededLaunch.any(app, AXID.keptEmpty).waitForExistence(timeout: 5))
         SeededLaunch.button(app, "undo.button").tap()
         XCTAssertTrue(SeededLaunch.button(app, AXID.keptRow).waitForExistence(timeout: 5))
+    }
+}
+
+/// Counts the pixels in a screenshot's `rect` (points) that are the broom's colours: its pole, the band and the
+/// bristles (`GooseArt.draw`). Nothing else in the header is brown or straw-coloured.
+private enum BroomPixels {
+    private static let colours: [(Int, Int, Int)] = [(0xA8, 0x74, 0x3F), (0x8A, 0x5A, 0x2B), (0xE3, 0xB8, 0x5C), (0xC9, 0x9A, 0x3E)]
+
+    static func count(in screenshot: XCUIScreenshot, rect: CGRect) -> Int {
+        let image = screenshot.image
+        guard let cg = image.cgImage else { return -1 }
+        let scale = image.scale, width = cg.width, height = cg.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { raw in
+            guard let context = CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return -1 }
+        let x0 = max(0, Int(rect.minX * scale)), x1 = min(width, Int(rect.maxX * scale))
+        let y0 = max(0, Int(rect.minY * scale)), y1 = min(height, Int(rect.maxY * scale))
+        guard x1 > x0, y1 > y0 else { return -1 }
+        var found = 0
+        for y in y0..<y1 {
+            for x in x0..<x1 {
+                let i = (y * width + x) * 4
+                let p = (Int(pixels[i]), Int(pixels[i + 1]), Int(pixels[i + 2]))
+                if colours.contains(where: { abs($0.0 - p.0) < 20 && abs($0.1 - p.1) < 20 && abs($0.2 - p.2) < 20 }) { found += 1 }
+            }
+        }
+        return found
     }
 }

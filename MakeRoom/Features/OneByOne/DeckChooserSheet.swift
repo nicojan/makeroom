@@ -48,7 +48,15 @@ struct DeckChooserSheet: View {
     @ViewBuilder private var periods: some View {
         if !years.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Text("By year").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Label {
+                    Text("By year").font(.title3.bold())
+                } icon: {
+                    Image(systemName: DeckStyle.periodSymbol)
+                        .foregroundStyle(DeckStyle.periodHue)
+                        .accessibilityHidden(true)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
                 PeriodList(years: years) { key in pick(.period(key)) }
             }
         }
@@ -104,29 +112,32 @@ struct DeckChooserSheet: View {
     }
 }
 
-/// The decks as big labelled tiles, each a button with an icon and one plain line. Used by Choose what to look at and
-/// at the end of a deck. `current` gets a checkmark, so the deck in use is plain to see.
+/// The decks as big labelled tiles, each one button with its colour's icon disc, its name and one plain line. Used by
+/// Choose what to look at and at the end of a deck. `current` gets a checkmark, so the deck in use is plain to see.
+/// Both lines of words stay the primary label colour on the soft tint (`DeckStyleTests` checks their contrast).
 struct DeckTiles: View {
     var current: SavedDeck?
     /// A deck left out, as at the end of that deck.
     var hiding: SavedDeck?
     let onPick: (SavedDeck) -> Void
 
+    @Environment(\.colorScheme) private var scheme
+    @ScaledMetric(relativeTo: .title3) private var disc: CGFloat = 40
+
     private struct Tile: Identifiable {
         let deck: SavedDeck
         let title: LocalizedStringKey
         let detail: LocalizedStringKey
-        let systemImage: String
         let id: String
     }
 
     private static let tiles = [
         Tile(deck: .biggestFirst, title: "Biggest first", detail: "The things that take up the most space.",
-             systemImage: "arrow.up.circle", id: AXID.chooserBiggestFirst),
+             id: AXID.chooserBiggestFirst),
         Tile(deck: .biggestVideos, title: "Biggest videos", detail: "Videos only, biggest first.",
-             systemImage: "video", id: AXID.chooserBiggestVideos),
+             id: AXID.chooserBiggestVideos),
         Tile(deck: .surprise, title: "Surprise me", detail: "A random mix, for a change.",
-             systemImage: "shuffle", id: AXID.chooserSurprise),
+             id: AXID.chooserSurprise),
     ]
 
     private var shown: [Tile] { hiding == nil ? Self.tiles : Self.tiles.filter { $0.deck != hiding } }
@@ -143,26 +154,40 @@ struct DeckTiles: View {
     }
 
     private func label(_ tile: Tile) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: tile.systemImage)
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(.tint)
-                .frame(width: 36)
-                .accessibilityHidden(true)
+        let hue = DeckStyle.hue(tile.deck)
+        let isCurrent = tile.deck == current
+        return HStack(spacing: 14) {
+            DeckIconDisc(deck: tile.deck, size: disc)
             VStack(alignment: .leading, spacing: 2) {
-                Text(tile.title).font(.title3.bold())
-                Text(tile.detail).font(.subheadline).foregroundStyle(.secondary)
+                Text(tile.title).font(.title3.bold()).foregroundStyle(.primary)
+                // `.primary` too: the secondary grey on the light tint measured 3.0 to 3.2 to 1, under 4.5.
+                Text(tile.detail).font(.subheadline).foregroundStyle(.primary)
             }
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: tile.deck == current ? "checkmark" : "chevron.right")
+            Image(systemName: isCurrent ? "checkmark" : "chevron.right")
                 .font(.body.weight(.semibold))
-                .foregroundStyle(tile.deck == current ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                .foregroundStyle(isCurrent ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
                 .accessibilityHidden(true)
         }
         .padding(.vertical, 12).padding(.horizontal, 16)
-        .frame(minHeight: 64)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        .frame(minHeight: 72)
+        .background(hue.opacity(DeckStyle.tintOpacity(scheme)), in: RoundedRectangle(cornerRadius: 16))
         .contentShape(RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+/// A deck's symbol, white on a disc of its colour. Decorative: the tile's words say which deck it is.
+struct DeckIconDisc: View {
+    let deck: SavedDeck
+    let size: CGFloat
+
+    var body: some View {
+        Image(systemName: DeckStyle.symbol(deck))
+            .font(.system(size: size * 0.5, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(DeckStyle.hue(deck), in: Circle())
+            .accessibilityHidden(true)
     }
 }

@@ -25,6 +25,8 @@ struct MainDeckScreen: View {
     @State private var gooseCue: GooseCue?
     /// Each tap on Delete, handed to the card so it is swept into the trash can like a swipe to the left.
     @State private var deleteTaps = 0
+    /// The card fades in when another deck takes the screen (not with Reduce Motion).
+    @State private var cardOpacity = 1.0
 
     var body: some View {
         NavigationStack {
@@ -93,10 +95,13 @@ struct MainDeckScreen: View {
         guard app.deckReady else { return }
         let launch = app.currentDeck
         guard deck?.launch.id != launch.id else { return }
+        let switching = deck != nil
         deck?.finish()
         let made = DeckModel(launch: launch, app: app)
+        if switching && !reduceMotion { cardOpacity = 0 }
         deck = made
         await made.prepare()
+        withAnimation(.easeOut(duration: 0.3)) { cardOpacity = 1 }
     }
 
     /// "See it bigger" decides through this deck.
@@ -114,7 +119,9 @@ struct MainDeckScreen: View {
 
     @ViewBuilder private func content(_ deck: DeckModel) -> some View {
         VStack(spacing: 0) {
-            header(deck)
+            // Drawn over the card, so the broom of the goose standing on the photo's top corner passes behind the
+            // header, never across the count under the deck's name.
+            header(deck).zIndex(1)
             Group {
                 switch deck.stage {
                 case .preparing:
@@ -130,6 +137,7 @@ struct MainDeckScreen: View {
                     if let reason = deck.emptyReason { empty(reason) } else { playing(deck) }
                 }
             }
+            .opacity(cardOpacity)
             .overlay(alignment: .top) { if pinnedLayout { deckToast } }
         }
         // The goose on the photo sweeps on every Delete, small or big. A swiped or tapped Delete cues it as the card
@@ -137,9 +145,13 @@ struct MainDeckScreen: View {
         // it when the count grows. One Delete never cues it twice: the count grows while the first sweep still plays.
         .onChange(of: deck.addedThisDeck) { old, new in
             guard GooseReaction.forChange(from: old, to: new, alwaysSweeps: true) != nil else { return }
-            if let cue = gooseCue, Date().timeIntervalSince(cue.at) < GooseMove.sweep.duration { return }
+            if let cue = gooseCue, cue.reaction == .sweep, Date().timeIntervalSince(cue.at) < GooseMove.sweep.duration { return }
             cueSweep()
         }
+        // Each delete-list milestone, once per launch (`DeckModel.milestone`): a success haptic, the words for
+        // VoiceOver, and the goose's pleased hop.
+        .onChange(of: deck.milestone) { _, new in if let new { celebrate(new) } }
+        .sensoryFeedback(.success, trigger: deck.milestone) { _, new in new != nil }
         // A grey ground lets the white card stand out in light mode (dark mode has its own grouped pair).
         .background(Color(.systemGroupedBackground))
         .sheet(item: Binding(get: { deck.warning }, set: { if $0 == nil { deck.dismissWarning() } })) { _ in
@@ -173,11 +185,21 @@ struct MainDeckScreen: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.top, 8)
+        // Opaque down to the caption's foot, and clear below it: the broom of the goose at rest stays in view in the
+        // gap, and only its tip at the top of a sweep or hop slips behind the header.
+        .background(Color(.systemGroupedBackground))
+        .padding(.bottom, Self.headerGap)
         // It stays put above the card, so like the shell's pinned bars it stops at the first accessibility size: at the
         // largest it took a third of an iPhone SE's screen away from the picture (Ruling 65).
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
+
+    /// Room under the caption, above the card's own top padding: enough for the broom of the goose at rest, which
+    /// reaches above the photo it stands on (`GooseTests` checks it against the art).
+    static let headerGap: CGFloat = 16
+    /// Between the header and a pinned card.
+    static let cardTopPadding: CGFloat = 4
 
     /// Your space: the storage totals, Recently Deleted, the things kept and Settings.
     private func menuButton(icon: Bool = true) -> some View {
@@ -215,6 +237,12 @@ struct MainDeckScreen: View {
         VStack(spacing: 0) {
             Button { showingChooser = true } label: {
                 HStack(spacing: 4) {
+                    // The deck's colour, as on its tile in Choose what to look at.
+                    Circle()
+                        .fill(DeckStyle.hue(app.currentSavedDeck))
+                        .frame(width: 10, height: 10)
+                        .padding(.trailing, 2)
+                        .accessibilityHidden(true)
                     Text(DeckTitle.text(deck.launch)).lineLimit(1).fixedSize()
                     Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).accessibilityHidden(true)
                 }
@@ -287,7 +315,7 @@ struct MainDeckScreen: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 4)
+        .padding(.top, Self.cardTopPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .safeAreaInset(edge: .bottom, spacing: 12) {
             if let card = deck.current { bottomBar(deck, card) }
@@ -392,6 +420,19 @@ struct MainDeckScreen: View {
         gooseCue = GooseCue(id: (gooseCue?.id ?? 0) + 1, reaction: .sweep)
     }
 
+    /// Says the milestone to VoiceOver straight away, and once the Delete's sweep is over, the goose hops (not with
+    /// Reduce Motion, where it stands still; the haptic and the words stay).
+    private func celebrate(_ milestone: DeckModel.Milestone) {
+        var words = AttributedString(DeckCopy.milestoneAnnouncement(bytes: milestone.bytes))
+        words.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(words).post()
+        guard !reduceMotion else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(GooseMove.sweep.duration))
+            gooseCue = GooseCue(id: (gooseCue?.id ?? 0) + 1, reaction: .hop)
+        }
+    }
+
     private var cardGoose: some View {
         GeometryReader { card in
             GooseView(height: GooseSize.onCard(card.size), cue: gooseCue)
@@ -482,8 +523,8 @@ struct MainDeckScreen: View {
         // Both longest forms: "size unknown" is the wider one at a realistic count, and a line that wrapped inside a
         // fixed height would be cut off (Ruling 64).
         return ZStack {
-            deleteControlLabel(DeckCopy.checkAndDelete(count: 9_999, bytes: 999_900_000_000_000, unknownSize: 0))
-            deleteControlLabel(DeckCopy.checkAndDelete(count: 9_999, bytes: 0, unknownSize: 9_999))
+            CheckAndDeleteLabel(text: DeckCopy.checkAndDelete(count: 9_999, bytes: 999_900_000_000_000, unknownSize: 0))
+            CheckAndDeleteLabel(text: DeckCopy.checkAndDelete(count: 9_999, bytes: 0, unknownSize: 9_999))
         }
             .hidden()
             .accessibilityHidden(true)
@@ -491,22 +532,12 @@ struct MainDeckScreen: View {
                 if !app.deleteList.isEmpty {
                     let text = DeckCopy.checkAndDelete(
                         count: listed.count, bytes: listed.bytes, unknownSize: DeleteListHeader.unknownSizes(in: app.deleteList))
-                    Button { showingList = true } label: { deleteControlLabel(text).frame(maxHeight: .infinity) }
+                    Button { showingList = true } label: { CheckAndDeleteLabel(text: text).frame(maxHeight: .infinity) }
                         .buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.red).foregroundStyle(.primary)
                         .accessibilityLabel(Text(verbatim: text))
                         .accessibilityIdentifier(AXID.deckCheckAndDelete)
                 }
             }
-    }
-
-    private func deleteControlLabel(_ text: String) -> some View {
-        Label {
-            Text(verbatim: text).multilineTextAlignment(.center)
-        } icon: {
-            Image(systemName: "trash").accessibilityHidden(true)
-        }
-        .font(.subheadline.weight(.semibold))
-        .frame(maxWidth: .infinity, minHeight: 44)
     }
 
     private func deleteButton(_ deck: DeckModel, _ card: LibraryItem, _ loaded: Bool) -> some View {

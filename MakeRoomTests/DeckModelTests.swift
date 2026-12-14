@@ -101,6 +101,62 @@ final class DeckModelTests: XCTestCase {
         XCTAssertEqual(act(deck, .skip), .done)
     }
 
+    // MARK: Milestones
+
+    /// 950 MB, then 100 MB: the first Delete passes 900 MB, the second 1 GB.
+    private let milestoneLibrary = [
+        entry("A", bytes: 950_000_000), entry("B", bytes: 100_000_000), entry("C", bytes: 40_000_000),
+    ]
+
+    func test_eachMilestoneIsCelebratedOncePerLaunch() async {
+        let app = await makeApp(milestoneLibrary)
+        let deck = await makeDeck(app)
+        XCTAssertNil(deck.milestone)
+        loaded(deck); act(deck, .delete)
+        XCTAssertEqual(deck.milestone?.bytes, 900_000_000, "0 to 950 MB passes 900 MB")
+        loaded(deck); act(deck, .delete)
+        XCTAssertEqual(deck.milestone?.bytes, 1_000_000_000, "950 MB to 1.05 GB passes 1 GB")
+        let celebrated = deck.milestone
+        XCTAssertEqual(app.celebratedMilestone, 1_000_000_000)
+        deck.undo()
+        XCTAssertEqual(app.deleteListTally.bytes, 950_000_000, "undone to below 1 GB")
+        loaded(deck); act(deck, .delete)
+        XCTAssertEqual(app.deleteListTally.bytes, 1_050_000_000)
+        XCTAssertEqual(deck.milestone, celebrated, "passing 1 GB again does not cue the goose again")
+        loaded(deck); act(deck, .delete)
+        XCTAssertEqual(deck.milestone, celebrated, "1.09 GB passes no new milestone")
+    }
+
+    func test_aNewDeckInTheSameLaunchDoesNotRepeatAMilestone() async {
+        let app = await makeApp(milestoneLibrary)
+        let first = await makeDeck(app)
+        loaded(first); act(first, .delete); loaded(first); act(first, .delete)
+        XCTAssertEqual(app.celebratedMilestone, 1_000_000_000)
+        first.undo()
+        let second = await makeDeck(app)
+        XCTAssertEqual(second.current?.id, "B")
+        loaded(second); act(second, .delete)
+        XCTAssertNil(second.milestone, "1 GB was already celebrated in this launch")
+    }
+
+    func test_keepAndSkipNeverCelebrate() async {
+        let app = await makeApp(milestoneLibrary)
+        let deck = await makeDeck(app)
+        loaded(deck); act(deck, .keep)
+        loaded(deck); act(deck, .skip)
+        XCTAssertNil(deck.milestone)
+        XCTAssertEqual(app.celebratedMilestone, 0)
+    }
+
+    func test_celebrateMilestoneRaisesTheHighestCelebrated() async {
+        let app = await makeApp([])
+        XCTAssertEqual(app.celebrateMilestone(from: 0, to: 2_500_000_000), 2_000_000_000)
+        XCTAssertNil(app.celebrateMilestone(from: 1_500_000_000, to: 2_100_000_000), "2 GB again")
+        XCTAssertNil(app.celebrateMilestone(from: 900_000_000, to: 1_100_000_000), "1 GB is below what was celebrated")
+        XCTAssertEqual(app.celebrateMilestone(from: 2_900_000_000, to: 3_000_000_000), 3_000_000_000)
+        XCTAssertNil(app.celebrateMilestone(from: 3_000_000_000, to: 2_000_000_000), "a shrinking list")
+    }
+
     func test_aLateReportFromAnEarlierCardIsIgnored() async {
         let app = await makeApp(library)
         let deck = await makeDeck(app)
@@ -591,6 +647,11 @@ final class DeckModelTests: XCTestCase {
 
     func test_checkAndDeleteNeverShowsAZeroSizeWhenNoSizeIsKnown() {
         XCTAssertEqual(DeckCopy.checkAndDelete(count: 2, bytes: 0, unknownSize: 2), "Check and delete · 2 items · size unknown")
+    }
+
+    func test_aMilestoneIsSaidAsASizeOnTheDeleteList() {
+        XCTAssertEqual(DeckCopy.milestoneAnnouncement(bytes: 4_000_000_000), "\(ByteFormat.string(4_000_000_000)) on your delete list")
+        XCTAssertTrue(DeckCopy.milestoneAnnouncement(bytes: 4_000_000_000).hasPrefix("4"))
     }
 
     func test_endLineNamesTheDeck() {
