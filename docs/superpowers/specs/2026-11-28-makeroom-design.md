@@ -2,6 +2,9 @@
 
 Name: **Make Room** (English) / **照片空間** (Traditional Chinese, Taiwan). App Store subtitle: "Free up photo storage" / 「幫照片騰出空間」. Home-screen label: Make Room / 照片空間. Bundle ID: `com.nicojan.makeroom`. The working name "Reclaim" was dropped because "Reclaim: Phone Storage Cleaner" already exists on the App Store; "iCloud" can't appear in the name (Apple trademark). Final availability must be confirmed by reserving the name in App Store Connect for the US and Taiwan stores. Date: 2026-11-28. Revision 3 (after builder check, UX review, and the plain-language pass for less tech-savvy users).
 
+**Revision 4 (2026-12-14, Nico: "the first screen should dive right into swiping"):** the one-by-one deck is the app. It opens on launch; there is no tab bar, no Home tab and no Biggest list. The design is `docs/superpowers/specs/2026-12-14-swipe-first-design.md`, and it replaces this document's Navigation section, the Home and Biggest screens in Screens, and the delete bar and its goose. Everything else here (deletion rules, two confirmations, languages, privacy, hidden PhotoKit) still holds. New UI terms: Menu 選單, Your space 你的空間, Choose what to look at 要看什麼, Biggest videos 最大的影片, Check and delete 檢查並刪除. Retired: Home 首頁, Biggest 最大項目, More options 更多選項.
+
+
 ## Intent
 
 Nico is about to hit their iCloud storage limit. Photos has no way to sort by size, and most of the library is cloud-only (Optimize Storage), so there is no easy way to see what is actually using the space. Make Room is a **free iPhone app** that shows the items in iCloud Photos that use the most storage, including ones not downloaded to the device, separates Personal Library from Shared Library, and lets the user decide what to delete — by reviewing a size-sorted list or by swiping through photos one at a time (SwipeWipe-style). It will be published on the App Store for anyone to use.
@@ -156,6 +159,8 @@ Other constraints:
 
 ### Navigation
 
+_Replaced by revision 4 (swipe-first design) where it describes Home, Biggest, the tab bar or the delete bar._
+
 Three tabs: **Home · Biggest · One by one** (see terminology table; screen sections below keep their working names). A persistent **Marked bar** sits above the tab bar whenever anything is marked: `Marked 61 · 14.6 GB   Review ›`. Swipe decks open as a **full-screen cover** (no edge-swipe-back gesture to collide with Keep).
 
 ### Gesture grammar (one rule everywhere)
@@ -163,6 +168,8 @@ Three tabs: **Home · Biggest · One by one** (see terminology table; screen sec
 **Drag left = mark for deletion. Drag right = keep.** Same in the list (trailing swipe action = Mark, leading = Keep) and in the deck. Every gesture has a visible button equivalent. Marking is always reversible until the final delete.
 
 ### Screens
+
+_Replaced by revision 4 (swipe-first design) where it describes Home, Biggest, the tab bar or the delete bar._
 
 **1. First run** (Welcome)
 One short screen (Ruling 58.4): the title, one line telling the person to tap **Allow Full Access**, a picture of the permission prompt with it highlighted, and Continue. The pre-permission step stays because iOS asks only once, and Select Photos or Don't Allow leaves the app unable to see the library. What the app does and the privacy promise are not on this screen: the privacy line lives in Settings ("No data leaves your iPhone") and on the App Store page. Then the system prompt. Limited/Denied → plain explanation and "Open Settings". Then, with Full Access, straight into a **Biggest first** deck while the scan runs (Ruling 58.3): it says "Still looking through your photos…" until the first items arrive, and grows as the scan finds bigger ones, never changing the card on screen. Closing it lands on Home (Overview); "Check your delete list" from the deck opens the list instead. Later launches open on Home. No other onboarding.
