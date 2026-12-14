@@ -101,7 +101,11 @@ final class ShellUITests: XCTestCase {
         XCTAssertTrue(close.waitForExistence(timeout: 10))
         close.tap()
         XCTAssertTrue(SeededLaunch.any(app, AXID.yourSpaceSheet).waitForNonExistence(timeout: 10), "the sheet closed")
-        XCTAssertEqual(SeededLaunch.any(app, AXID.deckPosition).label, before, "back on the same card")
+        // The card's place only: the deck's total may still change while Your space is open.
+        let after = SeededLaunch.any(app, AXID.deckPosition).label
+        XCTAssertNotNil(SeededLaunch.position(after), after)
+        XCTAssertEqual(SeededLaunch.position(after)?.index, SeededLaunch.position(before)?.index,
+                       "back on the same card (before \(before), after \(after))")
     }
 
     @MainActor
