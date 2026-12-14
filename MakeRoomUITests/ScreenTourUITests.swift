@@ -3,13 +3,14 @@ import XCTest
 /// Not a check: walks every main screen on the seeded library and keeps a screenshot of each, in light and dark,
 /// so a person (or Claude) can audit the look. Run alone:
 /// `scripts/test.sh ui MakeRoomUITests/ScreenTourUITests`, then export the result bundle's attachments.
-/// It starts with two items on the delete list and opens the confirmation sheet, but always cancels; Simulator only.
+/// It puts two items on the delete list with Delete, keeps a few, and opens the confirmation sheet, but always cancels;
+/// Simulator only (it acts on the seeded library).
 final class ScreenTourUITests: XCTestCase {
     override func setUpWithError() throws { try SimulatorOnly.require() }
     override func setUp() { continueAfterFailure = true }
 
-    @MainActor func testTourLight() { tour(prefix: "light", extra: ["-uitest-add-largest", "2"]) }
-    @MainActor func testTourDark() { tour(prefix: "dark", extra: ["-uitest-add-largest", "2", "-uitest-dark"]) }
+    @MainActor func testTourLight() { tour(prefix: "light", extra: []) }
+    @MainActor func testTourDark() { tour(prefix: "dark", extra: ["-uitest-dark"]) }
 
     /// Set from the command line through xcodebuild's `TEST_RUNNER_` prefix, for example
     /// `TEST_RUNNER_MAKEROOM_TOUR_LANGUAGE=zh-Hant TEST_RUNNER_MAKEROOM_TOUR_TEXT_SIZE=UICTContentSizeCategoryAccessibilityL
@@ -66,9 +67,14 @@ final class ScreenTourUITests: XCTestCase {
             return clear(b, inShell: inShell)
         }
 
-        // The deck, the app's main screen, with the two largest items on the list.
+        // The deck, the app's main screen, with the delete list still empty (the note on the first card).
         shot("10-deck")
         app.swipeUp(); shot("10b-deck-scrolled"); app.swipeDown(); Thread.sleep(forTimeInterval: 1.2)
+        // Two Deletes: the deck with Check and delete under the card. Simulator only, on the seeded library.
+        for _ in 0..<2 where reveal(AXID.deckDelete, inShell: true) { SeededLaunch.deckDelete(app) }
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("12-deck-with-list")
+        app.swipeDown(); app.swipeDown(); Thread.sleep(forTimeInterval: 1.2)
 
         // See it bigger and its details.
         if reveal(AXID.deckBigger, inShell: true), tap(AXID.deckBigger) {
@@ -88,11 +94,22 @@ final class ScreenTourUITests: XCTestCase {
             _ = tap(AXID.chooserClose, wait: 5)
             _ = SeededLaunch.any(app, AXID.chooserSheet).waitForNonExistence(timeout: 5)
         }
+        // A deck picked once the scan settled: its first card carries the note (favourites and listed items skipped).
+        if tap(AXID.deckChooser), tap(AXID.chooserBiggestFirst) {
+            _ = SeededLaunch.any(app, AXID.chooserSheet).waitForNonExistence(timeout: 5)
+            Thread.sleep(forTimeInterval: 1.0)
+            shot("13-deck-note")
+        }
 
-        // Your space, top and scrolled, and Settings.
+        // Your space, top and scrolled, Things you kept, and Settings.
         if tap(AXID.deckMenu) {
             shot("30-your-space")
             app.swipeUp(); shot("31-your-space-scrolled"); app.swipeUp(); shot("32-your-space-bottom")
+            if reveal(AXID.yourSpaceKept, inShell: true), tap(AXID.yourSpaceKept) {
+                shot("35-kept")
+                app.navigationBars.buttons.firstMatch.tap()
+                Thread.sleep(forTimeInterval: 0.8)
+            }
             if reveal(AXID.yourSpaceSettings, inShell: true), tap(AXID.yourSpaceSettings) {
                 shot("33-settings"); app.swipeUp(); shot("34-settings-scrolled"); _ = tap(AXID.settingsClose, wait: 5)
             }
@@ -103,6 +120,23 @@ final class ScreenTourUITests: XCTestCase {
                 _ = tap(AXID.deleteCheckClose, wait: 5)
             }
             _ = tap(AXID.yourSpaceClose, wait: 5)
+            _ = SeededLaunch.any(app, AXID.yourSpaceSheet).waitForNonExistence(timeout: 5)
+        }
+
+        // The end of a deck: Biggest videos (three videos, some already decided), kept to the end.
+        if tap(AXID.deckChooser), tap(AXID.chooserBiggestVideos) {
+            _ = SeededLaunch.any(app, AXID.chooserSheet).waitForNonExistence(timeout: 5)
+            let end = SeededLaunch.any(app, AXID.deckEnd)
+            for _ in 0..<6 where !end.exists {
+                if reveal(AXID.deckKeep, inShell: true) { _ = tap(AXID.deckKeep) }
+                Thread.sleep(forTimeInterval: 1.0)
+            }
+            if end.waitForExistence(timeout: 5) {
+                Thread.sleep(forTimeInterval: 1.0)
+                shot("60-end-of-deck"); swipeUp(); shot("61-end-of-deck-scrolled")
+            } else {
+                XCTFail("the tour never reached the end of Biggest videos")
+            }
         }
     }
 }
