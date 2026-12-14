@@ -379,6 +379,10 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertTrue(SeededLaunch.waitEnabled(delete))
         let deleteFrame = delete.frame
         let keepFrame = keep.frame
+        // In the pinned layout the control is the bottom bar's first row, so without its reserved room Delete and Keep
+        // stay put and the card above shrinks: the card is what moves under the finger.
+        let card = SeededLaunch.any(app, AXID.deckCard)
+        let cardFrame = card.frame
         let control = SeededLaunch.any(app, AXID.deckCheckAndDelete)
         XCTAssertFalse(control.exists, "nothing on the list, no control")
         SeededLaunch.deckDelete(app) { delete.tap() }
@@ -387,6 +391,7 @@ final class OneByOneUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         XCTAssertEqual(SeededLaunch.button(app, AXID.deckDelete).frame, deleteFrame, "Delete moved")
         XCTAssertEqual(SeededLaunch.button(app, AXID.deckKeep).frame, keepFrame, "Keep moved")
+        XCTAssertEqual(card.frame, cardFrame, "the next card is not where the card was: it grew or shrank when the control came")
         XCTAssertGreaterThanOrEqual(SeededLaunch.drawnHeight(SeededLaunch.button(app, AXID.deckCheckAndDelete)), 44)
         XCTAssertLessThan(control.frame.maxY, deleteFrame.minY, "above the buttons")
         SeededLaunch.button(app, AXID.deckCheckAndDelete).tap()

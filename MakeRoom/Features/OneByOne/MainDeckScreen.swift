@@ -479,7 +479,12 @@ struct MainDeckScreen: View {
     /// goes (Ruling 62).
     private func deleteControl() -> some View {
         let listed = app.deleteListTally
-        return deleteControlLabel(DeckCopy.checkAndDelete(count: 9_999, bytes: 999_900_000_000_000, unknownSize: 0))
+        // Both longest forms: "size unknown" is the wider one at a realistic count, and a line that wrapped inside a
+        // fixed height would be cut off (Ruling 64).
+        return ZStack {
+            deleteControlLabel(DeckCopy.checkAndDelete(count: 9_999, bytes: 999_900_000_000_000, unknownSize: 0))
+            deleteControlLabel(DeckCopy.checkAndDelete(count: 9_999, bytes: 0, unknownSize: 9_999))
+        }
             .hidden()
             .accessibilityHidden(true)
             .overlay {

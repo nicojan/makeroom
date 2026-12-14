@@ -128,7 +128,9 @@ enum SeededLaunch {
     /// position moves (the next card, the reminder, the summary) or after 2 s (a Delete that asks first or is refused).
     @MainActor
     static func deckDelete(_ app: XCUIApplication, swipe: Bool = false, _ act: (() -> Void)? = nil) {
-        let position = any(app, AXID.deckPosition)
+        // The card's own label ("Biggest first · 3 of 14. …"), not the header's: during the first scan the header says
+        // "Still finding your biggest items…" and never changes.
+        let position = any(app, AXID.deckCard)
         let before = position.exists ? position.label : nil
         if let act {
             act()
