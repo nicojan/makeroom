@@ -131,6 +131,30 @@ final class ShellUITests: XCTestCase {
         XCTAssertTrue(waitForLabel(remembered, containing: "Surprise me", timeout: 30), remembered.label)
     }
 
+    /// A drag that starts on a tile scrolls Choose what to look at and picks nothing: at the largest text sizes the
+    /// tiles fill the sheet, so almost every scroll starts on one. The drag moves at a finger's pace: XCUITest's default
+    /// press-and-drag jumps to its end in a few events, which the scroll view never takes for a scroll, and the tile
+    /// takes it for a tap (the screen tour's scroll on an iPhone SE picked a deck that way; `swipeUp()` does not).
+    @MainActor
+    func testADragOnATileScrollsAndPicksNothing() {
+        let app = launch(extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        XCTAssertNotNil(waitForCard(app))
+        let chooser = app.buttons[AXID.deckChooser]
+        XCTAssertTrue(chooser.label.contains("Biggest first"), chooser.label)
+        chooser.tap()
+        XCTAssertTrue(SeededLaunch.any(app, AXID.chooserSheet).waitForExistence(timeout: 10))
+        let tile = SeededLaunch.any(app, AXID.chooserBiggestVideos)
+        XCTAssertTrue(tile.waitForExistence(timeout: 5) && tile.isHittable, "Biggest videos is on screen")
+        let before = tile.frame.minY
+        let start = tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -200)), withVelocity: .slow,
+                    thenHoldForDuration: 0.1)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(SeededLaunch.any(app, AXID.chooserSheet).exists, "the sheet stays open")
+        XCTAssertLessThan(tile.frame.minY, before - 50, "the drag scrolled the sheet")
+        XCTAssertTrue(app.buttons[AXID.deckChooser].label.contains("Biggest first"), "and picked no deck")
+    }
+
     /// Even in a scrolling deck (the largest text sizes) the delete list is reached from the deck's own control, not
     /// from a bar.
     @MainActor

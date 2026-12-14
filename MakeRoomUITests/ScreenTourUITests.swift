@@ -41,10 +41,15 @@ final class ScreenTourUITests: XCTestCase {
             return true
         }
         // A tap while the page still glides after a swipe only stops it, so let it come to rest first.
-        // A press and a short drag moves the page about a quarter of the screen and lets go without gliding on.
-        func swipeUp() {
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
-            start.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.38)))
+        // A press and a short drag moves the page about a quarter of the screen and lets go without gliding on. At a
+        // finger's pace: the default drag jumps to its end, and the button under it (a deck's tile, a year) took it
+        // for a tap.
+        func swipeUp() { drag(from: 0.62, to: 0.38) }
+        func swipeDown() { drag(from: 0.38, to: 0.62) }
+        func drag(from: CGFloat, to: CGFloat) {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
+            start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)),
+                        withVelocity: .slow, thenHoldForDuration: 0.1)
             Thread.sleep(forTimeInterval: 0.8)
         }
         // At the largest text sizes a button can sit below the screen (a scrolling deck) or under the delete bar, where
@@ -60,10 +65,10 @@ final class ScreenTourUITests: XCTestCase {
             // A tap lands on the middle, and a button at the largest sizes can be taller than the room between the bars.
             return b.frame.midY >= top + 22 && b.frame.midY <= bottom - 22
         }
-        func reveal(_ id: String, inShell: Bool = false, tries: Int = 6) -> Bool {
+        func reveal(_ id: String, inShell: Bool = false, tries: Int = 6, upward: Bool = false) -> Bool {
             let b = SeededLaunch.button(app, id)
             guard b.waitForExistence(timeout: 10) else { return false }
-            for _ in 0..<tries where !clear(b, inShell: inShell) { swipeUp() }
+            for _ in 0..<tries where !clear(b, inShell: inShell) { if upward { swipeDown() } else { swipeUp() } }
             return clear(b, inShell: inShell)
         }
 
@@ -74,6 +79,8 @@ final class ScreenTourUITests: XCTestCase {
         for _ in 0..<2 where reveal(AXID.deckDelete, inShell: true) { SeededLaunch.deckDelete(app) }
         Thread.sleep(forTimeInterval: 1.5)
         shot("12-deck-with-list")
+        // A scrolling deck (the largest sizes) has Check and delete under its buttons.
+        if reveal(AXID.deckCheckAndDelete, inShell: true) { shot("12b-deck-check-and-delete") }
         app.swipeDown(); app.swipeDown(); Thread.sleep(forTimeInterval: 1.2)
 
         // See it bigger and its details.
@@ -105,6 +112,9 @@ final class ScreenTourUITests: XCTestCase {
         if tap(AXID.deckMenu) {
             shot("30-your-space")
             app.swipeUp(); shot("31-your-space-scrolled"); app.swipeUp(); shot("32-your-space-bottom")
+            // At the largest sizes the rows are above the screen now: back up the page until Things you kept is clear
+            // (only until then: a sheet pulled down at its top would close).
+            _ = reveal(AXID.yourSpaceKept, inShell: true, upward: true)
             if reveal(AXID.yourSpaceKept, inShell: true), tap(AXID.yourSpaceKept) {
                 shot("35-kept")
                 app.navigationBars.buttons.firstMatch.tap()
@@ -124,7 +134,7 @@ final class ScreenTourUITests: XCTestCase {
         }
 
         // The end of a deck: Biggest videos (three videos, some already decided), kept to the end.
-        if tap(AXID.deckChooser), tap(AXID.chooserBiggestVideos) {
+        if tap(AXID.deckChooser), reveal(AXID.chooserBiggestVideos), tap(AXID.chooserBiggestVideos) {
             _ = SeededLaunch.any(app, AXID.chooserSheet).waitForNonExistence(timeout: 5)
             let end = SeededLaunch.any(app, AXID.deckEnd)
             for _ in 0..<6 where !end.exists {
