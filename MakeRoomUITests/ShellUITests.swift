@@ -78,8 +78,14 @@ final class ShellUITests: XCTestCase {
     @MainActor
     func testMenuOpensYourSpaceWithKeptAndSettings() {
         let app = launch()
-        let before = waitForCard(app)
-        XCTAssertNotNil(before, "a card shows")
+        XCTAssertNotNil(waitForCard(app), "a card shows")
+        // One card on, so a deck that restarted while Your space was open (back on "1 of N") cannot pass.
+        let keep = app.buttons[AXID.deckKeep]
+        XCTAssertTrue(SeededLaunch.waitEnabled(keep))
+        keep.tap()
+        let position = SeededLaunch.any(app, AXID.deckPosition)
+        XCTAssertTrue(waitForLabel(position, containing: "2 of "), position.label)
+        let before = position.label
         app.buttons[AXID.deckMenu].tap()
         XCTAssertTrue(SeededLaunch.any(app, AXID.yourSpaceSheet).waitForExistence(timeout: 10))
         XCTAssertTrue(app.navigationBars["Your space"].exists)
@@ -94,7 +100,7 @@ final class ShellUITests: XCTestCase {
         let close = app.buttons[AXID.yourSpaceClose]
         XCTAssertTrue(close.waitForExistence(timeout: 10))
         close.tap()
-        XCTAssertFalse(SeededLaunch.any(app, AXID.yourSpaceSheet).waitForExistence(timeout: 3), "the sheet closed")
+        XCTAssertTrue(SeededLaunch.any(app, AXID.yourSpaceSheet).waitForNonExistence(timeout: 10), "the sheet closed")
         XCTAssertEqual(SeededLaunch.any(app, AXID.deckPosition).label, before, "back on the same card")
     }
 
@@ -109,7 +115,7 @@ final class ShellUITests: XCTestCase {
         XCTAssertTrue(SeededLaunch.any(app, AXID.chooserBiggestVideos).exists)
         XCTAssertTrue(SeededLaunch.any(app, AXID.chooserSkipFavourites).exists)
         SeededLaunch.any(app, AXID.chooserSurprise).tap()
-        XCTAssertFalse(SeededLaunch.any(app, AXID.chooserSheet).waitForExistence(timeout: 3), "picking a deck closes the sheet")
+        XCTAssertTrue(SeededLaunch.any(app, AXID.chooserSheet).waitForNonExistence(timeout: 10), "picking a deck closes the sheet")
         let chooser = app.buttons[AXID.deckChooser]
         XCTAssertTrue(waitForLabel(chooser, containing: "Surprise me"), chooser.label)
         XCTAssertEqual(app.tabBars.count, 0)
