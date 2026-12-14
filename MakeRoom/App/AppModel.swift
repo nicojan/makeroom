@@ -7,8 +7,6 @@ import struct MakeRoomCore.LibraryItem
 
 enum AccessState: Equatable { case notDetermined, full, limited, denied, restricted }
 
-enum AppTab: Hashable { case home, biggest, oneByOne }
-
 /// Everything the screens read and change: the library, the user's decisions, settings, and the scan.
 @Observable @MainActor
 final class AppModel {
@@ -29,24 +27,20 @@ final class AppModel {
     private(set) var access: AccessState
     private(set) var scan: (done: Int, total: Int, running: Bool) = (0, 0, false)
     private(set) var summary: LibrarySummary
-    /// Biggest wins rows. Recomputed at most twice a second while scanning, and once at the end and on changes.
-    private(set) var wins: [WinRow] = []
     private(set) var deleteList: [LibraryItem] = []
     private(set) var deleteListTally: Tally = .zero
     private(set) var undo: UndoToast.Model?
     /// Whether the last completed scan could tell the user's own shared items from others'.
     private(set) var contributorsKnown = false
 
-    /// The tab on screen. Home's Show and One by one buttons switch it.
-    var selectedTab: AppTab = .home {
-        didSet { if selectedTab == .home, winsStale { computeWins() } }
-    }
-    /// A query Home asked Biggest to show. Biggest takes it with `takePendingBiggestQuery()`.
-    private(set) var pendingBiggestQuery: ItemQuery?
-    /// A deck Home asked One by one to open. One by one takes it with `takePendingDeck()`.
-    private(set) var pendingDeck: DeckKind?
-    /// The pending deck is the one the first run ends in (Ruling 58.3).
-    private var pendingDeckIsFirstRun = false
+    /// The deck on the main screen. Replaced whole, with a new `id`, when the person picks another deck; the deck
+    /// screen rebuilds its cards when the `id` changes.
+    private(set) var currentDeck = DeckLaunch(kind: .biggestFirst, options: DeckOptions())
+    /// The saved choice `currentDeck` was made from (what the chooser shows as the deck in use).
+    private(set) var currentSavedDeck: SavedDeck = .firstLaunch
+    /// `currentDeck` has been set from the saved choice, the items on hand and the settings. Until then the deck
+    /// screen waits, so it never builds a deck it would throw away a moment later.
+    private(set) var deckReady = false
 
     #if DEBUG && targetEnvironment(simulator)
     /// `-uitest-shared-others N`: the N largest items read as someone else's in a Shared Library, and the app
@@ -115,11 +109,6 @@ final class AppModel {
     /// earlier one (the scanner takes its token at run start), so no further request needs its own.
     @ObservationIgnored private var reconcileQueued = false
     @ObservationIgnored private var undoTimer: Task<Void, Never>?
-    @ObservationIgnored private var winsTask: Task<Void, Never>?
-    @ObservationIgnored private var winsComputedAt: ContinuousClock.Instant?
-    @ObservationIgnored private var winsFlight: Task<Void, Never>?
-    /// The rows no longer match the library or the decisions; they are recomputed when Home is next on screen.
-    @ObservationIgnored private var winsStale = false
     @ObservationIgnored private var observer: LibraryChangeObserver?
 
     init(
@@ -186,6 +175,7 @@ final class AppModel {
         itemsByID = Dictionary(cached.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         startedFromCache = !cached.isEmpty
         refreshItems()
+        await openSavedDeck()
         await beginScanning(hasCache: !cached.isEmpty)
     }
 
@@ -196,7 +186,9 @@ final class AppModel {
         ScanTimings.shared.markGranted()
         #endif
         // The first run ends in a Biggest first deck (Ruling 58.3); it fills as the scan finds items.
-        startDeck(.biggestFirst, firstRun: true)
+        currentDeck = DeckLaunch.firstRun(.biggestFirst, settings: settings)
+        currentSavedDeck = .biggestFirst
+        deckReady = true
         await beginScanning(hasCache: !itemsByID.isEmpty)
     }
 
@@ -329,7 +321,6 @@ final class AppModel {
             }
         }
         if isFull { scan = (scan.done, scan.total, false) }
-        requestWins()
         guard finished else { return }
         contributorsKnown = await knownContributors()
         // A full scan found nothing over a cache that had items. The scanner owns the rule (Ruling 29): it counts
@@ -390,14 +381,12 @@ final class AppModel {
         itemsVersion += 1
         summary = Counting.summarize(items, role: settings.role)
         refreshList()
-        requestWins()
     }
 
     /// A decision changed. It costs the size of the delete list, not of the library: the summary does not depend
-    /// on decisions, and the Home rows are recomputed off the main actor, and only while Home can be seen.
+    /// on decisions.
     private func refreshDecisionsDerived() {
         refreshList()
-        requestWins()
     }
 
     #if DEBUG && targetEnvironment(simulator)
@@ -422,53 +411,6 @@ final class AppModel {
         deleteListTally = deleteList.reduce(Tally.zero) { $0.adding($1) }
     }
 
-    // MARK: Home rows
-
-    private static let winsInterval: Duration = .milliseconds(500)
-
-    /// Marks the rows out of date and recomputes them when that is useful: not while Home is off screen (they are
-    /// recomputed when it returns), and not more than twice a second while a scan streams in.
-    private func requestWins() {
-        winsStale = true
-        guard selectedTab == .home else { return }
-        if scan.running, let last = winsComputedAt {
-            let wait = Self.winsInterval - (ContinuousClock.now - last)
-            if wait > .zero {
-                guard winsTask == nil else { return }
-                winsTask = Task { [weak self] in
-                    try? await Task.sleep(for: wait)
-                    guard !Task.isCancelled else { return }
-                    self?.winsTask = nil
-                    self?.computeWins()
-                }
-                return
-            }
-        }
-        computeWins()
-    }
-
-    /// Computes the rows on a background task from a snapshot, one run at a time; a change that arrives meanwhile
-    /// is picked up by one more run when it ends. (A decision on a 30,000 item library took 120 ms on the main
-    /// actor in a Debug Simulator build, which is why this is not done inline.)
-    private func computeWins() {
-        winsTask?.cancel()
-        winsTask = nil
-        guard winsFlight == nil else { return }
-        winsStale = false
-        winsComputedAt = ContinuousClock.now
-        let (items, decisions, role, shortcuts, now) = (items, decisions, settings.role, settings.savedShortcuts, now())
-        winsFlight = Task { [weak self] in
-            let rows = await Task.detached(priority: .utility) {
-                BiggestWins.rows(
-                    items: items, decisions: decisions, role: role, shortcuts: shortcuts, now: now, calendar: .current)
-            }.value
-            guard let self else { return }
-            wins = rows
-            winsFlight = nil
-            if winsStale, selectedTab == .home { computeWins() }
-        }
-    }
-
     /// What Make Room moved to Recently Deleted that has not yet expired. It still uses iCloud space.
     /// Entries whose item is in the library right now (just moved and not yet pruned, or recovered) are left out,
     /// so nothing is counted both as in the library and as waiting.
@@ -480,31 +422,78 @@ final class AppModel {
     /// The library is known to hold nothing: a scan has finished and found no items.
     var libraryIsEmpty: Bool { hasCompletedScan && items.isEmpty }
 
-    // MARK: Navigation
+    // MARK: The deck on screen
 
-    func showBiggest(_ query: ItemQuery) {
-        pendingBiggestQuery = query
-        selectedTab = .biggest
+    /// The person picked a deck in Choose what to look at (or at the end of one): it replaces the deck on screen and
+    /// is the one the app opens to next time.
+    func chooseDeck(_ saved: SavedDeck) {
+        currentDeck = launch(for: saved)
+        currentSavedDeck = saved
+        deckReady = true
+        update { var copy = $0; copy.lastDeck = saved; return copy }
     }
 
-    /// `firstRun`: the deck the first run ends in (own library until the role is known; closing it lands on Home).
-    func startDeck(_ kind: DeckKind, firstRun: Bool = false) {
-        pendingDeck = kind
-        pendingDeckIsFirstRun = firstRun
-        selectedTab = .oneByOne
+    /// Skip favourites, from Choose what to look at: saved as the setting, and the deck on screen starts again
+    /// with it so the switch does what it says straight away.
+    func setSkipFavourites(_ skip: Bool) {
+        guard skip != settings.skipFavouritesInDecks else { return }
+        update { var copy = $0; copy.skipFavouritesInDecks = skip; return copy }
+        if currentDeck.options.skipFavourites != skip { currentDeck = launch(for: currentSavedDeck) }
     }
 
-    func takePendingBiggestQuery() -> ItemQuery? {
-        defer { pendingBiggestQuery = nil }
-        return pendingBiggestQuery
+    /// "Include favourites" on a deck left with only favourites: the same deck again, favourites in, this time
+    /// only (the setting stays as it is).
+    func includeFavouritesInCurrentDeck() {
+        var options = currentDeck.options
+        options.skipFavourites = false
+        currentDeck = DeckLaunch(kind: currentDeck.kind, options: options)
     }
 
-    func takePendingDeck() -> (kind: DeckKind, firstRun: Bool)? {
-        defer {
-            pendingDeck = nil
-            pendingDeckIsFirstRun = false
+    /// The options every deck from the chooser starts with: Videos only for Biggest videos, Skip favourites as the
+    /// setting says, and the library the person's storage counts.
+    func deckOptions(videosOnly: Bool = false) -> DeckOptions {
+        var options = DeckOptions()
+        options.videosOnly = videosOnly
+        options.skipFavourites = settings.skipFavouritesInDecks
+        options.library = BiggestDefaults.library(
+            role: settings.role, hasSharedLibrary: summary.hasSharedLibrary, preference: settings.defaultLibrary)
+        return options
+    }
+
+    /// A new launch for a saved deck. Surprise me gets a fresh shuffle each time.
+    private func launch(for saved: SavedDeck) -> DeckLaunch {
+        DeckLaunch(kind: saved.kind(seed: .random(in: .min ... .max)), options: deckOptions(videosOnly: saved.videosOnly))
+    }
+
+    /// At launch: the deck the person last chose (Biggest first the very first time). Until the library is known
+    /// (no saved scan yet), Biggest first, the one deck that fills as the scan finds items; a period with nothing
+    /// left to look at falls back to Biggest first too. The saved choice itself is left as it is.
+    private func openSavedDeck() async {
+        guard !deckReady else { return }
+        let saved = settings.lastDeck ?? .firstLaunch
+        let opening: SavedDeck
+        if !hasFullItemSet {
+            opening = saved.videosOnly ? saved : .biggestFirst
+        } else {
+            opening = saved.orFallback(hasItems: await hasCards(saved))
         }
-        return pendingDeck.map { ($0, pendingDeckIsFirstRun) }
+        guard !deckReady else { return }  // the first grant set the first-run deck meanwhile
+        currentDeck = launch(for: opening)
+        currentSavedDeck = opening
+        deckReady = true
+    }
+
+    /// Whether a period deck would show anything, worked out off the main actor. Other decks always open: their
+    /// empty screen says what is going on.
+    private func hasCards(_ saved: SavedDeck) async -> Bool {
+        guard case .period = saved else { return true }
+        let (items, decisions, role) = (items, decisions, settings.role)
+        let options = deckOptions()
+        let kind = saved.kind(seed: 0)
+        return await Task.detached(priority: .userInitiated) {
+            !DeckBuilder.cards(kind, options: options, items: items, decisions: decisions, calendar: .current,
+                               role: role, now: .now).isEmpty
+        }.value
     }
 
     // MARK: Decisions
@@ -576,15 +565,6 @@ final class AppModel {
         noteFirstAddIfNeeded()
     }
 
-    /// Saves the current Biggest choices as a Home shortcut, with an Undo that removes exactly that shortcut.
-    func saveShortcut(name: String, query: ItemQuery) {
-        let shortcut = SavedShortcut(name: name, query: query)
-        update { var copy = $0; copy.savedShortcuts = $0.savedShortcuts + [shortcut]; return copy }
-        offerUndo(message: String(localized: "Saved to Home")) { [weak self] in
-            self?.update { var copy = $0; copy.savedShortcuts = $0.savedShortcuts.filter { $0.id != shortcut.id }; return copy }
-        }
-    }
-
     func restore(_ snapshot: DecisionStore) {
         decisions = snapshot
         refreshDecisionsDerived()
@@ -603,7 +583,6 @@ final class AppModel {
         settings = change(settings)
         // Only a change of role alters what counts; the other settings never touch the summary.
         if settings.role != before.role { summary = Counting.summarize(items, role: settings.role) }
-        requestWins()
         scheduleSave()
     }
 

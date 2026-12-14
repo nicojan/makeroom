@@ -122,7 +122,7 @@ private struct ListContent: View {
         VStack(spacing: 0) {
             Group {
                 if listed.isEmpty {
-                    Text("Your delete list is empty. Tap Delete on anything in Biggest or One by one and it will show up here.")
+                    Text("Your delete list is empty. Tap Delete on a photo or video and it will show up here.")
                         .font(.title3).multilineTextAlignment(.center)
                         .padding(24)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)

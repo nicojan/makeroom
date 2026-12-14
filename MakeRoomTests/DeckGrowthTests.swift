@@ -113,31 +113,31 @@ final class DeckGrowthTests: XCTestCase {
         let status = Status(.notDetermined)
         let app = makeApp(BatchScanner([(nil, [entry("A", bytes: 300)])]), status: status)
         await app.start()
-        XCTAssertNil(app.pendingDeck)
+        let before = app.currentDeck.id
         status.value = .authorized
         await app.requestAccess()
-        XCTAssertEqual(app.pendingDeck, .biggestFirst)
-        XCTAssertEqual(app.selectedTab, .oneByOne)
-        let taken = app.takePendingDeck()
-        XCTAssertEqual(taken?.kind, .biggestFirst)
-        XCTAssertEqual(taken?.firstRun, true, "closing the first-run deck lands on Home")
-        XCTAssertNil(app.pendingDeck)
+        XCTAssertTrue(app.deckReady)
+        XCTAssertNotEqual(app.currentDeck.id, before, "the first-run deck replaces the one chosen at start")
+        XCTAssertEqual(app.currentDeck.kind, .biggestFirst)
+        XCTAssertEqual(app.currentDeck.options.library, .personal, "own library until the role is known")
+        XCTAssertNil(app.settings.lastDeck)
     }
 
-    func test_launchWithAccessAlreadyGivenStaysOnHome() async {
+    func test_launchWithAccessAlreadyGivenOpensBiggestFirst() async {
         let app = makeApp(BatchScanner([(nil, [entry("A", bytes: 300)])]), status: Status(.authorized))
         await app.start()
-        XCTAssertNil(app.pendingDeck)
-        XCTAssertEqual(app.selectedTab, .home)
+        XCTAssertTrue(app.deckReady)
+        XCTAssertEqual(app.currentDeck.kind, .biggestFirst)
     }
 
     func test_aDeniedGrantStartsNoDeck() async {
         let status = Status(.notDetermined)
         let app = makeApp(BatchScanner([]), status: status)
         await app.start()
+        let before = app.currentDeck.id
         status.value = .denied
         await app.requestAccess()
-        XCTAssertNil(app.pendingDeck)
+        XCTAssertEqual(app.currentDeck.id, before)
     }
 
     // MARK: Growing
@@ -157,7 +157,7 @@ final class DeckGrowthTests: XCTestCase {
         deck.mediaPhase(.loaded, for: "B")
         second.release()
         await scan.value
-        deck.itemsChanged()  // DeckCover does this on every change of app.itemsVersion
+        deck.itemsChanged()  // MainDeckScreen does this on every change of app.itemsVersion
         try await until { deck.count == 4 }
         XCTAssertEqual(deck.count, 4, "the bigger items found later join the deck")
         XCTAssertEqual(deck.current?.id, "B", "the card on screen never changes")
@@ -239,8 +239,6 @@ final class DeckGrowthTests: XCTestCase {
         let organizer = DeckModel(launch: DeckLaunch.firstRun(.biggestFirst, settings: app.settings), app: app)
         await organizer.prepare()
         XCTAssertEqual(organizer.current?.id, "S", "an organizer's Shared Library uses their iCloud")
-        XCTAssertTrue(DeckLaunch.firstRun(.biggestFirst, settings: app.settings).firstRun)
-        XCTAssertFalse(DeckLaunch.fromHomeRow(.biggestFirst, settings: app.settings).firstRun)
     }
 
     /// The note above the first card would push the card and its buttons down if it appeared mid-scan.

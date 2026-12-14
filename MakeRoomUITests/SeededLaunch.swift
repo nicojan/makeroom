@@ -5,6 +5,7 @@ import XCTest
 enum SeededLaunch {
     struct Result {
         let app: XCUIApplication
+        /// How many items the library holds once the scan settled.
         let total: Int
     }
 
@@ -20,15 +21,37 @@ enum SeededLaunch {
             + extraArguments
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        // By place, not by name, so it works in every language: Home, Biggest, One by one.
-        let tab = app.tabBars.buttons.element(boundBy: 1)
+        // The deck is the first screen (swipe first): it shows once the seeding is done.
+        let deck = any(app, AXID.deckScreen)
         let deadline = Date().addingTimeInterval(180)
-        while Date() < deadline, !tab.exists {
+        while Date() < deadline, !deck.exists {
             answerSetupPrompts(springboard, allowPhotos: allowPhotos)
             Thread.sleep(forTimeInterval: 0.5)
         }
-        tab.tap()
         return Result(app: app, total: settledCount(app, testCase: testCase))
+    }
+
+    /// Starts a deck from Choose what to look at (the deck's name in the header), Biggest first unless `tile` says
+    /// otherwise. Started after the scan settled, the deck is built from the whole library, as a deck a person picks.
+    @MainActor
+    static func openDeck(_ app: XCUIApplication, tile: String = AXID.chooserBiggestFirst) {
+        let chooser = button(app, AXID.deckChooser)
+        XCTAssertTrue(chooser.waitForExistence(timeout: 15), "the deck's name opens Choose what to look at")
+        chooser.tap()
+        let pick = any(app, tile)
+        XCTAssertTrue(pick.waitForExistence(timeout: 10), "\(tile) in Choose what to look at")
+        pick.tap()
+        XCTAssertTrue(any(app, AXID.chooserSheet).waitForNonExistence(timeout: 10), "picking a deck closes the sheet")
+        XCTAssertTrue(any(app, AXID.deckScreen).waitForExistence(timeout: 15))
+    }
+
+    /// Opens Your space from Menu on the deck.
+    @MainActor
+    static func openYourSpace(_ app: XCUIApplication) {
+        let menu = button(app, AXID.deckMenu)
+        XCTAssertTrue(menu.waitForExistence(timeout: 15), "Menu on the deck")
+        menu.tap()
+        XCTAssertTrue(any(app, AXID.yourSpaceSheet).waitForExistence(timeout: 10), "Menu opens Your space")
     }
 
     /// Answers the system prompts a seeded launch can raise: the confirmation to delete earlier seeded items, and on
@@ -46,26 +69,35 @@ enum SeededLaunch {
         }
     }
 
-    /// Waits for the match count to reach the seeded 15 and then stop changing for a few seconds.
+    /// Waits for the library to reach the seeded 15 items with the first scan done, and then stop changing for a few
+    /// seconds (the deck screen's debug marker, "15 done").
     @MainActor
     private static func settledCount(_ app: XCUIApplication, testCase: XCTestCase) -> Int {
         var last = -1
         var stableSince = Date()
         let deadline = Date().addingTimeInterval(120)
+        let marker = any(app, AXID.debugLibrary)
         while Date() < deadline {
-            let line = app.descendants(matching: .any)["biggest.matchLine"]
-            let now = line.exists
-                ? line.label.range(of: #"^\d+"#, options: .regularExpression).flatMap { Int(line.label[$0]) } ?? -1
-                : -1
+            let label = marker.exists ? marker.label : ""
+            let done = label.hasSuffix(" done")
+            let now = done ? label.range(of: #"^\d+"#, options: .regularExpression).flatMap { Int(label[$0]) } ?? -1 : -1
             if now != last { last = now; stableSince = Date() }
             if last >= 15, Date().timeIntervalSince(stableSince) > 3 { return last }
             Thread.sleep(forTimeInterval: 0.3)
         }
-        XCTFail("the list never settled at 15 or more items (last \(last))")
+        XCTFail("the library never settled at 15 or more items (last \(last))")
         return max(last, 0)
     }
 
-    /// The first element with this identifier. A screen under a full-screen cover can stay in the accessibility tree
+    /// How many items the library holds now, from the deck screen's debug marker; nil while it cannot be read.
+    @MainActor
+    static func libraryCount(_ app: XCUIApplication) -> Int? {
+        let marker = any(app, AXID.debugLibrary)
+        guard marker.exists else { return nil }
+        return marker.label.range(of: #"^\d+"#, options: .regularExpression).flatMap { Int(marker.label[$0]) }
+    }
+
+    /// The first element with this identifier. A screen under a sheet or cover can stay in the accessibility tree
     /// with its own copy of the delete list bar, so a single match is never assumed.
     static func any(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: id).firstMatch

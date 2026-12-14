@@ -1,7 +1,8 @@
 import MakeRoomCore
 import SwiftUI
 
-/// The three-tab shell. Photos access comes first; the screens inside the tabs arrive in later tasks.
+/// Photos access comes first; after that the deck is the app (swipe first, design revision 4): no tabs, one screen,
+/// with Your space and Choose what to look at as sheets over it.
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
@@ -9,7 +10,7 @@ struct RootView: View {
     var body: some View {
         Group {
             switch model.access {
-            case .full: tabs
+            case .full: MainDeckScreen()
             case .notDetermined: WelcomeView()
             case .limited, .denied, .restricted: AccessHelpView(access: model.access)
             }
@@ -22,19 +23,6 @@ struct RootView: View {
             default: break
             }
         }
-    }
-
-    private var tabs: some View {
-        @Bindable var model = model
-        return TabView(selection: $model.selectedTab) {
-            Tab("Home", systemImage: "house", value: AppTab.home) { HomeView() }
-                .accessibilityIdentifier(AXID.tabHome)
-            Tab("Biggest", systemImage: "arrow.up.right.square", value: AppTab.biggest) { BiggestView() }
-                .accessibilityIdentifier(AXID.tabBiggest)
-            Tab("One by one", systemImage: "rectangle.stack", value: AppTab.oneByOne) { OneByOneHome() }
-                .accessibilityIdentifier(AXID.tabOneByOne)
-        }
-        .onAppear { markLaunchStep("tabsShown") }
     }
 }
 

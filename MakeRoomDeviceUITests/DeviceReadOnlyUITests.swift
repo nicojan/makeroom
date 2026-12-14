@@ -46,8 +46,8 @@ final class DeviceReadOnlyUITests: XCTestCase {
 
     // MARK: §3 performance and §4 Welcome, first launch
 
-    /// Fresh install, Traditional Chinese: Welcome, the photo alert, the first-run deck (time to its first card), then
-    /// Close and how long the Biggest list takes to show.
+    /// Fresh install, Traditional Chinese: Welcome, the photo alert, then the deck the app opens on (time to its first
+    /// card) and the app's launch timeline.
     func test01_firstLaunchWelcomeAlertAndTiming() throws {
         try DeviceGuard.requireNoCall()
         let app = launch(Self.chinese)
@@ -67,57 +67,41 @@ final class DeviceReadOnlyUITests: XCTestCase {
         snap("02-alert")
         XCTAssertTrue(DeviceGuard.allowPhotoAccess(alert))
         let granted = Date()
-        // Ruling 58.3: the first run lands in a Biggest first deck that fills as the scan runs.
+        // Ruling 58.3 and swipe first: the app opens on a Biggest first deck that fills as the scan runs.
         let deck = app.descendants(matching: .any).matching(identifier: AXID.deckScreen).firstMatch
-        XCTAssertTrue(deck.waitForExistence(timeout: 30), "the first-run deck never showed")
+        XCTAssertTrue(deck.waitForExistence(timeout: 30), "the deck never showed")
         let card = app.descendants(matching: .any).matching(identifier: AXID.deckCard).firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 120), "no card in the first-run deck after 120 s")
+        XCTAssertTrue(card.waitForExistence(timeout: 120), "no card on the deck after 120 s")
         record("timing.firstCardSeconds", String(format: "%.1f", Date().timeIntervalSince(granted)))
         record("deck.firstCardLabel", (try? card.snapshot())?.label ?? "(unread: the app did not answer)")
-        let title = app.descendants(matching: .any).matching(identifier: AXID.deckPosition).firstMatch
-        record("deck.title", (try? title.snapshot())?.label ?? "(unread)")
+        let name = app.descendants(matching: .any).matching(identifier: AXID.deckChooser).firstMatch
+        record("deck.name", (try? name.snapshot())?.label ?? "(unread)")
+        let caption = app.descendants(matching: .any).matching(identifier: AXID.deckPosition).firstMatch
+        record("deck.caption", (try? caption.snapshot())?.label ?? "(unread)")
         snap("03a-first-run-deck")
-        DeviceGuard.tap(app.buttons[AXID.deckClose].firstMatch)
-        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 30), "the tabs never showed")
-        let closed = Date().addingTimeInterval(10)
-        while deck.exists, Date() < closed { Thread.sleep(forTimeInterval: 0.3) }
-        XCTAssertFalse(deck.exists, "Close left the deck")
-        DeviceGuard.tapTab(app, .biggest)
-        let firstRow = app.descendants(matching: .any).matching(identifier: AXID.rowInfo).firstMatch
-        XCTAssertTrue(firstRow.waitForExistence(timeout: 120), "no row in Biggest after 120 s")
-        let seconds = Date().timeIntervalSince(granted)
-        record("timing.firstRowSeconds", String(format: "%.1f", seconds))
-        record("timing.firstRowLabel", (try? firstRow.snapshot())?.label ?? "(unread: the app did not answer)")
         // The scanner's own phase marks, in ms from the start of the scan (Ruling 55), then the app's timeline in
-        // ms from iOS's grant: scan start, first batch applied, tabs shown, Biggest shown (after the test's tap) and
-        // first row drawn (DeviceCheck marker).
+        // ms from iOS's grant: scan start, first batch applied, deck shown and first card drawn (DeviceCheck marker).
         let marker = app.descendants(matching: .any).matching(identifier: AXID.debugScanTimings)
-        let phases = marker.matching(NSPredicate(format: "label CONTAINS %@", "rowShown=")).firstMatch
+        let phases = marker.matching(NSPredicate(format: "label CONTAINS %@", "cardShown=")).firstMatch
         if !phases.waitForExistence(timeout: 15) {
             XCTAssertTrue(marker.firstMatch.exists, "the DeviceCheck build shows the scan timings marker")
         }
         record("timing.scanPhases", (try? marker.firstMatch.snapshot())?.label ?? "(absent)")
-        snap("03-biggest-first-rows")
-        // About ten seconds later: are the biggest items already there? The reading's own time is recorded, because
-        // reading the screen can take long while the scan runs.
+        // About ten seconds later: how far the scan has got while the first card shows.
         Thread.sleep(forTimeInterval: 10)
-        let readStart = Date().timeIntervalSince(granted)
-        let rows = visibleRowLabels(app).map { $0.prefix(5).joined(separator: " || ") } ?? "(unread: the app did not answer)"
-        let readEnd = Date().timeIntervalSince(granted)
-        record("timing.rowsRead", String(format: "read from %.1f to %.1f s after the grant: %@", readStart, readEnd, rows))
-        record("scan.bannerAtRowsRead", banner(app))
+        record("scan.tenSecondsAfterFirstCard", deckScan(app))
     }
 
     // MARK: §2 totals
 
-    /// English: waits for the full scan to finish, then reads Home's totals.
-    func test02_homeTotalsAfterFullScan() throws {
+    /// English: waits for the full scan to finish, then reads the totals in Your space (Menu on the deck).
+    func test02_yourSpaceTotalsAfterFullScan() throws {
         try DeviceGuard.requireNoCall()
         let app = launch(Self.english)
-        waitForTabs(app)
-        DeviceGuard.tapTab(app, .home)
+        waitForDeck(app)
         let scanSeconds = waitForScanToSettle(app)
         record("scan.settleSeconds", String(format: "%.0f", scanSeconds))
+        openYourSpace(app)
         for id in [AXID.homeHeadline, AXID.homeRowOwn, AXID.homeRowShared, AXID.homeHidden, AXID.homeRecentlyDeleted] {
             let element = app.descendants(matching: .any).matching(identifier: id).firstMatch
             record("home.\(id)", element.exists ? element.label : "(absent)")
@@ -126,93 +110,15 @@ final class DeviceReadOnlyUITests: XCTestCase {
         record("home.addedBy", addedBy.exists ? addedBy.label : "(absent)")
         let unknown = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Size unknown for")).firstMatch
         record("home.unknownSize", unknown.exists ? unknown.label : "(absent)")
-        snap("04-home-en")
+        snap("04-your-space-en")
         app.swipeUp()
-        snap("05-home-en-lower")
+        snap("05-your-space-en-lower")
+        DeviceGuard.tap(app.buttons[AXID.yourSpaceClose].firstMatch)
     }
 
-    // MARK: §2 burst
-
-    /// English: scrolls Biggest (largest first) and reports every burst row it passes, down to 100 MB.
-    func test03_burstShowsAsOneItem() throws {
-        try DeviceGuard.requireNoCall()
-        let app = launch(Self.english)
-        openBiggest(app)
-        var seen = Set<String>()
-        var bursts: [String] = []
-        var smallest = Double.greatestFiniteMagnitude
-        var unread = 0
-        for _ in 0..<400 {
-            // An unread screen is read again before swiping, so no rows are skipped unseen.
-            guard let rows = visibleRowLabels(app) else {
-                unread += 1
-                Thread.sleep(forTimeInterval: 1)
-                continue
-            }
-            for label in rows where !seen.contains(label) {
-                seen.insert(label)
-                if label.contains("Burst of") { bursts.append(label) }
-                if let mb = Self.megabytes(label) { smallest = min(smallest, mb) }
-            }
-            if bursts.contains(where: { $0.contains("Burst of 95 photos") }) || smallest < 100 { break }
-            list(app).swipeUp()
-        }
-        record("burst.rowsPassed", "\(seen.count)")
-        record("burst.unreadReads", "\(unread)")
-        record("burst.smallestMBPassed", String(format: "%.1f", smallest))
-        record("burst.found", bursts.isEmpty ? "(none)" : bursts.joined(separator: " || "))
-        snap("06-burst-row")
-        XCTAssertTrue(bursts.contains(where: { $0.contains("Burst of 95 photos") }), "the 95-frame burst was not found above 100 MB")
-    }
-
-    // MARK: §3 scrolling
-
-    /// English: hitch time while flinging the full Biggest list.
-    func test04_scrollingHitches() throws {
-        try DeviceGuard.requireNoCall()
-        let app = launch(Self.english)
-        openBiggest(app)
-        let target = list(app)
-        let options = XCTMeasureOptions()
-        options.invocationOptions = [.manuallyStop]
-        options.iterationCount = 5
-        measure(metrics: [XCTOSSignpostMetric.scrollDecelerationMetric], options: options) {
-            target.swipeUp(velocity: .fast)
-            stopMeasuring()
-            target.swipeDown(velocity: .fast)
-        }
-    }
-
-    // MARK: §3 Preview of shared, iCloud-only and Live Photo items
-
-    /// English: opens Preview on an item someone else added that is not on this iPhone, then on Live Photos.
-    func test05_previewSharedCloudAndLive() throws {
-        try DeviceGuard.requireNoCall()
-        let app = launch(Self.english)
-        openBiggest(app)
-        previewFirst(app, named: "shared-cloud", matching: ["added by someone else", "Not on this iPhone"], swipes: 60)
-        previewFirst(app, named: "cloud", matching: ["Not on this iPhone"], swipes: 20)
-        // Show only Live Photos (a view filter; More options › Type).
-        DeviceGuard.tap(app.buttons[AXID.biggestMore].firstMatch)
-        let type = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "Type", "Type, ")).firstMatch
-        if !type.waitForExistence(timeout: 10) {
-            let attachment = XCTAttachment(string: app.debugDescription)
-            attachment.name = "more options tree"
-            attachment.lifetime = .keepAlways
-            add(attachment)
-            XCTFail("More options has no Type picker")
-            return
-        }
-        DeviceGuard.tapLabel(type)
-        let live = app.buttons["Live Photos"].firstMatch
-        XCTAssertTrue(live.waitForExistence(timeout: 10), "the Type picker has no Live Photos")
-        DeviceGuard.tapLabel(live)
-        DeviceGuard.tap(app.buttons[AXID.biggestShowResults].firstMatch)
-        previewFirst(app, named: "live-shared-cloud", matching: ["Live Photo", "added by someone else", "Not on this iPhone"], swipes: 40)
-        previewFirst(app, named: "live-shared", matching: ["Live Photo", "added by someone else"], swipes: 20)
-        previewFirst(app, named: "live-cloud", matching: ["Live Photo", "Not on this iPhone"], swipes: 20)
-        // No cleanup: Biggest's filters are view state, not saved, so the next launch starts without them.
-    }
+    // The Biggest list's checks (test03 burst rows, test04 scrolling hitches, test05 Preview of shared, iCloud-only
+    // and Live Photo rows) went with the list (swipe first, design revision 4). A deck cannot be moved past its first
+    // card without Keep, Delete or Skip, which these tests never tap, so they have no read-only replacement here.
 
     // MARK: Settings app, read-only
 
@@ -268,11 +174,12 @@ final class DeviceReadOnlyUITests: XCTestCase {
 
     // MARK: §4 Traditional Chinese walk-through
 
-    /// zh-Hant-TW: every screen reachable without the delete flow, with screenshots and a Mainland-term check.
+    /// zh-Hant-TW: every screen reachable without the delete flow or a card decision, with screenshots and a
+    /// Mainland-term check: the deck, Your space, Settings, and Choose what to look at.
     func test08_chineseWalkthrough() throws {
         try DeviceGuard.requireNoCall()
         let app = launch(Self.chinese)
-        waitForTabs(app)
+        waitForDeck(app)
         var all: [String] = []
         func screen(_ name: String) {
             let found = labels(app)
@@ -280,15 +187,16 @@ final class DeviceReadOnlyUITests: XCTestCase {
             record("zh.\(name)", found.joined(separator: " | "))
             snap("zh-\(name)")
         }
-        DeviceGuard.tapTab(app, .home)
         _ = waitForScanToSettle(app)
-        screen("home-top")
+        Thread.sleep(forTimeInterval: 2)
+        screen("deck")
+        openYourSpace(app)
+        screen("your-space-top")
         app.swipeUp()
-        screen("home-middle")
+        screen("your-space-middle")
         app.swipeUp()
-        screen("home-bottom")
-        app.swipeDown(); app.swipeDown()
-        let gear = app.buttons[AXID.homeSettings].firstMatch
+        screen("your-space-bottom")
+        let gear = app.buttons[AXID.yourSpaceSettings].firstMatch
         if gear.waitForExistence(timeout: 5) {
             DeviceGuard.tap(gear)
             _ = app.descendants(matching: .any).matching(identifier: AXID.settingsScreen).firstMatch.waitForExistence(timeout: 10)
@@ -298,39 +206,15 @@ final class DeviceReadOnlyUITests: XCTestCase {
             screen("settings-bottom")
             DeviceGuard.tap(app.buttons[AXID.settingsClose].firstMatch)
         }
-        DeviceGuard.tapTab(app, .biggest)
+        DeviceGuard.tap(app.buttons[AXID.yourSpaceClose].firstMatch)
+        _ = app.descendants(matching: .any).matching(identifier: AXID.yourSpaceSheet).firstMatch.waitForNonExistence(timeout: 10)
+        DeviceGuard.tap(app.buttons[AXID.deckChooser].firstMatch)
+        _ = app.descendants(matching: .any).matching(identifier: AXID.chooserSheet).firstMatch.waitForExistence(timeout: 10)
         Thread.sleep(forTimeInterval: 2)
-        screen("biggest")
-        DeviceGuard.tap(app.buttons[AXID.biggestMore].firstMatch)
-        Thread.sleep(forTimeInterval: 1)
-        screen("more-options-top")
+        screen("choose-top")
         app.swipeUp()
-        screen("more-options-bottom")
-        DeviceGuard.tap(app.buttons[AXID.biggestShowResults].firstMatch)
-        let row = app.descendants(matching: .any).matching(identifier: AXID.rowInfo).firstMatch
-        if row.waitForExistence(timeout: 10) {
-            DeviceGuard.tap(row)
-            Thread.sleep(forTimeInterval: 3)
-            screen("preview")
-            let info = app.buttons[AXID.previewInfoButton].firstMatch
-            if info.waitForExistence(timeout: 5) {
-                DeviceGuard.tap(info)
-                Thread.sleep(forTimeInterval: 2)
-                screen("preview-details")
-                DeviceGuard.tapLabel(app.buttons["完成"].firstMatch)
-            }
-            DeviceGuard.tap(app.buttons[AXID.previewClose].firstMatch)
-        }
-        DeviceGuard.tapTab(app, .oneByOne)
-        Thread.sleep(forTimeInterval: 2)
-        screen("one-by-one")
-        let deck = app.buttons[AXID.oneByOneBiggestFirst].firstMatch
-        if deck.waitForExistence(timeout: 5) {
-            DeviceGuard.tap(deck)
-            Thread.sleep(forTimeInterval: 4)
-            screen("deck")
-            DeviceGuard.tap(app.buttons[AXID.deckClose].firstMatch)
-        }
+        screen("choose-bottom")
+        DeviceGuard.tap(app.buttons[AXID.chooserClose].firstMatch)
         let joined = all.joined(separator: "\n")
         let hits = Self.mainlandTerms.filter { joined.contains($0) }
         record("zh.mainlandTerms", hits.isEmpty ? "(none)" : hits.joined(separator: ","))
@@ -339,11 +223,11 @@ final class DeviceReadOnlyUITests: XCTestCase {
 
     // MARK: §3 first run during the scan (Ruling 59)
 
-    /// Fresh install, English: screenshots and frames of the first-run deck, Home and Biggest while the first scan
-    /// runs, then a second deck held open across the scan's end, then Home and Biggest after it. Only taps
-    /// DeviceGuard allows (Allow Full Access, Close, tabs, Biggest first); never a card control. The frames answer
-    /// "is the banner in the deck", "are Close and Undo clear of it", "does the card move at the scan's end" and
-    /// "how far do Home and Biggest move"; the screenshots are for a person to judge the look.
+    /// Fresh install, English: screenshots and frames of the deck the app opens on and of Your space while the first
+    /// scan runs, then the deck held across the scan's end, then Your space after it. Only taps DeviceGuard allows
+    /// (Allow Full Access, Menu, Your space's Close); never a card control. The frames answer "is the banner on the
+    /// deck", "are Menu, the deck's name and Undo clear of it", "does the card move at the scan's end" and "how far
+    /// does Your space move"; the screenshots are for a person to judge the look.
     func test09_firstRunLayoutDuringScan() throws {
         try DeviceGuard.requireNoCall()
         let app = launch(Self.english)
@@ -358,54 +242,40 @@ final class DeviceReadOnlyUITests: XCTestCase {
         XCTAssertTrue(DeviceGuard.allowPhotoAccess(alert))
         let granted = Date()
         func at() -> String { String(format: "%.1fs", Date().timeIntervalSince(granted)) }
-        let deckIDs = [AXID.deckClose, AXID.deckUndo, AXID.deckPosition, AXID.deckCard, AXID.scanBanner, AXID.debugDeckScan]
 
-        // 1. The first-run deck while the scan runs.
+        // 1. The deck while the scan runs.
         let deck = app.descendants(matching: .any).matching(identifier: AXID.deckScreen).firstMatch
-        XCTAssertTrue(deck.waitForExistence(timeout: 30), "the first-run deck never showed")
+        XCTAssertTrue(deck.waitForExistence(timeout: 30), "the deck never showed")
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: AXID.deckCard).firstMatch.waitForExistence(timeout: 120))
         snap("r59-01-deck-during")
-        record("r59.deckDuring", "\(at()) \(describe(frames(app, deckIDs), deckIDs))")
-        DeviceGuard.tap(app.buttons[AXID.deckClose].firstMatch)
-        _ = deck.waitForNonExistence(timeout: 15)
+        record("r59.deckDuring", "\(at()) \(describe(frames(app, Self.deckIDs), Self.deckIDs))")
 
-        // 2. Home and Biggest while the scan runs (the first-run deck closes to Home).
-        let homeIDs = [AXID.scanBanner, AXID.homeSettings, AXID.homeHeadline]
-        _ = app.buttons[AXID.homeSettings].firstMatch.waitForExistence(timeout: 15)
-        snap("r59-02-home-during")
-        record("r59.homeDuring", "\(at()) \(describe(frames(app, homeIDs), homeIDs))")
-        DeviceGuard.tapTab(app, .biggest)
-        let biggestIDs = [AXID.scanBanner, AXID.biggestMore, AXID.rowInfo]
-        _ = app.buttons[AXID.biggestMore].firstMatch.waitForExistence(timeout: 15)
-        snap("r59-03-biggest-during")
-        record("r59.biggestDuring", "\(at()) \(describe(frames(app, biggestIDs), biggestIDs))")
+        // 2. Your space while the scan runs.
+        let spaceIDs = [AXID.scanBanner, AXID.yourSpaceClose, AXID.homeHeadline, AXID.yourSpaceKept]
+        openYourSpace(app)
+        snap("r59-02-your-space-during")
+        record("r59.yourSpaceDuring", "\(at()) \(describe(frames(app, spaceIDs), spaceIDs))")
+        DeviceGuard.tap(app.buttons[AXID.yourSpaceClose].firstMatch)
+        _ = app.descendants(matching: .any).matching(identifier: AXID.yourSpaceSheet).firstMatch.waitForNonExistence(timeout: 15)
 
-        // 3. A Biggest first deck held open across the scan's end. Screenshots every 2 s while it runs; the card's
-        //    frame is read each second and every change is recorded.
-        DeviceGuard.tapTab(app, .oneByOne)
-        DeviceGuard.tap(app.buttons[AXID.oneByOneBiggestFirst].firstMatch)
-        XCTAssertTrue(deck.waitForExistence(timeout: 15), "Biggest first did not open a deck")
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: AXID.deckCard).firstMatch.waitForExistence(timeout: 30))
-        let opened = frames(app, deckIDs)
-        record("r59.deck2Opened", "\(at()) \(describe(opened, deckIDs))")
-        snap("r59-04-deck2-during")
-        holdDeckAcrossScanEnd(app, opened: opened, ids: deckIDs, prefix: "r59.deck2", shots: "r59-05-deck2", at: at)
-        DeviceGuard.tap(app.buttons[AXID.deckClose].firstMatch)
-        _ = deck.waitForNonExistence(timeout: 15)
+        // 3. The deck held across the scan's end. Screenshots every 2 s while it runs; the card's frame is read each
+        //    second and every change is recorded.
+        let opened = frames(app, Self.deckIDs)
+        record("r59.deckOpened", "\(at()) \(describe(opened, Self.deckIDs))")
+        snap("r59-04-deck-during")
+        holdDeckAcrossScanEnd(app, opened: opened, ids: Self.deckIDs, prefix: "r59.deck", shots: "r59-05-deck", at: at)
 
-        // 4. Home and Biggest after the scan's end.
-        DeviceGuard.tapTab(app, .home)
+        // 4. Your space after the scan's end.
         _ = waitForScanToSettle(app)
-        snap("r59-07-home-after")
-        record("r59.homeAfter", "\(at()) \(describe(frames(app, homeIDs), homeIDs))")
-        DeviceGuard.tapTab(app, .biggest)
+        openYourSpace(app)
         Thread.sleep(forTimeInterval: 1)
-        snap("r59-08-biggest-after")
-        record("r59.biggestAfter", "\(at()) \(describe(frames(app, biggestIDs), biggestIDs))")
+        snap("r59-07-your-space-after")
+        record("r59.yourSpaceAfter", "\(at()) \(describe(frames(app, spaceIDs), spaceIDs))")
+        DeviceGuard.tap(app.buttons[AXID.yourSpaceClose].firstMatch)
     }
 
-    /// Fresh install, English: stays in the first-run deck from its first card until the scan ends, with a
-    /// screenshot every 2 s and the card's frame read throughout (Ruling 59: the card holds still at the scan's end).
+    /// Fresh install, English: stays on the deck from its first card until the scan ends, with a screenshot every 2 s
+    /// and the card's frame read throughout (Ruling 59: the card holds still at the scan's end).
     func test10_firstRunDeckAcrossScanEnd() throws {
         try DeviceGuard.requireNoCall()
         let app = launch(Self.english)
@@ -420,20 +290,22 @@ final class DeviceReadOnlyUITests: XCTestCase {
         XCTAssertTrue(DeviceGuard.allowPhotoAccess(alert))
         let granted = Date()
         func at() -> String { String(format: "%.1fs", Date().timeIntervalSince(granted)) }
-        let deckIDs = [AXID.deckClose, AXID.deckUndo, AXID.deckPosition, AXID.deckCard, AXID.scanBanner, AXID.debugDeckScan]
         let deck = app.descendants(matching: .any).matching(identifier: AXID.deckScreen).firstMatch
-        XCTAssertTrue(deck.waitForExistence(timeout: 30), "the first-run deck never showed")
+        XCTAssertTrue(deck.waitForExistence(timeout: 30), "the deck never showed")
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: AXID.deckCard).firstMatch.waitForExistence(timeout: 120))
         // Past the swipe hint (Ruling 58.2), which moves the card on purpose in the first decks after an install.
         Thread.sleep(forTimeInterval: 4)
-        let opened = frames(app, deckIDs)
-        record("r59.deck1Opened", "\(at()) \(describe(opened, deckIDs))")
+        let opened = frames(app, Self.deckIDs)
+        record("r59.deck1Opened", "\(at()) \(describe(opened, Self.deckIDs))")
         snap("r59-10-deck1-during")
-        holdDeckAcrossScanEnd(app, opened: opened, ids: deckIDs, prefix: "r59.deck1", shots: "r59-11-deck1", at: at)
-        DeviceGuard.tap(app.buttons[AXID.deckClose].firstMatch)
+        holdDeckAcrossScanEnd(app, opened: opened, ids: Self.deckIDs, prefix: "r59.deck1", shots: "r59-11-deck1", at: at)
     }
 
     // MARK: Helpers
+
+    /// The deck's header, card and scan state, read for the layout checks.
+    private static let deckIDs = [AXID.deckMenu, AXID.deckChooser, AXID.deckUndo, AXID.deckPosition, AXID.deckCard,
+                                  AXID.scanBanner, AXID.debugDeckScan]
 
     private func launch(_ language: [String]) -> XCUIApplication {
         let app = XCUIApplication()
@@ -443,54 +315,44 @@ final class DeviceReadOnlyUITests: XCTestCase {
         return app
     }
 
-    private func waitForTabs(_ app: XCUIApplication) {
-        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 60),
-                      "the tabs never showed (is photo access granted? run test01 on a fresh install first)")
+    private func waitForDeck(_ app: XCUIApplication) {
+        XCTAssertTrue(app.buttons[AXID.deckMenu].firstMatch.waitForExistence(timeout: 60),
+                      "the deck never showed (is photo access granted? run test01 on a fresh install first)")
     }
 
-    private func openBiggest(_ app: XCUIApplication) {
-        waitForTabs(app)
-        DeviceGuard.tapTab(app, .biggest)
-        _ = waitForScanToSettle(app)
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: AXID.rowInfo).firstMatch.waitForExistence(timeout: 30))
-        // Control for the snapshot reads below: a query just found a row, so one snapshot must find rows too.
-        let rows = visibleRowLabels(app)
-        XCTAssertFalse(rows?.isEmpty ?? true, "a snapshot read found \(rows == nil ? "nothing (the app did not answer)" : "no rows") where a query found one")
+    /// Menu on the deck, then waits for Your space.
+    private func openYourSpace(_ app: XCUIApplication) {
+        DeviceGuard.tap(app.buttons[AXID.deckMenu].firstMatch)
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: AXID.yourSpaceSheet).firstMatch.waitForExistence(timeout: 15),
+                      "Menu did not open Your space")
     }
 
-    private func list(_ app: XCUIApplication) -> XCUIElement { app.collectionViews.firstMatch }
-
-    /// Seconds until the "Still scanning" banner has been gone for 10 s in a row (20 min at most). Each poll is one
-    /// snapshot; a poll the app is too busy to answer counts as still scanning, never as the banner gone.
+    /// Seconds until the deck's scan marker has read "done" for 10 s in a row (20 min at most). Each poll is one
+    /// snapshot; a poll the app is too busy to answer counts as still scanning, never as done.
     private func waitForScanToSettle(_ app: XCUIApplication) -> TimeInterval {
         let start = Date()
-        var goneSince: Date?
+        var doneSince: Date?
         while Date().timeIntervalSince(start) < 1200 {
             let root = try? app.snapshot()
-            if root.map({ !snapshots(AXID.scanBanner, in: $0).isEmpty }) ?? true {
-                goneSince = nil
-            } else if goneSince == nil {
-                goneSince = Date()
+            let done = root.map { snapshots(AXID.debugDeckScan, in: $0).first?.label == "done" } ?? false
+            if !done {
+                doneSince = nil
+            } else if doneSince == nil {
+                doneSince = Date()
             }
-            if let goneSince, Date().timeIntervalSince(goneSince) >= 10 { return Date().timeIntervalSince(start) - 10 }
+            if let doneSince, Date().timeIntervalSince(doneSince) >= 10 { return Date().timeIntervalSince(start) - 10 }
             Thread.sleep(forTimeInterval: 1)
         }
-        XCTFail("the scan was still running after 20 minutes (\(banner(app)))")
+        XCTFail("the scan was still running after 20 minutes (\(deckScan(app)))")
         return Date().timeIntervalSince(start)
     }
 
-    /// The scan banner's label, from one snapshot. A snapshot throws instead of failing the test when the app is too
-    /// busy to answer (seen on the iPhone during the first scan), and that case is reported as unread, not as gone.
-    private func banner(_ app: XCUIApplication) -> String {
+    /// The deck's scan marker ("running 812 of 30108" or "done"), from one snapshot. A snapshot throws instead of
+    /// failing the test when the app is too busy to answer (seen on the iPhone during the first scan), and that case is
+    /// reported as unread.
+    private func deckScan(_ app: XCUIApplication) -> String {
         guard let root = try? app.snapshot() else { return "(unread: the app did not answer)" }
-        return snapshots(AXID.scanBanner, in: root).first?.label ?? "(no banner)"
-    }
-
-    /// The row labels the app holds, from one snapshot (rows just off screen included), or nil when the app did not
-    /// answer. Reading them one query per row took about a minute during the first scan on the iPhone.
-    private func visibleRowLabels(_ app: XCUIApplication) -> [String]? {
-        guard let root = try? app.snapshot() else { return nil }
-        return snapshots(AXID.rowInfo, in: root).map(\.label)
+        return snapshots(AXID.debugDeckScan, in: root).first?.label ?? "(no marker)"
     }
 
     /// Stays in an open deck until its scan marker reads "done" (10 min at most), with a screenshot every 2 s and
@@ -541,7 +403,7 @@ final class DeviceReadOnlyUITests: XCTestCase {
         return found
     }
 
-    /// "deck.close y=59 h=44 | scanBanner (absent) | …", one entry per identifier asked for, in a fixed order.
+    /// "deck.menu y=59 h=44 | scanBanner (absent) | …", one entry per identifier asked for, in a fixed order.
     private func describe(_ found: [String: (frame: CGRect, label: String)]?, _ ids: [String]) -> String {
         guard let found else { return "(unread: the app did not answer)" }
         return ids.map { id in
@@ -553,65 +415,6 @@ final class DeviceReadOnlyUITests: XCTestCase {
 
     private func snapshots(_ identifier: String, in snapshot: XCUIElementSnapshot) -> [XCUIElementSnapshot] {
         (snapshot.identifier == identifier ? [snapshot] : []) + snapshot.children.flatMap { snapshots(identifier, in: $0) }
-    }
-
-
-    /// Scrolls Biggest until a row's label contains every part, opens it in Preview, waits for it to load, reads
-    /// Details, and closes. Records "(not found)" when no such row turns up.
-    private func previewFirst(_ app: XCUIApplication, named name: String, matching parts: [String], swipes: Int) {
-        let predicate = NSPredicate(format: parts.map { _ in "label CONTAINS %@" }.joined(separator: " AND "), argumentArray: parts)
-        let rows = app.descendants(matching: .any).matching(identifier: AXID.rowInfo)
-        var target: XCUIElement?
-        for _ in 0...swipes {
-            let match = rows.matching(predicate).allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable })
-            if let match { target = match; break }
-            guard list(app).exists else { break }  // an empty list has nothing to scroll
-            list(app).swipeUp()
-        }
-        guard let target else {
-            record("preview.\(name)", "(not found)")
-            scrollToTop(app)
-            return
-        }
-        let label = target.label
-        DeviceGuard.tap(target)
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: AXID.previewScreen).firstMatch.waitForExistence(timeout: 10))
-        let failed = app.descendants(matching: .any).matching(identifier: AXID.previewLoadFailed).firstMatch
-        let opened = Date()
-        Thread.sleep(forTimeInterval: 30)
-        record("preview.\(name)", "row=\(label) || failedAfter30s=\(failed.exists) || seconds=\(Int(Date().timeIntervalSince(opened)))")
-        snap("preview-\(name)")
-        let info = app.buttons[AXID.previewInfoButton].firstMatch
-        if info.waitForExistence(timeout: 5) {
-            DeviceGuard.tap(info)
-            _ = app.descendants(matching: .any).matching(identifier: AXID.previewInfo).firstMatch.waitForExistence(timeout: 10)
-            Thread.sleep(forTimeInterval: 2)
-            let details = app.descendants(matching: .any).matching(identifier: AXID.previewInfo).firstMatch
-            record("preview.\(name).details", details.staticTexts.allElementsBoundByIndex.filter { $0.exists }.map(\.label).joined(separator: " | "))
-            let done = app.buttons["Done"].firstMatch
-            if done.waitForExistence(timeout: 10) {
-                DeviceGuard.tapLabel(done)
-            } else if details.exists {
-                details.swipeDown(velocity: .fast)  // close the sheet by dragging it down
-            }
-            _ = app.descendants(matching: .any).matching(identifier: AXID.previewInfo).firstMatch.waitForNonExistence(timeout: 10)
-        }
-        DeviceGuard.tap(app.buttons[AXID.previewClose].firstMatch)
-        scrollToTop(app)
-    }
-
-    /// Flings the list back up until its first row stops changing.
-    private func scrollToTop(_ app: XCUIApplication) {
-        // Stops only when two answered reads agree; an unanswered read is not "the same first row".
-        var last: String?
-        for _ in 0..<60 {
-            guard list(app).exists else { return }
-            list(app).swipeDown(velocity: .fast)
-            guard let first = visibleRowLabels(app)?.first else { continue }
-            if first == last { return }
-            last = first
-        }
-        record("scrollToTop", "the first row was still changing after 60 swipes")
     }
 
     /// Opens the first Settings cell showing one of these labels, scrolling down for it. False when none is found.
@@ -670,18 +473,6 @@ final class DeviceReadOnlyUITests: XCTestCase {
             result.append(label)
         }
         return result
-    }
-
-    /// "180.2 MB. Burst of 95 photos. …" -> 180.2
-    static func megabytes(_ label: String) -> Double? {
-        guard let range = label.range(of: #"^[\d.,]+[ \x{00A0}](KB|MB|GB)"#, options: .regularExpression) else { return nil }
-        let parts = label[range].split(whereSeparator: { $0 == " " || $0 == "\u{00A0}" })
-        guard parts.count == 2, let number = Double(parts[0].replacingOccurrences(of: ",", with: "")) else { return nil }
-        switch parts[1] {
-        case "GB": return number * 1000
-        case "MB": return number
-        default: return number / 1000
-        }
     }
 
     private func record(_ key: String, _ value: String) {

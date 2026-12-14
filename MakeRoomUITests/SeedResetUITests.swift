@@ -19,7 +19,7 @@ final class SeedResetUITests: XCTestCase {
             app.launch()
             let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
             let deadline = Date().addingTimeInterval(30)
-            while Date() < deadline, !app.tabBars.buttons.element(boundBy: 1).exists {
+            while Date() < deadline, !SeededLaunch.any(app, AXID.deckScreen).exists {
                 SeededLaunch.answerSetupPrompts(springboard, allowPhotos: true)
                 Thread.sleep(forTimeInterval: 0.5)
             }

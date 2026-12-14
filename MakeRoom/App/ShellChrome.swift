@@ -2,14 +2,14 @@ import MakeRoomCore
 import SwiftUI
 
 extension View {
-    /// Adds the scanning banner, the undo toast and the delete-list bar above the tab bar.
+    /// Adds the scanning banner, the undo toast and the delete-list bar at the bottom of the screen.
     func shellChrome() -> some View { modifier(ShellChrome()) }
 }
 
 private struct ShowsDeleteBarKey: EnvironmentKey { static let defaultValue = true }
 private struct ShowsScanBannerKey: EnvironmentKey { static let defaultValue = true }
 private struct ShowsToastKey: EnvironmentKey { static let defaultValue = true }
-private struct ShellAboveTabBarKey: EnvironmentKey { static let defaultValue = true }
+private struct ShellAboveTabBarKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
     /// False inside the delete list itself, so a Preview opened from it never offers a second list on top of it.
@@ -32,8 +32,8 @@ extension EnvironmentValues {
         set { self[ShowsToastKey.self] = newValue }
     }
 
-    /// False in a deck, which covers the tab bar: there the bottom stack's backing must run on to the screen's bottom
-    /// edge, or the card shows in a strip under the delete bar (Ruling 70). Under a tab bar it stops at the tab bar.
+    /// False everywhere since the tab bar went (swipe first): the bottom stack's backing runs on to the screen's bottom
+    /// edge, or the card shows in a strip under the delete bar (Ruling 70). Under a tab bar it would stop there.
     var shellAboveTabBar: Bool {
         get { self[ShellAboveTabBarKey.self] }
         set { self[ShellAboveTabBarKey.self] = newValue }

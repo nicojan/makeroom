@@ -6,12 +6,11 @@ import Observation
 /// lines; the DeviceCheck build also shows the first scan's summary on a one-point marker the device tests read.
 ///
 /// It also keeps the first launch's timeline, in ms from the moment iOS returns the photo-access grant: when the
-/// full scan began, when its first batch reached the model, when the tabs appeared, when Biggest appeared and when
-/// its first row was drawn. Biggest appears only when someone taps its tab, so on a device run the gap between
-/// tabsShown and biggestShown is the test's own tap, not the app. The DeviceCheck build uses Debug settings, so the
+/// full scan began, when its first batch reached the model, when the deck screen appeared (deckShown) and when its
+/// first card was drawn (cardShown). The DeviceCheck build uses Debug settings, so the
 /// scanner's CPU-bound phases run unoptimised: compare runs with each other, not with a Release build.
 /// The scanner's own marks say how long the scan took to hand over rows; the timeline says where the rest of the
-/// time from Allow Full Access to a visible row goes.
+/// time from Allow Full Access to a visible card goes.
 /// Compiled into Debug builds only, so a Release binary holds neither the class nor its `MRSCAN` strings.
 #if DEBUG
 @MainActor @Observable

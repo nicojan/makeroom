@@ -1,11 +1,5 @@
 /// Every accessibility identifier UI tests rely on. Later tasks add theirs here.
 enum AXID {
-    static let tabHome = "tab.home"
-    static let tabBiggest = "tab.biggest"
-    static let tabOneByOne = "tab.oneByOne"
-    static let screenHome = "screen.home"
-    static let screenBiggest = "screen.biggest"
-    static let screenOneByOne = "screen.oneByOne"
     static let screenWelcome = "screen.welcome"
     static let welcomeContinue = "welcome.continue"
     static let screenAccess = "screen.access"
@@ -62,7 +56,6 @@ enum AXID {
     static let homeHeadline = "home.headline"
     static let homePlan = "home.plan"
     static let homePlanStatus = "home.planStatus"
-    static let homeStartHere = "home.startHere"
     static let homeRowOwn = "home.row.own"
     static let homeRowShared = "home.row.shared"
     static let homeRoleQuestion = "home.roleQuestion"
@@ -73,31 +66,17 @@ enum AXID {
     static let homeEmptiedNotYet = "home.emptiedIt.notYet"
     /// DeviceCheck build only: the last full scan's phase timings (Ruling 55).
     static let debugScanTimings = "debug.scanTimings"
-    /// DeviceCheck build only: inside a deck, whether the scan is still running ("running 812 of 30108" or "done"),
-    /// since the deck hides the banner (Ruling 59) and covers the root marker.
+    /// DeviceCheck build only: on the deck, whether the scan is still running ("running 812 of 30108" or "done"),
+    /// since the deck hides the banner (Ruling 59).
     static let debugDeckScan = "debug.deckScan"
     /// Debug Simulator builds: how many decks have played the swipe hint, for UI tests (an animation is hard to sample).
     static let debugSwipeHints = "debug.swipeHints"
-    /// Debug Simulator builds: how many different Biggest rows SwiftUI has built (Ruling 75).
-    static let debugRowsBuilt = "debug.rowsBuilt"
+    /// Debug Simulator builds: how many items the library holds and whether the first scan finished ("15 done"), for
+    /// UI tests that wait for the seeded library to settle (the deck screen hides the scan banner).
+    static let debugLibrary = "debug.library"
     static let homeHidden = "home.hidden"
     /// Home's "Still counting" line in place of the videos/photos split during the first scan (Ruling 61).
     static let homeCounting = "home.counting"
-    static let homeSettings = "home.settings"
-    static let biggestMatchLine = "biggest.matchLine"
-    static let biggestShow = "biggest.show"
-    static let biggestDate = "biggest.date"
-    static let biggestMore = "biggest.more"
-    static let biggestMoreSheet = "biggest.moreSheet"
-    static let biggestShowResults = "biggest.showResults"
-    static let biggestAddAll = "biggest.addAll"
-    static let biggestSave = "biggest.save"
-    static let biggestClearAll = "biggest.clearAll"
-    static let biggestClearFilters = "biggest.clearFilters"
-    static let biggestItemsAbove = "biggest.itemsAbove"
-    static let biggestEmpty = "biggest.empty"
-    static let rowInfo = "row.info"
-    static let rowDelete = "row.delete"
     static let previewScreen = "preview.screen"
     static let previewPager = "preview.pager"
     static let previewPosition = "preview.position"
@@ -109,14 +88,23 @@ enum AXID {
     static let previewLoadFailed = "preview.loadFailed"
     static let previewRetry = "preview.retry"
     static let previewGone = "preview.gone"
-    static let oneByOneBiggestFirst = "oneByOne.biggestFirst"
-    static let oneByOneSurprise = "oneByOne.surprise"
-    static let oneByOneVideosOnly = "oneByOne.videosOnly"
-    static let oneByOneSkipFavourites = "oneByOne.skipFavourites"
-    static let oneByOneKept = "oneByOne.kept"
-    static let oneByOnePeriods = "oneByOne.periods"
     static let deckScreen = "deck.screen"
-    static let deckClose = "deck.close"
+    static let deckMenu = "deck.menu"
+    /// The deck button in the header: its label is the deck's name; it opens Choose what to look at.
+    static let deckChooser = "deck.chooser"
+    static let chooserSheet = "chooser.sheet"
+    static let chooserBiggestFirst = "chooser.biggestFirst"
+    static let chooserBiggestVideos = "chooser.biggestVideos"
+    static let chooserSurprise = "chooser.surprise"
+    static let chooserSkipFavourites = "chooser.skipFavourites"
+    static let chooserKept = "chooser.kept"
+    static let chooserClose = "chooser.close"
+    static func chooserYear(_ year: Int) -> String { "chooser.year.\(year)" }
+    static func chooserMonth(_ year: Int, _ month: Int) -> String { "chooser.month.\(year)-\(String(format: "%02d", month))" }
+    static let yourSpaceSheet = "yourSpace.sheet"
+    static let yourSpaceKept = "yourSpace.kept"
+    static let yourSpaceSettings = "yourSpace.settings"
+    static let yourSpaceClose = "yourSpace.close"
     static let deckPosition = "deck.position"
     static let deckUndo = "deck.undo"
     static let deckCard = "deck.card"
@@ -141,6 +129,4 @@ enum AXID {
     static let keptList = "kept.list"
     static let keptRow = "kept.row"
     static let keptEmpty = "kept.empty"
-    static func deckPeriod(_ key: String) -> String { "deck.period.\(key)" }
-    static func homeWin(_ index: Int, _ part: String) -> String { "home.win.\(index).\(part)" }
 }

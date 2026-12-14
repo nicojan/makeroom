@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// How to empty Recently Deleted for iOS 18 and later. Home shows it in a sheet; the Done screen reuses it.
+/// How to empty Recently Deleted for iOS 18 and later. Your space shows it in a sheet; the Done screen reuses it.
 struct GetSpaceBackSteps: View {
     var showsOpenPhotos = true
     @Environment(\.openURL) private var openURL

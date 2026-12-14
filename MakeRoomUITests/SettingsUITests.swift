@@ -7,8 +7,8 @@ final class SettingsUITests: XCTestCase {
     @MainActor
     private func openSettings(_ extra: [String]) -> XCUIApplication {
         let app = SeededLaunch.launch(extraArguments: extra, testCase: self).app
-        app.tabBars.buttons["Home"].tap()
-        let gear = SeededLaunch.button(app, AXID.homeSettings)
+        SeededLaunch.openYourSpace(app)
+        let gear = SeededLaunch.button(app, AXID.yourSpaceSettings)
         XCTAssertTrue(gear.waitForExistence(timeout: 20))
         gear.tap()
         XCTAssertTrue(SeededLaunch.any(app, AXID.settingsScreen).waitForExistence(timeout: 10))

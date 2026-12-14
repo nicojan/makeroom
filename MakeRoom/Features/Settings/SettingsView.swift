@@ -1,7 +1,7 @@
 import MakeRoomCore
 import SwiftUI
 
-/// Settings, from the gear on Home. Plain words; the lists and the scan each ask before they change anything.
+/// Settings, from Your space. Plain words; the lists and the scan each ask before they change anything.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -60,7 +60,7 @@ struct SettingsView: View {
                 }
             }
             if model.summary.hasSharedLibrary { sharedLibraryChoices(settings) }
-            Toggle("Skip favourites in One by one", isOn: setting(\.skipFavouritesInDecks))
+            Toggle("Skip favourites", isOn: setting(\.skipFavouritesInDecks))
                 .font(.body).frame(minHeight: 44)
             Toggle("Play videos on mobile data", isOn: setting(\.autoplayOnCellular))
                 .font(.body).frame(minHeight: 44)
@@ -85,7 +85,7 @@ struct SettingsView: View {
 
     private enum RoleAnswer: Hashable { case yes, no, notSure }
 
-    /// Only the person's own answer is saved; "Not sure" puts the question back on Home.
+    /// Only the person's own answer is saved; "Not sure" puts the question back in Your space.
     private var roleAnswer: Binding<RoleAnswer> {
         Binding(
             get: {
@@ -206,7 +206,7 @@ private extension View {
                 Button("Reset kept items", role: .destructive) { model.resetKept() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("\(keptCount) items you kept will go back into One by one. Nothing is deleted. You can undo it for a few seconds.")
+                Text("\(keptCount) items you kept can show up again as you look through your photos. Nothing is deleted. You can undo it for a few seconds.")
             }
             .alert("Scan your library again?", isPresented: rescan) {
                 Button("Scan again") { Task { await model.rescanLibrary() } }

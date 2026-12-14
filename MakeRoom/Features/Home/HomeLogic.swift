@@ -89,21 +89,6 @@ enum PlanSize {
     }
 }
 
-enum StartHere {
-    /// The win that moves the most space; the first one on a tie. While the first scan is `counting`, the biggest
-    /// items instead when they are a row (Ruling 61): the scan finds them first, and other wins (a month, long videos)
-    /// would overtake them as it goes on and change the card's title, height and button under the person's finger.
-    static func topWin(_ rows: [WinRow], counting: Bool = false) -> WinRow? {
-        if counting, let biggest = rows.first(where: { if case .largest = $0.kind { true } else { false } }) {
-            return biggest
-        }
-        return rows.reduce(nil) { best, row in
-            guard let best else { return row }
-            return row.tally.bytes > best.tally.bytes ? row : best
-        }
-    }
-}
-
 enum RoleQuestionPolicy {
     /// Asked when the Shared row shows and the role is unknown. "Not sure" hides it until the next launch.
     static func shouldAsk(hasSharedLibrary: Bool, role: SharedRole?, putOffThisLaunch: Bool) -> Bool {
@@ -128,41 +113,6 @@ enum SharedNote: Equatable {
         case .youSetItUp: String(localized: "You set it up, so it counts for you")
         case .someoneElseSetItUp: String(localized: "Counts for the person who set it up")
         case .none: nil
-        }
-    }
-}
-
-/// Plain-words titles for Biggest wins rows.
-enum WinCopy {
-    static func title(_ kind: WinKind, calendar: Calendar = .current, locale: Locale = .current) -> String {
-        switch kind {
-        case .largest(let count): String(localized: "Your \(count) biggest items")
-        case .videosOver(let bytes): String(localized: "Videos over \(ByteFormat.string(bytes))")
-        case .longVideos(let minutes): String(localized: "Videos over \(minutes) minutes")
-        case .screenRecordings: String(localized: "Screen recordings")
-        case .heaviestMonth(let key):
-            String(localized: "Your biggest month: \(monthName(key, calendar: calendar, locale: locale))")
-        case .shortcut(let shortcut): shortcut.name
-        }
-    }
-
-    static func monthName(_ key: PeriodKey, calendar: Calendar, locale: Locale) -> String {
-        guard let month = key.month,
-              let date = calendar.date(from: DateComponents(year: key.year, month: month, day: 1))
-        else { return String(key.year) }
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.setLocalizedDateFormatFromTemplate("yMMMM")
-        return formatter.string(from: date)
-    }
-
-    /// Show rows also offer One by one on the same items; month rows already are one.
-    static func deck(for action: WinAction) -> DeckKind {
-        switch action {
-        case .show(let query): .query(query)
-        case .oneByOne(let kind): kind
         }
     }
 }

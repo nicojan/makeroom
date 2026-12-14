@@ -1,74 +1,89 @@
 import XCTest
 
+/// Preview opens two ways now the Biggest list is gone: "See it bigger" on the deck (one card) and a row of the delete
+/// list (pages through the list).
 final class PreviewUITests: XCTestCase {
     override func setUpWithError() throws { try SimulatorOnly.require() }
     override func setUp() { continueAfterFailure = false }
 
+    /// "See it bigger" on the deck's card.
     @MainActor
     private func openFirstRow(_ app: XCUIApplication) {
-        let row = app.descendants(matching: .any).matching(identifier: "row.info").firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
-        row.tap()
+        let bigger = SeededLaunch.button(app, AXID.deckBigger)
+        XCTAssertTrue(bigger.waitForExistence(timeout: 30))
+        bigger.tap()
+        XCTAssertTrue(SeededLaunch.any(app, AXID.previewScreen).waitForExistence(timeout: 10))
+    }
+
+    /// The delete list (from the bar in Your space), then the row at `index`, tapped on its picture and words (its
+    /// right end is Keep it).
+    @MainActor
+    private func openListRow(_ app: XCUIApplication, _ index: Int) {
+        SeededLaunch.openYourSpace(app)
+        let open = SeededLaunch.button(app, AXID.deleteBarOpen)
+        XCTAssertTrue(open.waitForExistence(timeout: 30))
+        open.tap()
+        let rows = app.descendants(matching: .any).matching(identifier: AXID.deleteListRow)
+        XCTAssertTrue(rows.element(boundBy: index).waitForExistence(timeout: 10))
+        rows.element(boundBy: index).coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
         XCTAssertTrue(SeededLaunch.any(app, AXID.previewScreen).waitForExistence(timeout: 10))
     }
 
     @MainActor
-    func testPreviewPagesAndDeleteAddsToList() {
-        let launched = SeededLaunch.launch(testCase: self)
-        let app = launched.app
-        openFirstRow(app)
+    func testPreviewPagesThroughTheDeleteListAndDeleteTakesOff() {
+        let app = SeededLaunch.launch(extraArguments: ["-uitest-add-largest", "2"], testCase: self).app
+        openListRow(app, 0)
         let position = SeededLaunch.any(app, AXID.previewPosition)
         XCTAssertEqual(SeededLaunch.position(position.label)?.index, 1)
-        XCTAssertEqual(SeededLaunch.position(position.label)?.count, launched.total)
+        XCTAssertEqual(SeededLaunch.position(position.label)?.count, 2)
         SeededLaunch.any(app, AXID.previewPager).swipeLeft()
         XCTAssertEqual(SeededLaunch.position(position.label)?.index, 2, "paged to the next item in list order")
-        XCTAssertFalse(SeededLaunch.listSummary(app).exists)
         let delete = SeededLaunch.button(app, AXID.previewDelete)
         let keep = SeededLaunch.button(app, AXID.previewKeep)
+        XCTAssertEqual(delete.label, "On list")
         XCTAssertGreaterThanOrEqual(SeededLaunch.drawnHeight(delete), 44)
         // Delete on the left, Keep on the right, on one row, as in a deck (Ruling 63).
         XCTAssertLessThan(delete.frame.midX, keep.frame.midX, "Delete sits left of Keep, as in a deck")
         XCTAssertEqual(delete.frame.midY, keep.frame.midY, accuracy: 2)
         let before = (delete.frame, keep.frame)
         delete.tap()
-        XCTAssertTrue(SeededLaunch.button(app, "undo.button").waitForExistence(timeout: 5), "adding from Preview can be undone")
-        XCTAssertEqual(SeededLaunch.button(app, AXID.previewDelete).label, "On list")
-        // The toast and the delete list must not lift Delete and Keep under the finger (Ruling 63).
+        XCTAssertTrue(SeededLaunch.button(app, "undo.button").waitForExistence(timeout: 5), "taking off from Preview can be undone")
+        let off = NSPredicate(format: "label == %@", "Delete")
+        expectation(for: off, evaluatedWith: SeededLaunch.button(app, AXID.previewDelete))
+        waitForExpectations(timeout: 10)
+        // The toast must not lift Delete and Keep under the finger (Ruling 63).
         Thread.sleep(forTimeInterval: 1)
-        XCTAssertEqual(SeededLaunch.button(app, AXID.previewDelete).frame, before.0, "Delete moved after the first Delete")
-        XCTAssertEqual(SeededLaunch.button(app, AXID.previewKeep).frame, before.1, "Keep moved after the first Delete")
+        XCTAssertEqual(SeededLaunch.button(app, AXID.previewDelete).frame, before.0, "Delete moved after the tap")
+        XCTAssertEqual(SeededLaunch.button(app, AXID.previewKeep).frame, before.1, "Keep moved after the tap")
         let preview = SeededLaunch.any(app, AXID.previewScreen)
         XCTAssertFalse(preview.descendants(matching: .any).matching(identifier: AXID.deleteBar).firstMatch.exists,
                        "no delete bar inside Preview")
         let toast = SeededLaunch.button(app, "undo.button")
         XCTAssertLessThan(toast.frame.midY, app.frame.midY, "the toast floats at the top, over the picture")
         toast.tap()
-        let back = NSPredicate(format: "label == %@", "Delete")
+        let back = NSPredicate(format: "label == %@", "On list")
         expectation(for: back, evaluatedWith: SeededLaunch.button(app, AXID.previewDelete))
         waitForExpectations(timeout: 10)
         SeededLaunch.button(app, AXID.previewClose).tap()
-        XCTAssertFalse(SeededLaunch.listSummary(app).waitForExistence(timeout: 2), "Undo took it back off the list")
+        XCTAssertTrue(SeededLaunch.any(app, AXID.deleteListHeader).label.hasPrefix("2 item"), "Undo put it back on the list")
     }
 
     @MainActor
     func testPreviewOpensOnTheRowThatWasTapped() {
-        let app = SeededLaunch.launch(testCase: self).app
-        let rows = app.descendants(matching: .any).matching(identifier: "row.info")
-        XCTAssertTrue(rows.element(boundBy: 3).waitForExistence(timeout: 10))
-        rows.element(boundBy: 3).tap()
-        XCTAssertTrue(SeededLaunch.any(app, AXID.previewScreen).waitForExistence(timeout: 10))
-        XCTAssertEqual(SeededLaunch.position(SeededLaunch.any(app, AXID.previewPosition).label)?.index, 4)
+        let app = SeededLaunch.launch(extraArguments: ["-uitest-add-largest", "3"], testCase: self).app
+        openListRow(app, 2)
+        XCTAssertEqual(SeededLaunch.position(SeededLaunch.any(app, AXID.previewPosition).label)?.index, 3)
     }
 
+    /// From the deck, Preview shows the one card, and closing it goes back to that card.
     @MainActor
-    func testPreviewKeepThenCloseKeepsPlace() {
-        let launched = SeededLaunch.launch(testCase: self)
-        let app = launched.app
+    func testSeeItBiggerShowsTheOneCard() {
+        let app = SeededLaunch.launch(testCase: self).app
         openFirstRow(app)
-        SeededLaunch.button(app, AXID.previewKeep).tap()
-        XCTAssertTrue(app.staticTexts["Kept 1 item"].waitForExistence(timeout: 5))
+        XCTAssertTrue(SeededLaunch.button(app, AXID.previewKeep).exists)
         SeededLaunch.button(app, AXID.previewClose).tap()
         XCTAssertFalse(SeededLaunch.any(app, AXID.previewScreen).waitForExistence(timeout: 2))
+        XCTAssertEqual(SeededLaunch.position(SeededLaunch.any(app, AXID.deckPosition).label)?.index, 1)
     }
 
     @MainActor

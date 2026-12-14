@@ -6773,6 +6773,184 @@
           }
         }
       }
+    },
+    "Menu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選單"
+          }
+        }
+      }
+    },
+    "Your space" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your space"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的空間"
+          }
+        }
+      }
+    },
+    "Choose what to look at" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose what to look at"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要看什麼"
+          }
+        }
+      }
+    },
+    "Biggest videos" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biggest videos"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最大的影片"
+          }
+        }
+      }
+    },
+    "The things that take up the most space." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The things that take up the most space."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最佔空間的項目。"
+          }
+        }
+      }
+    },
+    "Videos only, biggest first." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videos only, biggest first."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只看影片，最大的在前。"
+          }
+        }
+      }
+    },
+    "A random mix, for a change." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A random mix, for a change."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隨機挑選，換個口味。"
+          }
+        }
+      }
+    },
+    "By year" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By year"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "依年份"
+          }
+        }
+      }
+    },
+    "Your delete list is empty. Tap Delete on a photo or video and it will show up here." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your delete list is empty. Tap Delete on a photo or video and it will show up here."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刪除清單是空的。在照片或影片上點「刪除」，項目就會出現在這裡。"
+          }
+        }
+      }
+    },
+    "%lld items you kept can show up again as you look through your photos. Nothing is deleted. You can undo it for a few seconds." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item you kept can show up again as you look through your photos. Nothing is deleted. You can undo it for a few seconds."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items you kept can show up again as you look through your photos. Nothing is deleted. You can undo it for a few seconds."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "你保留的 %lld 個項目之後看照片時可能會再出現，不會刪除任何東西。幾秒鐘內你可以還原。"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

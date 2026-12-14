@@ -30,7 +30,6 @@ struct PeriodList: View {
         }
         .padding(.vertical, 4)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
-        .accessibilityIdentifier(AXID.oneByOnePeriods)
     }
 
     private func yearRow(_ year: YearPeriod) -> some View {
@@ -56,21 +55,19 @@ struct PeriodList: View {
             // Open or closed is said as the value, so it is heard even with hints turned off.
             .accessibilityValue(isOpen ? Text("Months shown") : Text("Months hidden"))
             .accessibilityHint(isOpen ? Text("Hides the months") : Text("Shows the months"))
-            startButton(year.key)
+            startButton(year.key, id: AXID.chooserYear(year.key.year))
                 .padding(.leading, stacked ? 40 : 0)
         }
         .padding(.vertical, 8).padding(.leading, 12).padding(.trailing, 8)
-        .accessibilityIdentifier(AXID.deckPeriod("\(year.key.year)"))
     }
 
     private func monthRow(_ month: MonthPeriod) -> some View {
         rowLayout {
             label(PeriodText.title(month.key), month.tally, heavy: month.isHeaviest)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            startButton(month.key)
+            startButton(month.key, id: AXID.chooserMonth(month.key.year, month.key.month ?? 0))
         }
         .padding(.vertical, 8).padding(.leading, 52).padding(.trailing, 8)
-        .accessibilityIdentifier(AXID.deckPeriod("\(month.key.year)-\(month.key.month ?? 0)"))
     }
 
     /// Side by side, or "Start" under the words at the accessibility text sizes.
@@ -100,12 +97,14 @@ struct PeriodList: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func startButton(_ key: PeriodKey) -> some View {
+    /// `id` is on the Start button itself, so a test can start that period's deck.
+    private func startButton(_ key: PeriodKey, id: String) -> some View {
         Button { onStart(key) } label: {
             Text("Start").font(.body.weight(.semibold)).frame(minWidth: 64, minHeight: 44)
         }
         .buttonStyle(.borderless)
         .accessibilityLabel("Start \(PeriodText.title(key))")
+        .accessibilityIdentifier(id)
     }
 }
 

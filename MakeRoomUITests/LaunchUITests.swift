@@ -3,10 +3,11 @@ import XCTest
 final class LaunchUITests: XCTestCase {
     override func setUpWithError() throws { try SimulatorOnly.require() }
     @MainActor
-    func testLaunchShowsHomeTab() {
+    func testLaunchShowsTheDeck() {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["deck.screen"].waitForExistence(timeout: 30))
+        XCTAssertEqual(app.tabBars.count, 0)
     }
 }

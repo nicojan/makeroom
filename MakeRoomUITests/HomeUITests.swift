@@ -1,5 +1,6 @@
 import XCTest
 
+/// Your space (Menu on the deck), which holds what Home used to: the totals, the library rows and Recently Deleted.
 /// Needs the Simulator with Photos access already granted (scripts/test.sh does that). The seeded library
 /// has no Shared Library, so the Shared row and the role question must not show.
 final class HomeUITests: XCTestCase {
@@ -16,12 +17,13 @@ final class HomeUITests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
                                "-uitest-reset", "-uitest-seed", seed] + extra
         app.launch()
-        let home = app.tabBars.buttons["Home"]
+        let menu = app.buttons[AXID.deckMenu]
         let deadline = Date().addingTimeInterval(180)
-        while Date() < deadline, !home.exists {
+        while Date() < deadline, !menu.exists {
             SeededLaunch.answerSetupPrompts(springboard)
             Thread.sleep(forTimeInterval: 0.5)
         }
+        SeededLaunch.openYourSpace(app)
         return app
     }
 
@@ -35,44 +37,19 @@ final class HomeUITests: XCTestCase {
         waitForExpectations(timeout: 60)
     }
 
+    /// Your space holds no "biggest items" rows and no Start here card: the deck is where the biggest things are.
     @MainActor
-    func testWinRowOpensBiggestFiltered() {
-        // 12 photos and 3 videos. The saved shortcut "Test videos" matches the 3 videos only, so an
-        // unfiltered Biggest (15 items) would not match the row's count.
-        let app = launch(seed: "12:3", extra: ["-uitest-video-shortcut"])
-        let show = app.buttons["Show Test videos"]
-        XCTAssertTrue(show.waitForExistence(timeout: 60))
-        XCTAssertGreaterThanOrEqual(SeededLaunch.drawnHeight(show), 44)
-        let rowText = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Test videos'")).firstMatch
-        XCTAssertTrue(rowText.waitForExistence(timeout: 5))
-        let rowCount = leadingNumber(rowText.label)
-        XCTAssertEqual(rowCount, 3, rowText.label)
-        show.tap()
-        let biggest = app.tabBars.buttons["Biggest"]
-        let selected = NSPredicate(format: "isSelected == true")
-        expectation(for: selected, evaluatedWith: biggest)
-        waitForExpectations(timeout: 10)
-        let line = app.descendants(matching: .any)["biggest.matchLine"]
-        XCTAssertTrue(line.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(line.label.contains(" · "), line.label)  // "3 items · 12.0 MB"
-        XCTAssertEqual(leadingNumber(line.label), rowCount, line.label)
-    }
-
-    private func leadingNumber(_ text: String) -> Int? {
-        text.range(of: #"\d+(?= items?)"#, options: .regularExpression).flatMap { Int(text[$0]) }
-    }
-
-    @MainActor
-    func testBiggestItemsRowOpensTheSameCount() {
-        let app = launch(seed: "12:3")
-        let text = app.descendants(matching: .any)["home.win.0.text"]
-        XCTAssertTrue(text.waitForExistence(timeout: 60))
-        let rowCount = leadingNumber(text.label)
-        XCTAssertNotNil(rowCount)
-        app.buttons["home.win.0.show"].tap()
-        let line = app.descendants(matching: .any)["biggest.matchLine"]
-        XCTAssertTrue(line.waitForExistence(timeout: 10))
-        XCTAssertEqual(leadingNumber(line.label), rowCount, line.label)
+    func testYourSpaceHasNoBiggestItemsRows() {
+        let app = launch()
+        XCTAssertTrue(app.descendants(matching: .any)["home.headline"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.navigationBars["Your space"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["home.startHere"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["home.win.0.text"].exists)
+        // Over 128 characters, too long for a plain identifier query.
+        let reassurance = NSPredicate(format: "label BEGINSWITH %@", "Nothing gets deleted until you check your delete list")
+        XCTAssertTrue(app.staticTexts.matching(reassurance).firstMatch.exists)
+        XCTAssertGreaterThanOrEqual(SeededLaunch.drawnHeight(SeededLaunch.button(app, AXID.yourSpaceKept)), 44)
+        XCTAssertGreaterThanOrEqual(SeededLaunch.drawnHeight(SeededLaunch.button(app, AXID.yourSpaceSettings)), 44)
     }
 
     @MainActor

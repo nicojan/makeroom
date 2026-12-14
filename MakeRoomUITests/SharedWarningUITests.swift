@@ -9,11 +9,7 @@ final class SharedWarningUITests: XCTestCase {
     @MainActor
     private func openDeck(extra: [String] = []) -> XCUIApplication {
         let app = SeededLaunch.launch(extraArguments: ["-uitest-shared-others", "3"] + extra, testCase: self).app
-        app.tabBars.buttons["One by one"].tap()
-        let biggest = app.buttons[AXID.oneByOneBiggestFirst]
-        XCTAssertTrue(biggest.waitForExistence(timeout: 10))
-        biggest.tap()
-        XCTAssertTrue(SeededLaunch.any(app, AXID.deckScreen).waitForExistence(timeout: 15))
+        SeededLaunch.openDeck(app)
         waitForCard(app)
         return app
     }

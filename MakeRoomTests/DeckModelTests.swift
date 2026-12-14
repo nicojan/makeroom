@@ -486,16 +486,14 @@ final class DeckModelTests: XCTestCase {
         XCTAssertEqual(deck.summaryKind, .ending)
     }
 
-    /// Close on the reminder shows the end summary, the same as Close while playing, rather than leaving the deck.
-    func test_closeOnTheReminderShowsTheEndSummary() async {
+    /// The end summary can take over from the reminder (Keep going with no card left shows it).
+    func test_theEndSummaryTakesOverFromTheReminder() async {
         let app = await makeApp((0..<25).map { entry("I\($0)", bytes: Int64(1000 - $0)) })
         let deck = await makeDeck(app)
         for _ in 0..<20 { deleteOne(deck) }
         XCTAssertEqual(deck.summaryKind, .reminder)
-        XCTAssertFalse(deck.closeLeaves)
         deck.showSummary()
         XCTAssertEqual(deck.summaryKind, .ending)
-        XCTAssertTrue(deck.closeLeaves)
     }
 
     func test_theDeckEndingOnTheTwentiethShowsTheEndSummaryNotTheReminder() async {
@@ -555,7 +553,7 @@ final class DeckModelTests: XCTestCase {
 
     // MARK: Cost of a decision
 
-    /// Carry 3: one decision recomputes the summary, the delete list and the Home wins on the main actor.
+    /// Carry 3: one decision recomputes the delete list on the main actor.
     func test_timingOfOneDecisionOnA30kLibrary() async {
         let calendar = Calendar.current
         let base = Date(timeIntervalSince1970: 1_500_000_000)
@@ -576,17 +574,9 @@ final class DeckModelTests: XCTestCase {
         let listing = milliseconds(clock.measure {
             for index in 0..<runs { app.addToList(["I\(index + 500)"]) }
         }) / Double(runs)
-        app.selectedTab = .oneByOne
-        let deckWins = milliseconds(clock.measure {
-            for index in 0..<runs { app.addToList(["I\(index + 900)"]) }
-        }) / Double(runs)
-        let rows = milliseconds(clock.measure {
-            _ = BiggestWins.rows(items: big, decisions: app.decisions, role: nil, shortcuts: [], now: .now, calendar: .current)
-        })
-        print("TIMING per decision on 30k items (main actor): keep \(keeping) ms, add to list \(listing) ms, add with Home off screen \(deckWins) ms; one wins pass (background) \(rows) ms")
+        print("TIMING per decision on 30k items (main actor): keep \(keeping) ms, add to list \(listing) ms")
         XCTAssertLessThan(keeping, 16)
         XCTAssertLessThan(listing, 16)
-        XCTAssertLessThan(deckWins, 16)
         XCTAssertEqual(app.decisions.keptIDsNewestFirst.count, runs)
     }
 }

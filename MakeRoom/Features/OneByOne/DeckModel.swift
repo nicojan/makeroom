@@ -4,19 +4,15 @@ import Observation
 import UIKit
 import struct MakeRoomCore.LibraryItem
 
-/// What a deck is launched with. Identifiable, so SwiftUI can present a cover for it.
+/// What a deck is launched with. Each launch has its own `id`: the deck screen starts a new deck when it changes.
 struct DeckLaunch: Identifiable, Equatable {
     let id = UUID()
     let kind: DeckKind
     let options: DeckOptions
-    /// The deck the first run ends in (Ruling 58.3): closing it lands on Home.
-    var firstRun = false
 }
 
 extension DeckLaunch {
-    /// A deck opened from a Home row covers what that row counted: Videos only off, the row's own library (every
-    /// library the person's storage counts), and Skip favourites as the setting says. The One by one tab's toggles
-    /// apply only to decks started from that tab.
+    /// A deck over every library, Videos off, and Skip favourites as the setting says.
     static func fromHomeRow(_ kind: DeckKind, settings: AppSettings) -> DeckLaunch {
         var options = DeckOptions()
         options.skipFavourites = settings.skipFavouritesInDecks
@@ -30,7 +26,7 @@ extension DeckLaunch {
         var options = DeckOptions()
         options.skipFavourites = settings.skipFavouritesInDecks
         options.library = settings.role == .organizer ? .all : .personal
-        return DeckLaunch(kind: kind, options: options, firstRun: true)
+        return DeckLaunch(kind: kind, options: options)
     }
 }
 
@@ -80,7 +76,7 @@ enum DeckNote: Equatable {
 final class DeckModel {
     enum Stage { case preparing, playing, summary }
 
-    /// Why the summary is up: the deck ended or was closed, or it reminds the person to delete what is on the list.
+    /// Why the summary is up: the deck ended, or it reminds the person to delete what is on the list.
     enum SummaryKind { case ending, reminder }
 
     /// What happened to a decision the person asked for.
@@ -363,9 +359,6 @@ final class DeckModel {
     }
     /// Whether a card is left to go back to.
     var canKeepGoing: Bool { current != nil }
-
-    /// Whether Close leaves the deck now. On the reminder it shows the end summary instead, like Close while playing.
-    var closeLeaves: Bool { (stage == .summary && summaryKind == .ending) || count == 0 || looked == 0 }
 
     /// Back to the cards; when none is left (the last one vanished meanwhile), the end summary instead.
     func keepGoing() {

@@ -19,7 +19,7 @@ final class ScannerDeleteUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-uitest-reset"]
         app.launch()
-        waitForUI(timeout: 120, tapping: Self.confirm) { app.tabBars.buttons["Home"].exists }
+        waitForUI(timeout: 120, tapping: Self.confirm) { SeededLaunch.any(app, AXID.deckScreen).exists }
         app.terminate()
     }
 

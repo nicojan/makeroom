@@ -1,0 +1,164 @@
+import MakeRoomCore
+import SwiftUI
+
+/// Choose what to look at, from the deck's name in the deck's header: the decks as big tiles, then a year or month,
+/// then Skip favourites and the things kept. Picking a deck closes the sheet, and the deck changes in place.
+struct DeckChooserSheet: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var years: [YearPeriod] = []
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    DeckTiles(current: app.currentSavedDeck, onPick: pick)
+                    periods
+                    toggles
+                    keptLink
+                }
+                .padding(16)
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Choose what to look at")
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: KeptRoute.self) { _ in KeptListView() }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button { dismiss() } label: { Text("Close").frame(minWidth: 44, minHeight: 44) }
+                        .accessibilityIdentifier(AXID.chooserClose)
+                }
+            }
+            .background(ScreenMarker(id: AXID.chooserSheet))
+        }
+        // Taking something off the kept list offers Undo, on the list itself as on this page.
+        .undoToastInset()
+        .task(id: PeriodsKey(items: app.itemsVersion, decisions: app.decisionsVersion, options: app.deckOptions())) {
+            await loadPeriods()
+        }
+    }
+
+    private func pick(_ saved: SavedDeck) {
+        app.chooseDeck(saved)
+        dismiss()
+    }
+
+    // MARK: Pieces
+
+    @ViewBuilder private var periods: some View {
+        if !years.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("By year").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                PeriodList(years: years) { key in pick(.period(key)) }
+            }
+        }
+    }
+
+    private var toggles: some View {
+        Toggle("Skip favourites", isOn: Binding(
+            get: { app.settings.skipFavouritesInDecks },
+            set: { app.setSkipFavourites($0) }))
+            // On the switch itself, inside the padding, so its frame is the row a person taps.
+            .accessibilityIdentifier(AXID.chooserSkipFavourites)
+            .font(.body)
+            .frame(minHeight: 44)
+            .padding(.horizontal, 16).padding(.vertical, 4)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var keptLink: some View {
+        NavigationLink(value: KeptRoute()) {
+            HStack {
+                Text("Things you kept").font(.body)
+                Spacer()
+                Text(app.decisions.keptIDsNewestFirst.count.formatted()).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+            }
+            .frame(minHeight: 44)
+            .padding(.horizontal, 16)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(AXID.chooserKept)
+    }
+
+    // MARK: Periods
+
+    private struct PeriodsKey: Hashable {
+        let items: Int
+        let decisions: Int
+        let options: DeckOptions
+    }
+
+    /// Off the main actor: grouping 30,000 items by month is not work for the screen's own thread.
+    private func loadPeriods() async {
+        let items = app.items
+        let decisions = app.decisions
+        let role = app.settings.role
+        let options = app.deckOptions()
+        let built = await Task.detached(priority: .userInitiated) {
+            DeckBuilder.periods(items: items, decisions: decisions, options: options, calendar: .current, role: role)
+        }.value
+        guard !Task.isCancelled else { return }
+        years = built
+    }
+}
+
+/// The decks as big labelled tiles, each a button with an icon and one plain line. Used by Choose what to look at and
+/// at the end of a deck. `current` gets a checkmark, so the deck in use is plain to see.
+struct DeckTiles: View {
+    var current: SavedDeck?
+    let onPick: (SavedDeck) -> Void
+
+    private struct Tile: Identifiable {
+        let deck: SavedDeck
+        let title: LocalizedStringKey
+        let detail: LocalizedStringKey
+        let systemImage: String
+        let id: String
+    }
+
+    private static let tiles = [
+        Tile(deck: .biggestFirst, title: "Biggest first", detail: "The things that take up the most space.",
+             systemImage: "arrow.up.circle", id: AXID.chooserBiggestFirst),
+        Tile(deck: .biggestVideos, title: "Biggest videos", detail: "Videos only, biggest first.",
+             systemImage: "video", id: AXID.chooserBiggestVideos),
+        Tile(deck: .surprise, title: "Surprise me", detail: "A random mix, for a change.",
+             systemImage: "shuffle", id: AXID.chooserSurprise),
+    ]
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ForEach(Self.tiles) { tile in
+                Button { onPick(tile.deck) } label: { label(tile) }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(tile.deck == current ? .isSelected : [])
+                    .accessibilityIdentifier(tile.id)
+            }
+        }
+    }
+
+    private func label(_ tile: Tile) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: tile.systemImage)
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(.tint)
+                .frame(width: 36)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tile.title).font(.title3.bold())
+                Text(tile.detail).font(.subheadline).foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: tile.deck == current ? "checkmark" : "chevron.right")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(tile.deck == current ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, 12).padding(.horizontal, 16)
+        .frame(minHeight: 64)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        .contentShape(RoundedRectangle(cornerRadius: 16))
+    }
+}

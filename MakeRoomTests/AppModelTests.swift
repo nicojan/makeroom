@@ -677,17 +677,104 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.deleteList.map(\.id), ["A"])
     }
 
-    func test_savingAShortcutOffersUndoThatRemovesOnlyIt() async {
+    // MARK: The deck on screen (swipe first)
+
+    func test_theVeryFirstLaunchOpensBiggestFirst() async {
+        let model = makeModel(FakeLibrary(items))
+        XCTAssertFalse(model.deckReady, "the deck screen waits until the app has chosen the deck")
+        await model.start()
+        XCTAssertTrue(model.deckReady)
+        XCTAssertEqual(model.currentDeck.kind, .biggestFirst)
+        XCTAssertFalse(model.currentDeck.options.videosOnly)
+        XCTAssertEqual(model.currentSavedDeck, .biggestFirst)
+        XCTAssertNil(model.settings.lastDeck, "nothing was chosen yet")
+    }
+
+    func test_choosingADeckReplacesItAndIsRememberedAtTheNextLaunch() async {
+        let model = makeModel(FakeLibrary(items, cache: items))
+        await model.start()
+        let before = model.currentDeck.id
+        model.chooseDeck(.surprise)
+        XCTAssertNotEqual(model.currentDeck.id, before, "a new launch, so the deck screen starts a new deck")
+        guard case .surprise = model.currentDeck.kind else { return XCTFail("\(model.currentDeck.kind)") }
+        XCTAssertEqual(model.settings.lastDeck, .surprise)
+        await model.flush()
+
+        let again = makeModel(FakeLibrary(items, cache: items))
+        await again.start()
+        XCTAssertEqual(again.currentSavedDeck, .surprise)
+        guard case .surprise = again.currentDeck.kind else { return XCTFail("\(again.currentDeck.kind)") }
+    }
+
+    func test_biggestVideosIsBiggestFirstWithVideosOnlyAndTheSkipFavouritesSetting() async {
         let model = makeModel(FakeLibrary(items))
         await model.start()
-        var query = ItemQuery()
-        query.show = .videos
-        model.saveShortcut(name: "One", query: query)
-        model.saveShortcut(name: "Two", query: query)
-        XCTAssertEqual(model.settings.savedShortcuts.map(\.name), ["One", "Two"])
-        XCTAssertEqual(model.undo?.message, "Saved to Home")
-        model.performUndo()
-        XCTAssertEqual(model.settings.savedShortcuts.map(\.name), ["One"])
+        model.update { var copy = $0; copy.skipFavouritesInDecks = false; return copy }
+        model.chooseDeck(.biggestVideos)
+        XCTAssertEqual(model.currentDeck.kind, .biggestFirst)
+        XCTAssertTrue(model.currentDeck.options.videosOnly)
+        XCTAssertFalse(model.currentDeck.options.skipFavourites)
+        XCTAssertEqual(model.currentDeck.options.library, .all, "no Shared Library: every library")
+        model.chooseDeck(.biggestFirst)
+        XCTAssertFalse(model.currentDeck.options.videosOnly)
+    }
+
+    func test_aSavedPeriodOpensWhenItHasItemsAndFallsBackWhenNot() async {
+        let year = Calendar.current.component(.year, from: Date(timeIntervalSince1970: 1000))
+        let withItems = SavedDeck.period(PeriodKey(year: year, month: nil))
+        let model = makeModel(FakeLibrary(items, cache: items))
+        await model.start()
+        model.chooseDeck(withItems)
+        await model.flush()
+        let reopened = makeModel(FakeLibrary(items, cache: items))
+        await reopened.start()
+        XCTAssertEqual(reopened.currentSavedDeck, withItems)
+        XCTAssertEqual(reopened.currentDeck.kind, .period(PeriodKey(year: year, month: nil)))
+
+        reopened.chooseDeck(.period(PeriodKey(year: year + 30, month: nil)))
+        await reopened.flush()
+        let empty = makeModel(FakeLibrary(items, cache: items))
+        await empty.start()
+        XCTAssertEqual(empty.currentSavedDeck, .biggestFirst, "a period with nothing left falls back to Biggest first")
+        XCTAssertEqual(empty.currentDeck.kind, .biggestFirst)
+        XCTAssertEqual(empty.settings.lastDeck, .period(PeriodKey(year: year + 30, month: nil)), "the choice itself stays")
+    }
+
+    /// With no saved scan the library is not known yet: Biggest first, the one deck that fills as the scan runs.
+    func test_withoutASavedScanTheDeckIsBiggestFirst() async {
+        let model = makeModel(FakeLibrary(items, cache: items))
+        await model.start()
+        model.chooseDeck(.surprise)
+        await model.flush()
+        let fresh = makeModel(FakeLibrary(items))
+        await fresh.start()
+        XCTAssertEqual(fresh.currentDeck.kind, .biggestFirst)
+    }
+
+    func test_skipFavouritesFromTheChooserIsSavedAndRestartsTheDeck() async {
+        let model = makeModel(FakeLibrary(items))
+        await model.start()
+        XCTAssertTrue(model.currentDeck.options.skipFavourites)
+        let before = model.currentDeck.id
+        model.setSkipFavourites(false)
+        XCTAssertFalse(model.settings.skipFavouritesInDecks)
+        XCTAssertFalse(model.currentDeck.options.skipFavourites)
+        XCTAssertNotEqual(model.currentDeck.id, before)
+        let same = model.currentDeck.id
+        model.setSkipFavourites(false)
+        XCTAssertEqual(model.currentDeck.id, same, "no change, no restart")
+    }
+
+    func test_includeFavouritesRestartsTheSameDeckWithoutChangingTheSetting() async {
+        let model = makeModel(FakeLibrary(items))
+        await model.start()
+        model.chooseDeck(.biggestVideos)
+        let before = model.currentDeck.id
+        model.includeFavouritesInCurrentDeck()
+        XCTAssertNotEqual(model.currentDeck.id, before)
+        XCTAssertFalse(model.currentDeck.options.skipFavourites)
+        XCTAssertTrue(model.currentDeck.options.videosOnly)
+        XCTAssertTrue(model.settings.skipFavouritesInDecks)
     }
 
     // MARK: Emptiness needs two scans

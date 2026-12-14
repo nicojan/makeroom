@@ -1,7 +1,8 @@
 import XCTest
 
 /// Largest accessibility text size, English then Traditional Chinese: every button with an identifier can be tapped
-/// after scrolling to it, on Home, Biggest, a deck and the delete list. Dark mode renders the same screens.
+/// after scrolling to it, on Choose what to look at, the deck, Your space and the delete list. Dark mode renders the
+/// same screens.
 final class AccessibilityUITests: XCTestCase {
     override func setUpWithError() throws { try SimulatorOnly.require() }
     override func setUp() { continueAfterFailure = true }
@@ -15,8 +16,6 @@ final class AccessibilityUITests: XCTestCase {
             case .zhHant: ["-AppleLanguages", "(zh-Hant)", "-AppleLocale", "zh_TW"]
             }
         }
-        var biggestTab: String { self == .en ? "Biggest" : "最大項目" }
-        var oneByOneTab: String { self == .en ? "One by one" : "逐一查看" }
     }
 
     @MainActor
@@ -27,13 +26,14 @@ final class AccessibilityUITests: XCTestCase {
         app.launchArguments = args
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let bar = app.buttons["deleteBar.open"]
+        // The scan has finished and put the two largest on the list ("15 done" on the deck's debug marker).
+        let marker = app.descendants(matching: .any)[AXID.debugLibrary]
         let deadline = Date().addingTimeInterval(180)
-        while Date() < deadline, !bar.exists {
+        while Date() < deadline, !(marker.exists && marker.label.hasSuffix(" done")) {
             SeededLaunch.answerSetupPrompts(springboard)
             Thread.sleep(forTimeInterval: 0.5)
         }
-        XCTAssertTrue(bar.exists, "the delete bar never appeared within 180 s of launch (\(lang.rawValue))")
+        XCTAssertTrue(marker.exists && marker.label.hasSuffix(" done"), "the scan never finished within 180 s of launch (\(lang.rawValue))")
         return app
     }
 
@@ -73,7 +73,7 @@ final class AccessibilityUITests: XCTestCase {
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
             start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)))
         }
-        // Two grips: the upper part scrolls the pages, the lower part scrolls Biggest's rows (its header stays put).
+        // Two grips, the upper and the lower part of the screen, as a list under a fixed header scrolls only below it.
         var tries = 0
         while !element.isHittable, tries < 25 {
             drag(from: 0.4, to: 0.2)
@@ -109,32 +109,36 @@ final class AccessibilityUITests: XCTestCase {
     }
 
     /// Buttons in the system navigation bar: iOS sizes them, and the Simulator reports their frame at 36 pt.
-    private static let navigationBarButtons: Set<String> = ["home.settings", "biggest.more", "deleteCheck.close", "deck.close"]
+    private static let navigationBarButtons: Set<String> = ["yourSpace.close", "chooser.close", "deleteCheck.close"]
 
     @MainActor
     private func visitScreens(_ lang: Lang, app: XCUIApplication, checkButtons: Bool) {
-        let home = app.tabBars.buttons.element(boundBy: 0)
-        XCTAssertTrue(home.waitForExistence(timeout: 30))
-        if checkButtons { assertButtonsHittable(app, screen: "Home (\(lang.rawValue))", prefixes: ["home."], minimum: 2) }
-
-        app.tabBars.buttons[lang.biggestTab].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["biggest.matchLine"].waitForExistence(timeout: 60))
-        if checkButtons { assertButtonsHittable(app, screen: "Biggest (\(lang.rawValue))", prefixes: ["biggest.", "row."], minimum: 3) }
-
-        app.tabBars.buttons[lang.oneByOneTab].tap()
-        let biggestFirst = app.buttons["oneByOne.biggestFirst"]
-        XCTAssertTrue(biggestFirst.waitForExistence(timeout: 10))
+        // Choose what to look at, from the deck's name; then a fresh Biggest first deck, built from the whole library.
+        let chooser = app.buttons[AXID.deckChooser].firstMatch
+        XCTAssertTrue(chooser.waitForExistence(timeout: 30))
+        chooser.tap()
+        XCTAssertTrue(app.descendants(matching: .any)[AXID.chooserSheet].waitForExistence(timeout: 10))
+        if checkButtons { assertButtonsHittable(app, screen: "Choose (\(lang.rawValue))", prefixes: ["chooser."], minimum: 4) }
+        let biggestFirst = app.buttons[AXID.chooserBiggestFirst].firstMatch
         reveal(biggestFirst, in: app)
         attach(app, "before opening the deck (\(lang.rawValue))")
         tapVisiblePart(of: biggestFirst, in: app)
-        let opened = app.descendants(matching: .any)["deck.screen"].waitForExistence(timeout: 15)
-        if !opened { attach(app, "deck did not open (\(lang.rawValue)) frame \(biggestFirst.frame)") }
-        XCTAssertTrue(opened)
+        let closed = app.descendants(matching: .any)[AXID.chooserSheet].waitForNonExistence(timeout: 15)
+        if !closed { attach(app, "deck did not open (\(lang.rawValue)) frame \(biggestFirst.frame)") }
+        XCTAssertTrue(closed)
         if checkButtons {
             assertButtonsHittable(app, screen: "Deck (\(lang.rawValue))", prefixes: ["deck."], minimum: 3)
             checkSharedWarning(lang, app: app)
         }
-        app.buttons["deck.close"].firstMatch.tap()
+
+        // Your space, from Menu.
+        let menu = app.buttons[AXID.deckMenu].firstMatch
+        reveal(menu, in: app)
+        menu.tap()
+        XCTAssertTrue(app.descendants(matching: .any)[AXID.yourSpaceSheet].waitForExistence(timeout: 10))
+        if checkButtons {
+            assertButtonsHittable(app, screen: "Your space (\(lang.rawValue))", prefixes: ["home.", "yourSpace."], minimum: 3)
+        }
 
         let open = app.buttons["deleteBar.open"].firstMatch
         XCTAssertTrue(open.waitForExistence(timeout: 20))
@@ -190,18 +194,16 @@ final class AccessibilityUITests: XCTestCase {
         // The Simulator's own appearance switch does not reach the app on this runtime, so the debug flag
         // draws the app in dark mode, and every screenshot is checked to really be dark.
         let app = launch(.en, size: nil, extra: ["-uitest-dark"])
-        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 30))
-        attach(app, "dark-home")
-        app.tabBars.buttons["Biggest"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["biggest.matchLine"].waitForExistence(timeout: 60))
-        attach(app, "dark-biggest")
-        app.tabBars.buttons["One by one"].tap()
-        let biggestFirst = app.buttons["oneByOne.biggestFirst"]
-        XCTAssertTrue(biggestFirst.waitForExistence(timeout: 10))
-        biggestFirst.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["deck.screen"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.descendants(matching: .any)["deck.screen"].waitForExistence(timeout: 30))
         attach(app, "dark-deck")
-        app.buttons["deck.close"].firstMatch.tap()
+        app.buttons[AXID.deckChooser].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)[AXID.chooserSheet].waitForExistence(timeout: 10))
+        attach(app, "dark-choose")
+        app.buttons[AXID.chooserClose].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)[AXID.chooserSheet].waitForNonExistence(timeout: 10))
+        app.buttons[AXID.deckMenu].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["home.headline"].waitForExistence(timeout: 10))
+        attach(app, "dark-your-space")
         let open = app.buttons["deleteBar.open"].firstMatch
         XCTAssertTrue(open.waitForExistence(timeout: 20))
         open.tap()

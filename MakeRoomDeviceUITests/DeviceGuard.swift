@@ -4,24 +4,22 @@ import XCTest
 /// MakeRoomDeviceUITests goes through `DeviceGuard`, which refuses anything not listed here and fails the test.
 ///
 /// Never on these lists, by design: the delete-list bar and its button, Check and delete, any Delete or Keep
-/// control (row, swipe, Preview, deck), Clear list, Reset kept, Rescan, the role question, the plan menu, Save to
-/// Home, Add all, and every system alert button except Allow Full Access.
+/// control (swipe, Preview, deck), the decks in Choose what to look at and its Skip favourites switch (each starts
+/// another deck and saves the choice), Clear list, Reset kept, Rescan, the role question, the plan menu, and every
+/// system alert button except Allow Full Access.
 enum DeviceGuard {
     /// Make Room controls, by accessibility identifier.
     static let tappableIDs: Set<String> = [
         AXID.welcomeContinue,
-        AXID.tabHome, AXID.tabBiggest, AXID.tabOneByOne,
-        AXID.homeSettings, AXID.settingsClose,
-        AXID.rowInfo,  // the picture and words of a row: opens Preview (the row's Delete button is AXID.rowDelete)
+        // Menu opens Your space and the deck's name opens Choose what to look at; each sheet's Close closes it.
+        AXID.deckMenu, AXID.yourSpaceClose, AXID.deckChooser, AXID.chooserClose,
+        AXID.yourSpaceSettings, AXID.settingsClose,
         AXID.previewClose, AXID.previewInfoButton,
-        AXID.biggestMore, AXID.biggestShowResults, AXID.biggestClearAll,
-        AXID.oneByOneBiggestFirst, AXID.deckClose,
     ]
 
     /// Make Room controls with no identifier, by exact label, English and Traditional Chinese.
-    /// "Done" closes Preview's Details sheet. "Type" and "Live Photos" pick a view filter in More options,
-    /// which changes only what the list shows.
-    static let tappableLabels: Set<String> = ["Done", "完成", "Type", "類型", "Live Photos", "原況照片"]
+    /// "Done" closes Preview's Details sheet.
+    static let tappableLabels: Set<String> = ["Done", "完成"]
 
     /// System alert buttons. Only the photo-access grant.
     static let alertButtons: Set<String> = ["Allow Full Access", "允許完整取用"]
@@ -38,43 +36,19 @@ enum DeviceGuard {
     static let forbiddenIDs: Set<String> = [
         AXID.deleteBar, AXID.deleteBarOpen, AXID.deleteListDelete, AXID.deleteListTakeAll, AXID.deleteListKeepIt,
         AXID.confirmMove, AXID.confirmCancel, AXID.deleteSmallerGroups, AXID.deleteBackToList, AXID.doneClose,
-        AXID.openPhotos, AXID.rowDelete, AXID.previewDelete, AXID.previewKeep, AXID.previewRetry,
+        AXID.openPhotos, AXID.previewDelete, AXID.previewKeep, AXID.previewRetry,
         AXID.deckDelete, AXID.deckKeep, AXID.deckSkip, AXID.deckUndo, AXID.deckWarningDelete, AXID.deckWarningKeep,
         AXID.deckWarningDontAsk, AXID.deckSummaryCheck, AXID.deckSummaryKeepGoing, AXID.deckIncludeFavourites,
         AXID.settingsClearList, AXID.settingsResetKept, AXID.settingsRescan, AXID.settingsRole,
-        AXID.homeRoleQuestion, AXID.homePlan, AXID.biggestAddAll, AXID.biggestSave, AXID.undoButton,
-        AXID.oneByOneVideosOnly, AXID.oneByOneSkipFavourites,
+        AXID.homeRoleQuestion, AXID.homePlan, AXID.undoButton,
+        AXID.chooserBiggestFirst, AXID.chooserBiggestVideos, AXID.chooserSurprise, AXID.chooserSkipFavourites,
+        AXID.chooserKept, AXID.yourSpaceKept,
     ]
 
     static let forbiddenLabels: Set<String> = [
         "Delete", "刪除", "Keep", "保留", "Delete All", "全部刪除", "Don’t Allow", "不允許", "Select Photos", "選取照片",
         "Check and delete", "Turn Off and Delete from iCloud",
     ]
-
-    enum Tab: Int { case home = 0, biggest = 1, oneByOne = 2 }
-
-    /// Taps one of the three tabs. The tab bar holds only Home, Biggest and One by one.
-    @MainActor
-    static func tapTab(_ app: XCUIApplication, _ tab: Tab, file: StaticString = #filePath, line: UInt = #line) {
-        if callBlocks(file, line) { return }
-        let buttons = app.tabBars.firstMatch.buttons
-        guard buttons.count == 3 else {
-            XCTFail("expected 3 tabs, found \(buttons.count)", file: file, line: line)
-            return
-        }
-        // Preview, a deck or a sheet would sit where the tab bar is; a tap there could reach Keep or Delete.
-        let covers = [AXID.previewScreen, AXID.deckScreen, AXID.settingsScreen, AXID.biggestMoreSheet, AXID.previewInfo]
-        if let cover = covers.first(where: { app.descendants(matching: .any).matching(identifier: $0).firstMatch.exists }) {
-            XCTFail("DeviceGuard refused a tab tap while '\(cover)' is showing", file: file, line: line)
-            return
-        }
-        let button = buttons.element(boundBy: tab.rawValue)
-        guard button.isHittable else {
-            XCTFail("DeviceGuard refused a tab tap: tab \(tab) is not hittable", file: file, line: line)
-            return
-        }
-        button.tap()
-    }
 
     /// Taps a Make Room element after checking its identifier against the allowlist.
     @MainActor

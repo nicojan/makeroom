@@ -17,8 +17,10 @@ final class DeleteFlowUITests: XCTestCase {
         return (result.app, result.total)
     }
 
+    /// The deck's pinned buttons leave the delete bar out (Ruling 62), so the list opens from the bar in Your space.
     @MainActor
     private func openList(_ app: XCUIApplication, expecting count: Int) {
+        SeededLaunch.openYourSpace(app)
         let open = SeededLaunch.button(app, AXID.deleteBarOpen)
         XCTAssertTrue(open.waitForExistence(timeout: 30), "the delete list bar shows")
         open.tap()
@@ -49,11 +51,15 @@ final class DeleteFlowUITests: XCTestCase {
         return done()
     }
 
+    /// How many items the library holds, read on the deck once Your space is closed.
     @MainActor
     private func matchCount(_ app: XCUIApplication) -> Int? {
-        let line = SeededLaunch.any(app, AXID.biggestMatchLine)
-        guard line.exists else { return nil }
-        return line.label.range(of: #"^\d+"#, options: .regularExpression).flatMap { Int(line.label[$0]) }
+        let close = SeededLaunch.button(app, AXID.yourSpaceClose)
+        if close.exists && close.isHittable {
+            close.tap()
+            _ = SeededLaunch.any(app, AXID.yourSpaceSheet).waitForNonExistence(timeout: 10)
+        }
+        return SeededLaunch.libraryCount(app)
     }
 
     /// Ruling 64: the Recently Deleted sentence is never cut off behind the buttons. On an iPhone SE the half-height
@@ -89,15 +95,18 @@ final class DeleteFlowUITests: XCTestCase {
         XCTAssertTrue(done.label.contains("2 items moved to Recently Deleted"), done.label)
         XCTAssertTrue(SeededLaunch.button(app, AXID.openPhotos).exists, "the Open Photos button is on Done")
         SeededLaunch.button(app, AXID.doneClose).tap()
+        XCTAssertTrue(SeededLaunch.any(app, AXID.yourSpaceSheet).waitForExistence(timeout: 10), "back in Your space")
+        let barGone = NSPredicate(format: "exists == false")
+        expectation(for: barGone, evaluatedWith: SeededLaunch.any(app, AXID.deleteBar))
+        waitForExpectations(timeout: 30)
         let dropped = NSPredicate { _, _ in self.matchCount(app) == total - 2 }
         expectation(for: dropped, evaluatedWith: nil)
         waitForExpectations(timeout: 60)
-        XCTAssertFalse(SeededLaunch.any(app, AXID.deleteBar).exists, "nothing is left on the list")
     }
 
     /// The person says they emptied Recently Deleted: Make Room stops counting what it moved there.
     @MainActor
-    func testEmptiedItOnHomeStopsCountingRecentlyDeleted() {
+    func testEmptiedItInYourSpaceStopsCountingRecentlyDeleted() {
         let (app, _) = launch(["-uitest-add-largest", "1"])
         openList(app, expecting: 1)
         tapDelete(app)
@@ -105,9 +114,8 @@ final class DeleteFlowUITests: XCTestCase {
         let done = SeededLaunch.any(app, AXID.doneTitle)
         XCTAssertTrue(waitAnswering(Self.allow) { done.exists }, "the Done screen shows after iOS's alert")
         SeededLaunch.button(app, AXID.doneClose).tap()
-        app.tabBars.buttons["Home"].tap()
         let row = SeededLaunch.any(app, AXID.homeRecentlyDeleted)
-        XCTAssertTrue(row.waitForExistence(timeout: 30), "Home shows what was moved")
+        XCTAssertTrue(row.waitForExistence(timeout: 30), "Your space shows what was moved")
         let before = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Includes up to'"))
         XCTAssertGreaterThan(before.count, 0, "the headline adds what waits in Recently Deleted")
         let emptied = SeededLaunch.button(app, AXID.homeEmptiedIt)

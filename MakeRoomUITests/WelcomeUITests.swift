@@ -74,26 +74,24 @@ final class WelcomeUITests: XCTestCase {
         let button = app.buttons["welcome.continue"]
         XCTAssertEqual(button.label, "Continue")
         XCTAssertGreaterThanOrEqual(button.frame.height, 56)
-        XCTAssertFalse(app.tabBars.buttons["Home"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["deck.screen"].exists)
     }
 
-    /// Ruling 58.3: the first run ends in a Biggest first deck, and closing it lands on Home.
-    func testAllowFullAccessOpensBiggestFirstDeckThenHome() {
+    /// Ruling 58.3 and swipe first: the first run ends on the deck, Biggest first, and the deck is the app (no Close,
+    /// no tab bar). While the scan runs the caption under the deck's name says so (that caption is checked with it).
+    func testFirstRunEndsOnTheDeck() {
         restoreAccessWhenDone()
         let app = launchFresh()
         XCTAssertTrue(continueAndAnswer(app, with: "Allow Full Access"), "the test must tap Allow Full Access itself")
         let deck = app.descendants(matching: .any).matching(identifier: "deck.screen").firstMatch
         XCTAssertTrue(deck.waitForExistence(timeout: 30), "the first run opens a deck")
-        let title = app.descendants(matching: .any).matching(identifier: "deck.position").firstMatch
+        let title = app.buttons["deck.chooser"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertTrue(title.label.hasPrefix("Biggest first"), "it is Biggest first: \(title.label)")
+        XCTAssertTrue(app.buttons["deck.menu"].firstMatch.exists)
         XCTAssertFalse(app.buttons["Open Settings"].exists)
-        app.buttons["deck.close"].firstMatch.tap()
-        let home = app.tabBars.buttons["Home"]
-        XCTAssertTrue(home.waitForExistence(timeout: 10))
-        let selected = NSPredicate(format: "isSelected == true")
-        expectation(for: selected, evaluatedWith: home)
-        waitForExpectations(timeout: 10)
+        XCTAssertFalse(app.buttons["deck.close"].exists)
+        XCTAssertEqual(app.tabBars.count, 0)
     }
 
     func testDontAllowShowsOpenSettings() {
@@ -101,6 +99,6 @@ final class WelcomeUITests: XCTestCase {
         let app = launchFresh()
         XCTAssertTrue(continueAndAnswer(app, with: "Don’t Allow"), "the test must tap Don’t Allow itself")
         XCTAssertTrue(app.buttons["Open Settings"].waitForExistence(timeout: 20))
-        XCTAssertFalse(app.tabBars.buttons["Home"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["deck.screen"].exists)
     }
 }

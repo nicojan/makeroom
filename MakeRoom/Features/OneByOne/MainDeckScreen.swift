@@ -2,17 +2,17 @@ import MakeRoomCore
 import SwiftUI
 import struct MakeRoomCore.LibraryItem
 
-/// The deck, full screen: Close and Undo on top, one card, and at the bottom big labelled Delete and Keep buttons with
-/// "Not sure, skip" and "See it bigger" just above them.
-struct DeckCover: View {
-    let launch: DeckLaunch
-    /// `true` when the person asked to check the delete list on the way out.
-    let onLeave: (_ checkList: Bool) -> Void
-    /// Starts another deck in place of this one (Include favourites).
-    let onRelaunch: (DeckLaunch) -> Void
-
+/// The app's main screen once it can see the photos (swipe first, design revision 4): Menu, the deck's name and Undo
+/// on top, one card, and at the bottom big labelled Delete and Keep buttons with "Not sure, skip" and "See it bigger"
+/// just above them. Menu opens Your space; the deck's name opens Choose what to look at. The deck shown is
+/// `AppModel.currentDeck`; picking another one replaces it here, in place.
+struct MainDeckScreen: View {
     @Environment(AppModel.self) private var app
     @State private var deck: DeckModel?
+    @State private var showingYourSpace = false
+    @State private var showingChooser = false
+    /// "Check your delete list" on the summary or the empty screen.
+    @State private var showingList = false
     @State private var bigger: PreviewRequest?
     @State private var network = NetworkCost.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -33,14 +33,15 @@ struct DeckCover: View {
             }
             .toolbar(.hidden, for: .navigationBar)
         }
+        .onAppear { markLaunchStep("deckShown") }
         .shellChrome()
         // The scan banner sits under the screen; leaving at the scan's end it would move Delete and Keep (Ruling 61).
         .environment(\.showsScanBanner, false)
-        // The deck covers the tab bar, so the stack's backing runs on to the screen's bottom edge (Ruling 70).
+        // No tab bar under the deck, so the stack's backing runs on to the screen's bottom edge (Ruling 70).
         .environment(\.shellAboveTabBar, false)
         // With Delete and Keep pinned to the bottom, the delete bar arriving after the first Delete would lift them
         // under the person's finger, and a quick second tap would land on "Check and delete". In a pinned deck the
-        // list is reached from the reminder, the summary on Close and the "all on your list" screen, and the deck
+        // list is reached from the reminder, the summary at the deck's end and the "all on your list" screen, and the deck
         // shows the toast itself, over the card (Ruling 62). A scrolling deck keeps both as before.
         .environment(\.showsDeleteBar, !pinnedLayout)
         .environment(\.showsToast, !pinnedLayout)
@@ -61,26 +62,42 @@ struct DeckCover: View {
                 .accessibilityLabel(Text(verbatim: "\(app.settings.swipeHintsShown)"))
                 .accessibilityIdentifier(AXID.debugSwipeHints)
         }
-        #endif
-        .task {
-            // Only the first time: showing this screen again (after a cover closes) must not restart the deck.
-            guard deck == nil else { return }
-            let made = DeckModel(launch: launch, app: app)
-            deck = made
-            await made.prepare()
+        .overlay(alignment: .bottomTrailing) {
+            Color.clear.frame(width: 1, height: 1)
+                .accessibilityElement()
+                .accessibilityLabel(Text(verbatim: "\(app.items.count) \(app.hasCompletedScan ? "done" : "scanning")"))
+                .accessibilityIdentifier(AXID.debugLibrary)
         }
+        #endif
+        // A new deck each time the person picks one (a new launch id), and only then: showing this screen again
+        // after a cover or sheet closes must not restart the deck.
+        .task(id: DeckKey(ready: app.deckReady, launch: app.currentDeck.id)) { await startDeckIfNeeded() }
         .onChange(of: app.itemsVersion) { _, _ in deck?.itemsChanged() }
         // The scan's end may come without another change to the items; a growing deck must still hear of it.
         .onChange(of: app.hasFullItemSet) { _, _ in deck?.itemsChanged() }
         .fullScreenCover(item: $bigger) { request in
             PreviewPager(request: request, onClose: { bigger = nil }, deck: route(for: request))
         }
+        .sheet(isPresented: $showingList) { DeleteListView() }
+        .sheet(isPresented: $showingYourSpace) { YourSpaceSheet() }
+        .sheet(isPresented: $showingChooser) { DeckChooserSheet() }
     }
 
-    /// Leaving for real (not a cover opening over the deck): the preloaded pictures go.
-    private func leave(_ checkList: Bool) {
+    private struct DeckKey: Equatable {
+        let ready: Bool
+        let launch: UUID
+    }
+
+    /// Builds the deck for `app.currentDeck` once the app has chosen it. The deck it replaces lets its preloaded
+    /// pictures go first.
+    private func startDeckIfNeeded() async {
+        guard app.deckReady else { return }
+        let launch = app.currentDeck
+        guard deck?.launch.id != launch.id else { return }
         deck?.finish()
-        onLeave(checkList)
+        let made = DeckModel(launch: launch, app: app)
+        deck = made
+        await made.prepare()
     }
 
     /// "See it bigger" decides through this deck.
@@ -107,7 +124,7 @@ struct DeckCover: View {
                     DeckSummary(
                         looked: deck.looked, added: deck.addedThisDeck, isReminder: deck.summaryKind == .reminder,
                         canKeepGoing: deck.canKeepGoing,
-                        onCheck: { leave(true) }, onKeepGoing: deck.keepGoing)
+                        onCheck: { showingList = true }, onKeepGoing: deck.keepGoing)
                 case .playing:
                     if let reason = deck.emptyReason { empty(reason) } else { playing(deck) }
                 }
@@ -136,20 +153,20 @@ struct DeckCover: View {
 
     private func header(_ deck: DeckModel) -> some View {
         // The labels never wrap (they broke as "Und / o" at the largest text size), so each layout either fits whole
-        // or gives way to the next: one row, then the buttons over the title, then without their icons (the words
-        // stay), then each button on its own row (Ruling 61).
+        // or gives way to the next: one row, then Menu and Undo over the deck's name, then without their icons (the
+        // words stay), then each button on its own row (Ruling 61).
         ViewThatFits(in: .horizontal) {
-            HStack { closeButton(deck); Spacer(); title(deck); Spacer(); undoButton(deck) }
+            HStack(alignment: .top) { menuButton(); Spacer(); title(deck); Spacer(); undoButton(deck) }
             VStack(spacing: 4) {
-                HStack { closeButton(deck); Spacer(); undoButton(deck) }
+                HStack { menuButton(); Spacer(); undoButton(deck) }
                 title(deck)
             }
             VStack(spacing: 4) {
-                HStack { closeButton(deck, icon: false); Spacer(); undoButton(deck, icon: false) }
+                HStack { menuButton(icon: false); Spacer(); undoButton(deck, icon: false) }
                 title(deck)
             }
             VStack(spacing: 4) {
-                HStack { closeButton(deck, icon: false); Spacer() }
+                HStack { menuButton(icon: false); Spacer() }
                 HStack { Spacer(); undoButton(deck, icon: false) }
                 title(deck)
             }
@@ -161,13 +178,12 @@ struct DeckCover: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
-    private func closeButton(_ deck: DeckModel, icon: Bool = true) -> some View {
-        Button {
-            if deck.closeLeaves { leave(false) } else { deck.showSummary() }
-        } label: {
-            headerLabel("Close", systemImage: "xmark", icon: icon)
+    /// Your space: the storage totals, Recently Deleted, the things kept and Settings.
+    private func menuButton(icon: Bool = true) -> some View {
+        Button { showingYourSpace = true } label: {
+            headerLabel("Menu", systemImage: "line.3.horizontal", icon: icon)
         }
-        .accessibilityIdentifier(AXID.deckClose)
+        .accessibilityIdentifier(AXID.deckMenu)
     }
 
     private func undoButton(_ deck: DeckModel, icon: Bool = true) -> some View {
@@ -192,27 +208,45 @@ struct DeckCover: View {
         .frame(minHeight: 44)
     }
 
+    /// The deck's name as a button that opens Choose what to look at, with the count as a small caption under it.
+    /// The caption sits outside the button, so it is its own element (`AXID.deckPosition`).
     private func title(_ deck: DeckModel) -> some View {
-        ZStack {
-            // A deck that grew changes its count every second. Taking the room of a long count keeps the header
-            // from switching between its one-line and two-line layouts under the person's finger, then or later.
-            if deck.grew {
-                Text(String(localized: "\(DeckTitle.text(deck.launch.kind)) · \(99_999) of \(99_999)"))
-                    .hidden()
-                    .accessibilityHidden(true)
+        VStack(spacing: 0) {
+            Button { showingChooser = true } label: {
+                HStack(spacing: 4) {
+                    Text(DeckTitle.text(deck.launch)).lineLimit(1).fixedSize()
+                    Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).accessibilityHidden(true)
+                }
+                .font(.headline)
+                .frame(minHeight: 44)
             }
-            Text(positionText(deck))
-                .accessibilityIdentifier(AXID.deckPosition)
+            .accessibilityHint(Text("Choose what to look at"))
+            .accessibilityIdentifier(AXID.deckChooser)
+            ZStack {
+                // A deck that grows changes its count every second. Taking the room of a long count keeps the header
+                // from switching between its layouts under the person's finger, then or later.
+                Text("\(99_999) of \(99_999)").hidden().accessibilityHidden(true)
+                Text(countText(deck)).accessibilityIdentifier(AXID.deckPosition)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
-        .font(.headline)
         .multilineTextAlignment(.center)
     }
 
+    /// "3 of 15" under the deck's name; nothing yet while the deck has no cards (the first-run deck before the
+    /// scan's first batch).
+    private func countText(_ deck: DeckModel) -> String {
+        guard deck.count > 0 else { return "" }
+        return String(localized: "\(place(deck)) of \(deck.count)")
+    }
+
+    private func place(_ deck: DeckModel) -> Int { min(deck.position + 1, max(deck.count, 1)) }
+
+    /// What VoiceOver says before each card: the deck's name and where the card is in it.
     private func positionText(_ deck: DeckModel) -> String {
-        // Nothing to count yet (the first-run deck before the scan's first batch): just the deck's name.
-        guard deck.count > 0 else { return DeckTitle.text(deck.launch.kind) }
-        let place = min(deck.position + 1, max(deck.count, 1))
-        return String(localized: "\(DeckTitle.text(deck.launch.kind)) · \(place) of \(deck.count)")
+        guard deck.count > 0 else { return DeckTitle.text(deck.launch) }
+        return String(localized: "\(DeckTitle.text(deck.launch)) · \(place(deck)) of \(deck.count)")
     }
 
     // MARK: Playing
@@ -316,6 +350,7 @@ struct DeckCover: View {
             deleteTaps: deleteTaps,
             onSweep: cueSweep)
             .id(card.id)
+            .onAppear { markLaunchStep("cardShown") }
             .overlayPreferenceValue(CardPhotoBounds.self, alignment: .topLeading) { photo in
                 if floatsNote, let photo { floatingNote(deck, over: photo) }
             }
@@ -465,7 +500,7 @@ struct DeckCover: View {
 
     // MARK: Notes
 
-    /// Said once, with the first card (over its picture in a pinned deck, above it in a scrolling one), when the deck holds fewer items than the list or Home row it came from.
+    /// Said once, with the first card (over its picture in a pinned deck, above it in a scrolling one), when the deck holds fewer items than it covers.
     private func noteView(_ note: DeckNote, _ overview: DeckOverview) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("\(overview.total.count) items here").font(.subheadline.weight(.semibold))
@@ -493,12 +528,7 @@ struct DeckCover: View {
             }
             Text(emptyText(reason)).font(.title3).multilineTextAlignment(.center)
             if case .onlyFavourites = reason {
-                Button {
-                    var options = launch.options
-                    options.skipFavourites = false
-                    deck?.finish()
-                    onRelaunch(DeckLaunch(kind: launch.kind, options: options, firstRun: launch.firstRun))
-                } label: {
+                Button { app.includeFavouritesInCurrentDeck() } label: {
                     Text("Include favourites").font(.title3.bold()).frame(minHeight: 56).padding(.horizontal, 24)
                 }
                 .buttonStyle(.borderedProminent)
@@ -507,14 +537,17 @@ struct DeckCover: View {
             if reason == .allListed {
                 // The obvious next step, now that a pinned deck has no delete bar (Ruling 62). In the middle of the
                 // screen, never where a finger rests after Delete.
-                Button { leave(true) } label: {
+                Button { showingList = true } label: {
                     Text("Check your delete list").font(.title3.bold()).frame(minHeight: 56).padding(.horizontal, 24)
                 }
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier(AXID.deckEmptyCheck)
             }
-            Button { leave(false) } label: {
-                Text("Close").font(.body.weight(.semibold)).frame(minHeight: 44)
+            // No Close: the deck is the app. Another deck is the way on.
+            if reason != .stillLooking {
+                Button { showingChooser = true } label: {
+                    Text("Choose what to look at").font(.body.weight(.semibold)).frame(minHeight: 44)
+                }
             }
         }
         .padding(24)
@@ -533,12 +566,31 @@ struct DeckCover: View {
 }
 
 enum DeckTitle {
+    /// The deck's name. Biggest first with Videos only is the Biggest videos deck.
+    static func text(_ launch: DeckLaunch, calendar: Calendar = .current, locale: Locale = .current) -> String {
+        if launch.kind == .biggestFirst && launch.options.videosOnly { return String(localized: "Biggest videos") }
+        return text(launch.kind, calendar: calendar, locale: locale)
+    }
+
     static func text(_ kind: DeckKind, calendar: Calendar = .current, locale: Locale = .current) -> String {
         switch kind {
         case .biggestFirst: String(localized: "Biggest first")
         case .surprise: String(localized: "Surprise me")
         case .query: String(localized: "Your list")
-        case .period(let key): WinCopy.monthName(key, calendar: calendar, locale: locale)
+        case .period(let key): monthName(key, calendar: calendar, locale: locale)
         }
+    }
+
+    /// "July 2021", or "2021" for a whole year.
+    static func monthName(_ key: PeriodKey, calendar: Calendar, locale: Locale) -> String {
+        guard let month = key.month,
+              let date = calendar.date(from: DateComponents(year: key.year, month: month, day: 1))
+        else { return String(key.year) }
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.setLocalizedDateFormatFromTemplate("yMMMM")
+        return formatter.string(from: date)
     }
 }
