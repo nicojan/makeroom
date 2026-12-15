@@ -175,6 +175,42 @@ final class ShellUITests: XCTestCase {
         XCTAssertTrue(waitForLabel(app.buttons[AXID.deckChooser], containing: yearName), "and starts \(yearName)")
     }
 
+    /// A press of most of a second, then a drag: how someone who stops to think scrolls. Started on a tile at the
+    /// largest text size, it scrolls and picks nothing (one forum report says the empty tap gesture missed this case).
+    @MainActor
+    func testALongPressThenDragOnATileScrollsAndPicksNothing() {
+        let app = openChooserAtLargestText()
+        let tile = SeededLaunch.any(app, AXID.chooserBiggestVideos)
+        XCTAssertTrue(tile.waitForExistence(timeout: 5) && tile.isHittable, "Biggest videos is on screen")
+        let before = tile.frame.minY
+        SeededLaunch.fingerDrag(from: tile, press: 0.8)
+        assertScrolledAndPickedNothing(app)
+        let after = tile.frame.minY
+        XCTAssertLessThan(after, before - 50, "the drag scrolled the sheet (tile top \(before) to \(after))")
+    }
+
+    /// At the default size the usual gesture on this sheet is a pull down to close it, and it often starts on a tile.
+    /// Whether the sheet springs back or closes, and after a long press too, no deck is picked.
+    @MainActor
+    func testPullingTheChooserDownFromATilePicksNothing() {
+        let app = launch()
+        XCTAssertNotNil(waitForCard(app))
+        let pulls: [(dy: CGFloat, press: TimeInterval)] = [(150, 0.05), (150, 0.8), (450, 0.05), (450, 0.8)]
+        for pull in pulls {
+            let chooser = app.buttons[AXID.deckChooser]
+            if !SeededLaunch.any(app, AXID.chooserSheet).exists {
+                chooser.tap()
+                XCTAssertTrue(SeededLaunch.any(app, AXID.chooserSheet).waitForExistence(timeout: 10))
+            }
+            let tile = SeededLaunch.any(app, AXID.chooserBiggestVideos)
+            XCTAssertTrue(tile.waitForExistence(timeout: 5) && tile.isHittable, "Biggest videos is on screen")
+            SeededLaunch.fingerDrag(from: tile, dy: pull.dy, press: pull.press)
+            _ = SeededLaunch.any(app, AXID.chooserSheet).waitForNonExistence(timeout: 2)
+            let deck = chooser.label
+            XCTAssertTrue(deck.contains("Biggest first"), "a pull \(pull) from the tile picked a deck (now \(deck))")
+        }
+    }
+
     @MainActor
     private func waitForValue(_ element: XCUIElement, _ value: String, timeout: TimeInterval = 5) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
@@ -216,12 +252,7 @@ final class ShellUITests: XCTestCase {
 
     /// 200 pt up from the middle of `element`, at a finger's pace, resting a moment before the finger lifts.
     @MainActor
-    private func fingerDrag(from element: XCUIElement) {
-        let start = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -200)), withVelocity: .slow,
-                    thenHoldForDuration: 0.1)
-        Thread.sleep(forTimeInterval: 1)
-    }
+    private func fingerDrag(from element: XCUIElement) { SeededLaunch.fingerDrag(from: element) }
 
     /// After a drag in the chooser: the sheet is still open and the deck is still Biggest first. Checked in that order,
     /// before anything in the sheet is read, and each message says which deck is in use now.

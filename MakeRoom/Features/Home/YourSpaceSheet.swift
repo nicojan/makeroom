@@ -66,16 +66,19 @@ struct YourSpaceSheet: View {
         }
     }
 
-    /// Things you kept (opens inside this sheet) and Settings (its own sheet, with its own Close).
+    /// Things you kept (opens inside this sheet) and Settings (its own sheet, with its own Close). Neither acts on a
+    /// scroll that starts on it (an iOS 18 sheet bug: `SheetButton`, and `cancelsWhenScrolled()` for the link), nor do
+    /// the role question's answers and the Recently Deleted row's buttons.
     private var rows: some View {
         VStack(spacing: 0) {
             NavigationLink(value: KeptRoute()) {
                 rowLabel("Things you kept", systemImage: "checkmark.circle", detail: model.decisions.keptIDsNewestFirst.count.formatted())
             }
             .buttonStyle(.plain)
+            .cancelsWhenScrolled()
             .accessibilityIdentifier(AXID.yourSpaceKept)
             Divider().padding(.leading, 52)
-            Button { showingSettings = true } label: {
+            SheetButton { showingSettings = true } label: {
                 rowLabel("Settings", systemImage: "gearshape", detail: nil)
             }
             .buttonStyle(.plain)

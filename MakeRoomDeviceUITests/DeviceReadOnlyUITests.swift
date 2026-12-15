@@ -111,7 +111,7 @@ final class DeviceReadOnlyUITests: XCTestCase {
         let unknown = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Size unknown for")).firstMatch
         record("home.unknownSize", unknown.exists ? unknown.label : "(absent)")
         snap("04-your-space-en")
-        app.swipeUp()
+        DeviceGuard.scrollUp(app)
         snap("05-your-space-en-lower")
         DeviceGuard.tap(app.buttons[AXID.yourSpaceClose].firstMatch)
     }
@@ -192,9 +192,9 @@ final class DeviceReadOnlyUITests: XCTestCase {
         screen("deck")
         openYourSpace(app)
         screen("your-space-top")
-        app.swipeUp()
+        DeviceGuard.scrollUp(app)
         screen("your-space-middle")
-        app.swipeUp()
+        DeviceGuard.scrollUp(app)
         screen("your-space-bottom")
         let gear = app.buttons[AXID.yourSpaceSettings].firstMatch
         if gear.waitForExistence(timeout: 5) {
@@ -212,7 +212,7 @@ final class DeviceReadOnlyUITests: XCTestCase {
         _ = app.descendants(matching: .any).matching(identifier: AXID.chooserSheet).firstMatch.waitForExistence(timeout: 10)
         Thread.sleep(forTimeInterval: 2)
         screen("choose-top")
-        app.swipeUp()
+        DeviceGuard.scrollUp(app)
         screen("choose-bottom")
         DeviceGuard.tap(app.buttons[AXID.chooserClose].firstMatch)
         let joined = all.joined(separator: "\n")

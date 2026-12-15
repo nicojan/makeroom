@@ -26,12 +26,12 @@ struct RecentlyDeletedRow: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier(AXID.homeRecentlyDeleted)
             if waiting.own > 0 {
-                Button { showingSteps = true } label: {
+                SheetButton { showingSteps = true } label: {
                     Text("How to empty").font(.body.weight(.semibold)).frame(minHeight: 44)
                 }
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier(AXID.homeHowToEmpty)
-                Button { askingEmptied = true } label: {
+                SheetButton { askingEmptied = true } label: {
                     Text("I deleted them").font(.body.weight(.semibold)).frame(minHeight: 44)
                 }
                 .buttonStyle(.bordered)

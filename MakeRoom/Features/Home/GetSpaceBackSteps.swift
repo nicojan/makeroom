@@ -32,7 +32,8 @@ struct GetSpaceBackSteps: View {
             Text("The space comes back only after the items are gone from Recently Deleted.")
                 .font(.body)
             if showsOpenPhotos {
-                Button {
+                // In a sheet's scroll view (Get your space back, Done): see `SheetButton`.
+                SheetButton {
                     guard let url = URL(string: "photos-redirect://") else { return }
                     openURL(url) { accepted in couldNotOpen = !accepted }
                 } label: {

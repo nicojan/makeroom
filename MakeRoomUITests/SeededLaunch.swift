@@ -148,6 +148,19 @@ enum SeededLaunch {
         }
     }
 
+    /// A drag of `dy` points (negative: up) from the middle of `element`, at a finger's pace, resting a moment before
+    /// the finger lifts. `press` is how long the finger rests before it moves: 0.05 s for a plain drag, about a second
+    /// for someone who presses, thinks, then drags. XCUITest's default press-and-drag jumps to its end in a few
+    /// events, which no scroll view takes for a scroll, and a fast flick lifts off the button it started on: either
+    /// hides the iOS 18 sheet bug these drags look for (`cancelsWhenScrolled()`).
+    @MainActor
+    static func fingerDrag(from element: XCUIElement, dy: CGFloat = -200, press: TimeInterval = 0.05) {
+        let start = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: press, thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow,
+                    thenHoldForDuration: 0.1)
+        Thread.sleep(forTimeInterval: 1)
+    }
+
     /// A frame's height on the screen's pixel grid, for the 44 pt minimum: iOS 18 reports a 44 pt frame as
     /// 43.99999999999997, the same 132 pixels at 3x.
     @MainActor

@@ -32,7 +32,7 @@ struct DoneView: View {
                     GetSpaceBackSteps()
                 }
                 .cardBackground()
-                Button(action: onClose) {
+                SheetButton(action: onClose) {
                     Text("Done").font(.title3.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 56)
                 }
                 .buttonStyle(.bordered)

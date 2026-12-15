@@ -167,6 +167,47 @@ enum DeviceGuard {
         return false
     }
 
+    /// Where `scrollUp` starts, in points from the window's left edge: inside the 16 pt margin Make Room's sheets keep
+    /// beside their content, where no control is drawn.
+    static let inertMarginX: CGFloat = 6
+
+    /// The kinds of element a scroll must never start on.
+    private static let controlTypes: Set<XCUIElement.ElementType> = [
+        .button, .switch, .toggle, .link, .cell, .menuButton, .popUpButton, .slider, .stepper, .textField, .segmentedControl,
+    ]
+
+    /// Scrolls the sheet on top up by about a third of the screen. Instead of `swipeUp()`, which starts in the middle of
+    /// the screen on whatever is drawn there: on iOS 18 a scroll that starts on a button inside a sheet can press it
+    /// when the finger lifts (Apple FB18927179), and in Your space that button can be the role question. This drag
+    /// starts in the left margin, and is refused (the test fails, nothing is touched) if any control's frame takes in
+    /// that point. Not for the Settings form, whose rows run edge to edge.
+    @MainActor
+    static func scrollUp(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        if callBlocks(file, line) { return }
+        let window = app.windows.firstMatch.frame
+        let point = CGPoint(x: window.minX + inertMarginX, y: window.minY + window.height * 0.7)
+        guard let root = try? app.snapshot() else {
+            XCTFail("DeviceGuard refused to scroll: no snapshot of the screen", file: file, line: line)
+            return
+        }
+        var hits: [String] = []
+        func walk(_ node: XCUIElementSnapshot) {
+            if controlTypes.contains(node.elementType), node.frame.contains(point) {
+                hits.append("'\(node.identifier)' '\(node.label)'")
+            }
+            node.children.forEach(walk)
+        }
+        walk(root)
+        guard hits.isEmpty else {
+            XCTFail("DeviceGuard refused to scroll from \(point): it is on \(hits)", file: file, line: line)
+            return
+        }
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -window.height * 0.35)),
+                    withVelocity: .fast, thenHoldForDuration: 0)
+        Thread.sleep(forTimeInterval: 1)
+    }
+
     /// Skips when the iPhone is in a phone or FaceTime call: the person is using it, and the call's floating
     /// window can sit over the app where a tap would land.
     @MainActor
