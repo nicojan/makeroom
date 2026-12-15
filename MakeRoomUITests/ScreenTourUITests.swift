@@ -19,6 +19,15 @@ final class ScreenTourUITests: XCTestCase {
     private static let language = environment["MAKEROOM_TOUR_LANGUAGE"].flatMap { $0.isEmpty ? nil : $0 } ?? "en"
     private static let textSize = environment["MAKEROOM_TOUR_TEXT_SIZE"].flatMap { $0.isEmpty ? nil : $0 }
 
+    /// Every screenshot a full tour takes, in order. A `reveal` or `tap` that finds nothing skips its shot without
+    /// failing, so the tour checks it took all of them: a tour that quietly captured fewer screens is no audit.
+    private static let expectedShots = [
+        "10-deck", "10b-deck-scrolled", "12-deck-with-list", "12b-deck-check-and-delete", "20-preview",
+        "21-preview-info", "11-deck-after-keep", "40-choose", "41-choose-scrolled", "41b-choose-years", "13-deck-note",
+        "30-your-space", "31-your-space-scrolled", "32-your-space-bottom", "35-kept", "33-settings",
+        "34-settings-scrolled", "50-delete-list", "51-confirm", "60-end-of-deck", "61-end-of-deck-scrolled",
+    ]
+
     @MainActor
     private func tour(prefix: String, extra: [String]) {
         let language = Self.language
@@ -27,7 +36,10 @@ final class ScreenTourUITests: XCTestCase {
         let app = SeededLaunch.launch(extraArguments: extra + size, language: language, locale: locale, testCase: self).app
         let tag = [language, Self.textSize?.replacingOccurrences(of: "UICTContentSizeCategory", with: "")]
             .compactMap { $0 }.joined(separator: "-")
+        var taken: [String] = []
+        defer { XCTAssertEqual(taken, Self.expectedShots, "the tour took every screenshot (missing: \(Self.expectedShots.filter { !taken.contains($0) }))") }
         func shot(_ name: String) {
+            taken.append(name)
             Thread.sleep(forTimeInterval: 0.8)
             let a = XCTAttachment(screenshot: app.screenshot())
             a.name = "\(tag)-\(prefix)-\(name)"
@@ -89,7 +101,7 @@ final class ScreenTourUITests: XCTestCase {
             if tap(AXID.previewInfoButton, wait: 5) { shot("21-preview-info"); app.swipeDown(velocity: .fast) }
             _ = tap(AXID.previewClose, wait: 5)
         }
-        // A scrolling deck (the largest sizes) keeps the delete bar, and Keep can sit under it.
+        // In a scrolling deck (the largest sizes) Keep can sit below the screen.
         if reveal(AXID.deckKeep, inShell: true), tap(AXID.deckKeep) { shot("11-deck-after-keep") }
         app.swipeDown(); app.swipeDown(); Thread.sleep(forTimeInterval: 1.2)
 

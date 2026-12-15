@@ -482,7 +482,7 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertTrue(reminder.waitForExistence(timeout: 5), "the reminder follows the third Delete")
         XCTAssertTrue(app.staticTexts["3 on your delete list"].exists)
         XCTAssertTrue(app.staticTexts["Nothing is deleted yet. When you're ready, delete them from your delete list."].exists)
-        XCTAssertFalse(app.staticTexts["Looked at 3 items"].exists, "the reminder, not the end summary")
+        XCTAssertFalse(SeededLaunch.any(app, AXID.deckEnd).exists, "the reminder, not the end of the deck")
         XCTAssertFalse(delete.exists, "the reminder takes the card's place")
         XCTAssertTrue(SeededLaunch.button(app, AXID.deckSummaryCheck).exists)
         SeededLaunch.button(app, AXID.deckSummaryKeepGoing).tap()
