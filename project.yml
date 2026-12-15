@@ -60,8 +60,9 @@ targets:
   MakeRoomUITests:
     type: bundle.ui-testing
     platform: iOS
-    # The accessibility ids are shared with the app so a rename cannot leave a test pointing at nothing.
-    sources: [MakeRoomUITests, MakeRoom/App/AXID.swift]
+    # The accessibility ids are shared with the app so a rename cannot leave a test pointing at nothing; the goose's size
+    # too, so a test places the deck's toast under the goose the app draws.
+    sources: [MakeRoomUITests, MakeRoom/App/AXID.swift, MakeRoom/Features/Goose/GooseSize.swift]
     dependencies:
       - target: MakeRoom
     settings:

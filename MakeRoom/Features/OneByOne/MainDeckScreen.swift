@@ -140,7 +140,12 @@ struct MainDeckScreen: View {
                 }
             }
             .opacity(DeckFade.opacity(stage: deck.stage, fade: cardOpacity))
-            .overlay(alignment: .top) { if pinnedLayout { deckToast.padding(.top, toastDrop(deck)) } }
+            .overlay(alignment: .top) {
+                if pinnedLayout, let drop = Self.toastDrop(overCard: deck.stage == .playing && deck.current != nil,
+                                                          cardSize: pinnedCardSize) {
+                    deckToast.padding(.top, drop)
+                }
+            }
         }
         // The goose on the photo sweeps on every Delete, small or big. A swiped or tapped Delete cues it as the card
         // starts into the trash can (`onSweep`); a Delete from elsewhere ("See it bigger", the shared warning) cues
@@ -326,16 +331,19 @@ struct MainDeckScreen: View {
     }
 
     /// A pinned deck's own toast, on every stage of the deck (a first Delete on the last card shows it over the
-    /// summary). It floats under the header, over the top of the picture, so it moves nothing when it comes and goes
+    /// summary). It floats over the picture, under the goose (`toastDrop`), so it moves nothing when it comes and goes
     /// and leaves the card's size line in view. Only the toast animates, never the card under it.
     private var deckToast: some View { TopToast() }
 
     /// Over a card, the toast floats below the goose standing on the picture's top corner: over the top it hid the
     /// goose, and its sweep with the Delete that brought the toast (as the note once did, Ruling 78). The card's
-    /// layout size, not its drawn one, so the toast holds still while the card is dragged or swept.
-    private func toastDrop(_ deck: DeckModel) -> CGFloat {
-        guard deck.stage == .playing, deck.current != nil, let size = pinnedCardSize else { return 0 }
-        return Self.cardTopPadding + GooseSize.onCard(size)
+    /// layout size, not its drawn one, so the toast holds still while the card is dragged or swept. Before the card has
+    /// been measured (its first frame) there is no place under the goose yet: nil holds the toast back for that frame,
+    /// where 0 flashed it over the goose. Off a card (the summary, an empty deck) it floats at the top.
+    static func toastDrop(overCard: Bool, cardSize: CGSize?) -> CGFloat? {
+        guard overCard else { return 0 }
+        guard let cardSize else { return nil }
+        return cardTopPadding + GooseSize.onCard(cardSize)
     }
 
     private func scrolling(_ deck: DeckModel) -> some View {

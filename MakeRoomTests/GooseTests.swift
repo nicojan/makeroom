@@ -125,6 +125,18 @@ import Testing
         #expect(GooseSize.onCard(CGSize(width: 408, height: 220)) == 99)
     }
 
+    @MainActor @Test func thePinnedDecksToastFloatsUnderTheGooseAndWaitsForTheCard() {
+        // Over a card the toast floats just under the goose on the picture's top corner; over the goose it hid its
+        // sweep. Before the card is measured (its first frame) there is no such place: the toast waits, rather than
+        // flashing over the goose at the top. Off a card (the summary, an empty deck) it floats at the top.
+        let card = CGSize(width: 370, height: 520)
+        #expect(MainDeckScreen.toastDrop(overCard: true, cardSize: card)
+            == MainDeckScreen.cardTopPadding + GooseSize.onCard(card))
+        #expect(MainDeckScreen.toastDrop(overCard: true, cardSize: nil) == nil, "the first frame holds the toast back")
+        #expect(MainDeckScreen.toastDrop(overCard: false, cardSize: nil) == 0)
+        #expect(MainDeckScreen.toastDrop(overCard: false, cardSize: card) == 0)
+    }
+
     // MARK: Moves
 
     @Test func everyOneOffMoveStartsAndEndsStanding() {

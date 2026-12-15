@@ -74,6 +74,48 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertEqual(card.frame.minY, home.minY, accuracy: 1)
     }
 
+    /// The first Delete's notice floats just under the goose standing on the picture's top corner: over the top of the
+    /// picture it hid the goose and its sweep, as the note once did (Ruling 78). The goose's size comes from the app's own
+    /// `GooseSize` (compiled into this target), measured on the card's frame, so the notice must start in the band from
+    /// the goose's feet to `noticeBand` below them: higher it covers the goose, lower it covers the picture and, on a
+    /// short card, the size line.
+    @MainActor
+    private func assertNoticeJustUnderTheGoose(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let notice = SeededLaunch.any(app, AXID.deckScreen).descendants(matching: .any).matching(identifier: AXID.undoToast).firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 5), "the deck shows the notice", file: file, line: line)
+        // Let the toast's slide-in finish before its place is read.
+        Thread.sleep(forTimeInterval: 1)
+        let card = SeededLaunch.any(app, AXID.deckCard).frame
+        let feet = card.minY + GooseSize.onCard(card.size)
+        let top = notice.frame.minY
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "deck after the first Delete"
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssertGreaterThanOrEqual(top, SeededLaunch.button(app, AXID.deckMenu).frame.maxY, "under the header",
+                                    file: file, line: line)
+        XCTAssertGreaterThanOrEqual(top, feet, "below the goose (card \(card), notice \(notice.frame))", file: file, line: line)
+        XCTAssertLessThanOrEqual(top, feet + Self.noticeBand, "just below it, not lower on the picture (card \(card), notice \(notice.frame))",
+                                 file: file, line: line)
+        XCTAssertLessThan(notice.frame.maxY, card.maxY, "on the card", file: file, line: line)
+    }
+
+    /// How far under the goose's feet the notice may start: the toast's own top inset (12 pt) and a little slack.
+    private static let noticeBand: CGFloat = 20
+
+    /// The notice holds its place under the goose at a larger standard text size too, where the pinned card is shorter
+    /// and the toast taller.
+    @MainActor
+    func testFirstDeleteNoticeSitsUnderTheGooseAtXXXLarge() {
+        let (app, _) = openDeck(extraArguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"])
+        let delete = SeededLaunch.button(app, AXID.deckDelete)
+        XCTAssertTrue(SeededLaunch.waitEnabled(delete))
+        XCTAssertTrue(delete.isHittable, "a pinned deck: Delete on screen without scrolling")
+        SeededLaunch.deckDelete(app) { delete.tap() }
+        XCTAssertEqual(positionIndex(app), 2)
+        assertNoticeJustUnderTheGoose(app)
+    }
+
     /// Ruling 62: Delete and Keep sit side by side at the bottom of the screen, where a thumb rests, with "Not sure,
     /// skip" and "See it bigger" just above them, and they hold still from card to card. They used to sit under the
     /// card and move up when the first card's "N items here" note went away.
@@ -104,19 +146,8 @@ final class OneByOneUITests: XCTestCase {
         SeededLaunch.deckDelete(app) { delete.tap() }
         XCTAssertEqual(positionIndex(app), 2)
         // The deck's own copy, not the one the screen under the deck keeps in the accessibility tree.
-        let notice = SeededLaunch.any(app, AXID.deckScreen).descendants(matching: .any).matching(identifier: AXID.undoToast).firstMatch
-        XCTAssertTrue(notice.waitForExistence(timeout: 5), "the deck shows the notice")
+        assertNoticeJustUnderTheGoose(app)
         let cardFrame = SeededLaunch.any(app, AXID.deckCard).frame
-        XCTAssertGreaterThanOrEqual(notice.frame.minY, SeededLaunch.button(app, AXID.deckMenu).frame.maxY, "under the header")
-        // Under the goose standing on the picture's top corner (over the top, it hid the goose as the note once did,
-        // Ruling 78), and clear of the size line at the card's foot.
-        let goose = min(160, cardFrame.width * 0.4, cardFrame.height * 0.45)
-        XCTAssertGreaterThanOrEqual(notice.frame.minY, cardFrame.minY + goose, "below the goose on the card")
-        XCTAssertLessThan(notice.frame.maxY, cardFrame.maxY - 100, "clear of the card's size line")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "deck after the first Delete"
-        shot.lifetime = .keepAlways
-        add(shot)
         XCTAssertFalse(SeededLaunch.any(app, AXID.deckNote).exists, "the note has gone")
         XCTAssertEqual(cardFrame.height, firstCard.height, accuracy: 1, "the second card is as tall as the first")
         XCTAssertEqual(cardFrame.minY, firstCard.minY, accuracy: 1, "and starts where the first did")
