@@ -487,12 +487,15 @@ final class AppModel {
 
     /// The options every deck starts with: Videos only for Biggest videos, Skip favourites as the setting says, and
     /// the library `BiggestDefaults` picks (only the person's own until they say they set up the Shared Library).
+    /// Until the whole library has been read, a Shared Library may simply not have been reached yet, so it counts as
+    /// there (as the first-run deck does): an unanswered role keeps to the own library during the first scan too.
     func deckOptions(videosOnly: Bool = false) -> DeckOptions {
         var options = DeckOptions()
         options.videosOnly = videosOnly
         options.skipFavourites = settings.skipFavouritesInDecks
         options.library = BiggestDefaults.library(
-            role: settings.role, hasSharedLibrary: summary.hasSharedLibrary, preference: settings.defaultLibrary)
+            role: settings.role, hasSharedLibrary: summary.hasSharedLibrary || !hasFullItemSet,
+            preference: settings.defaultLibrary)
         return options
     }
 

@@ -140,6 +140,37 @@ final class DeckGrowthTests: XCTestCase {
         XCTAssertEqual(app.currentDeck.id, before)
     }
 
+    /// During the first scan the Shared Library may not have been found yet: until the scan is over, a deck from the
+    /// chooser, from a settings change or from picking again treats it as there, so an unanswered role keeps to the
+    /// person's own library (final review follow-up B3).
+    func test_duringTheFirstScanAnUnansweredRoleStillKeepsDecksToTheOwnLibrary() async throws {
+        let later = Gate()
+        let app = makeApp(BatchScanner([
+            (nil, [entry("P", bytes: 300)]),
+            (later, [entry("S", bytes: 900, scope: .sharedOthers)]),
+        ]), status: Status(.authorized))
+        let scan = Task { await app.start() }
+        try await until { app.items.count == 1 }
+        XCTAssertFalse(app.hasFullItemSet, "still scanning")
+        XCTAssertFalse(app.summary.hasSharedLibrary, "no shared item found yet")
+        XCTAssertEqual(app.deckOptions().library, .personal)
+        app.chooseDeck(.biggestVideos)
+        XCTAssertEqual(app.currentDeck.options.library, .personal, "a deck picked mid-scan")
+        app.setSkipFavourites(false)
+        XCTAssertEqual(app.currentDeck.options.library, .personal, "after Skip favourites mid-scan")
+        later.release()
+        await scan.value
+        XCTAssertTrue(app.summary.hasSharedLibrary)
+        XCTAssertEqual(app.deckOptions().library, .personal, "and once the scan is over")
+    }
+
+    func test_withoutASharedLibraryAFinishedScanCoversEverything() async {
+        let app = makeApp(BatchScanner([(nil, [entry("P", bytes: 300)])]), status: Status(.authorized))
+        await app.start()
+        XCTAssertTrue(app.hasFullItemSet)
+        XCTAssertEqual(app.deckOptions().library, .all, "nothing to choose between")
+    }
+
     // MARK: Growing
 
     func test_deckGrowsDuringTheScanWithoutChangingTheCardOnScreen() async throws {
