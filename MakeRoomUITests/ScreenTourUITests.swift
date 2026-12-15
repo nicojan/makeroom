@@ -65,22 +65,31 @@ final class ScreenTourUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.8)
         }
         // At the largest text sizes a button can sit below the screen (a scrolling deck) or under the delete bar, where
-        // it still counts as hittable. With `inShell` its middle, where a tap lands, must sit clear of the bars.
-        func clear(_ b: XCUIElement, inShell: Bool) -> Bool {
-            guard b.exists, b.isHittable else { return false }
-            guard inShell else { return true }
+        // it still counts as hittable. With `inShell` its middle, where a tap lands, must sit in the room between the bars.
+        func room(for b: XCUIElement) -> ClosedRange<CGFloat> {
             // Only bars on top count: a screen under a sheet or cover keeps its own bars in the tree.
             let nav = app.navigationBars.firstMatch
             let bar = SeededLaunch.button(app, AXID.deleteBarOpen)
-            let top = nav.exists && nav.isHittable ? nav.frame.maxY : 0
+            // The deck has no navigation bar: its Menu, Undo and chooser sit over the top of its scrolling page.
+            let page = app.scrollViews.containing(.button, identifier: b.identifier).firstMatch
+            let top = max(nav.exists && nav.isHittable ? nav.frame.maxY : 0, page.exists ? page.frame.minY : 0)
             let bottom = bar.exists && bar.isHittable ? bar.frame.minY - 60 : app.frame.height
             // A tap lands on the middle, and a button at the largest sizes can be taller than the room between the bars.
-            return b.frame.midY >= top + 22 && b.frame.midY <= bottom - 22
+            return (top + 22)...max(top + 22, bottom - 22)
         }
-        func reveal(_ id: String, inShell: Bool = false, tries: Int = 6, upward: Bool = false) -> Bool {
+        func clear(_ b: XCUIElement, inShell: Bool) -> Bool {
+            guard b.exists, b.isHittable else { return false }
+            return !inShell || room(for: b).contains(b.frame.midY)
+        }
+        // Moves the page toward the button: down for one above the room (Keep, once See it bigger at the foot of a
+        // scrolling deck has closed; Things you kept, once Your space is scrolled to its end), up otherwise. Only until
+        // it is clear: a sheet pulled down at its top would close.
+        func reveal(_ id: String, inShell: Bool = false, tries: Int = 6) -> Bool {
             let b = SeededLaunch.button(app, id)
             guard b.waitForExistence(timeout: 10) else { return false }
-            for _ in 0..<tries where !clear(b, inShell: inShell) { if upward { swipeDown() } else { swipeUp() } }
+            for _ in 0..<tries where !clear(b, inShell: inShell) {
+                if b.frame.midY < room(for: b).lowerBound { swipeDown() } else { swipeUp() }
+            }
             return clear(b, inShell: inShell)
         }
 
@@ -101,7 +110,7 @@ final class ScreenTourUITests: XCTestCase {
             if tap(AXID.previewInfoButton, wait: 5) { shot("21-preview-info"); app.swipeDown(velocity: .fast) }
             _ = tap(AXID.previewClose, wait: 5)
         }
-        // In a scrolling deck (the largest sizes) Keep can sit below the screen.
+        // In a scrolling deck (the largest sizes) Keep sits above the screen once See it bigger at its foot has closed.
         if reveal(AXID.deckKeep, inShell: true), tap(AXID.deckKeep) { shot("11-deck-after-keep") }
         app.swipeDown(); app.swipeDown(); Thread.sleep(forTimeInterval: 1.2)
 
@@ -124,9 +133,7 @@ final class ScreenTourUITests: XCTestCase {
         if tap(AXID.deckMenu) {
             shot("30-your-space")
             app.swipeUp(); shot("31-your-space-scrolled"); app.swipeUp(); shot("32-your-space-bottom")
-            // At the largest sizes the rows are above the screen now: back up the page until Things you kept is clear
-            // (only until then: a sheet pulled down at its top would close).
-            _ = reveal(AXID.yourSpaceKept, inShell: true, upward: true)
+            // At the largest sizes the rows are above the screen now: reveal backs up the page to Things you kept.
             if reveal(AXID.yourSpaceKept, inShell: true), tap(AXID.yourSpaceKept) {
                 shot("35-kept")
                 app.navigationBars.buttons.firstMatch.tap()
