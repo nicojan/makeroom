@@ -6,16 +6,21 @@ import SwiftUI
 struct DeckChooserSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @State private var years: [YearPeriod] = []
+    /// Nil until the year list is first built (off the main actor). Until then nothing shows under the tiles: Skip
+    /// favourites and Things you kept come with the years, so the years arriving never push them down under a finger
+    /// (Rulings 61, 62).
+    @State private var years: [YearPeriod]?
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     DeckTiles(current: app.currentSavedDeck, onPick: pick)
-                    periods
-                    toggles
-                    keptLink
+                    if let years {
+                        periods(years)
+                        toggles
+                        keptLink
+                    }
                 }
                 .padding(16)
             }
@@ -38,14 +43,16 @@ struct DeckChooserSheet: View {
         }
     }
 
+    /// The deck in use, picked again, only closes the sheet: starting it over would drop its place and its Undo
+    /// (`AppModel.isDeckInUse`).
     private func pick(_ saved: SavedDeck) {
-        app.chooseDeck(saved)
+        if !app.isDeckInUse(saved) { app.chooseDeck(saved) }
         dismiss()
     }
 
     // MARK: Pieces
 
-    @ViewBuilder private var periods: some View {
+    @ViewBuilder private func periods(_ years: [YearPeriod]) -> some View {
         if !years.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 Label {
@@ -105,6 +112,9 @@ struct DeckChooserSheet: View {
         let decisions = app.decisions
         let role = app.settings.role
         let options = app.deckOptions()
+        #if DEBUG && targetEnvironment(simulator)
+        if let delay = app.debugPeriodsDelay { try? await Task.sleep(for: .seconds(delay)) }
+        #endif
         let built = await Task.detached(priority: .userInitiated) {
             DeckBuilder.periods(items: items, decisions: decisions, options: options, calendar: .current, role: role)
         }.value

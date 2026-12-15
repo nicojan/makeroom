@@ -11,7 +11,8 @@ import SwiftUI
 /// `-uitest-contributors-unknown` (with it, the app cannot tell who added them, as when the contributor list is unavailable),
 /// `-uitest-no-swipe-hint` (decks never play the swipe hint),
 /// `-uitest-reminder-every N` (decks remind after every N items put on the list, instead of `DeckReminder.every`),
-/// `-uitest-paced-scan S` (the scan hands on one item every S seconds; see `PacedScanner`).
+/// `-uitest-paced-scan S` (the scan hands on one item every S seconds; see `PacedScanner`),
+/// `-uitest-slow-periods S` (Choose what to look at builds its year list S seconds late).
 struct UITestOptions: Equatable {
     var reset = false
     var seed: (photos: Int, videos: Int)?
@@ -26,6 +27,7 @@ struct UITestOptions: Equatable {
     var noSwipeHint = false
     var reminderEvery: Int?
     var pacedScan: Double?
+    var slowPeriods: Double?
 
     static func parse(_ args: [String]) -> UITestOptions {
         var options = UITestOptions()
@@ -52,6 +54,9 @@ struct UITestOptions: Equatable {
         if let value = value(after: "-uitest-paced-scan", in: args), let seconds = Double(value), seconds > 0, seconds <= 10 {
             options.pacedScan = seconds
         }
+        if let value = value(after: "-uitest-slow-periods", in: args), let seconds = Double(value), seconds > 0, seconds <= 10 {
+            options.slowPeriods = seconds
+        }
         options.harness = value(after: "-uitest-scanner-harness", in: args)
         return options
     }
@@ -62,7 +67,7 @@ struct UITestOptions: Equatable {
             && lhs.videoShortcut == rhs.videoShortcut && lhs.failLoads == rhs.failLoads
             && lhs.sharedOthers == rhs.sharedOthers && lhs.contributorsUnknown == rhs.contributorsUnknown && lhs.dark == rhs.dark
             && lhs.noSwipeHint == rhs.noSwipeHint && lhs.reminderEvery == rhs.reminderEvery
-            && lhs.pacedScan == rhs.pacedScan
+            && lhs.pacedScan == rhs.pacedScan && lhs.slowPeriods == rhs.slowPeriods
             && lhs.seed?.photos == rhs.seed?.photos && lhs.seed?.videos == rhs.seed?.videos
     }
 
@@ -75,6 +80,7 @@ struct UITestOptions: Equatable {
         model.debugContributorsUnknown = contributorsUnknown
         model.debugNoSwipeHint = noSwipeHint
         model.debugReminderEvery = reminderEvery
+        model.debugPeriodsDelay = slowPeriods
         guard addLargest != nil || videoShortcut || addFavourites else { return }
         let count = addLargest
         let videoShortcut = videoShortcut

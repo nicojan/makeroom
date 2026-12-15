@@ -35,7 +35,12 @@ final class AppModel {
 
     /// The deck on the main screen. Replaced whole, with a new `id`, when the person picks another deck; the deck
     /// screen rebuilds its cards when the `id` changes.
-    private(set) var currentDeck = DeckLaunch(kind: .biggestFirst, options: DeckOptions())
+    private(set) var currentDeck = DeckLaunch(kind: .biggestFirst, options: DeckOptions()) {
+        didSet { currentDeckIsWhole = hasFullItemSet }
+    }
+    /// `currentDeck` started once the whole library was known (a saved scan, or the first scan over), not while the
+    /// first scan was still finding items.
+    private(set) var currentDeckIsWhole = false
     /// The saved choice `currentDeck` was made from (what the chooser shows as the deck in use).
     private(set) var currentSavedDeck: SavedDeck = .firstLaunch
     /// `currentDeck` has been set from the saved choice, the items on hand and the settings. Until then the deck
@@ -55,6 +60,8 @@ final class AppModel {
     @ObservationIgnored var debugNoSwipeHint = false
     /// `-uitest-reminder-every N`: decks remind after every N items put on the list instead of every `DeckReminder.every`.
     @ObservationIgnored var debugReminderEvery: Int?
+    /// `-uitest-slow-periods S`: Choose what to look at builds its year list S seconds late, as on a large library.
+    @ObservationIgnored var debugPeriodsDelay: Double?
     #endif
 
     /// Whether the swipe hint is switched off (only ever by a UI test launch flag).
@@ -434,6 +441,13 @@ final class AppModel {
         currentSavedDeck = saved
         deckReady = true
         update { var copy = $0; copy.lastDeck = saved; return copy }
+    }
+
+    /// Picking `saved` again in Choose what to look at would only start the deck on screen over: it is the same choice,
+    /// built from the whole library. Then the sheet just closes, so the deck keeps its place and its Undo. A deck
+    /// started during the first scan does start over, from everything the scan found.
+    func isDeckInUse(_ saved: SavedDeck) -> Bool {
+        saved == currentSavedDeck && currentDeckIsWhole
     }
 
     /// The milestone the list passed in growing from `old` to `new` bytes, when it is above every one celebrated so

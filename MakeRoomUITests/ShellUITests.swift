@@ -117,7 +117,7 @@ final class ShellUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Choose what to look at"].exists)
         XCTAssertTrue(SeededLaunch.any(app, AXID.chooserBiggestFirst).exists)
         XCTAssertTrue(SeededLaunch.any(app, AXID.chooserBiggestVideos).exists)
-        XCTAssertTrue(SeededLaunch.any(app, AXID.chooserSkipFavourites).exists)
+        XCTAssertTrue(SeededLaunch.any(app, AXID.chooserSkipFavourites).waitForExistence(timeout: 10))
         SeededLaunch.any(app, AXID.chooserSurprise).tap()
         XCTAssertTrue(SeededLaunch.any(app, AXID.chooserSheet).waitForNonExistence(timeout: 10), "picking a deck closes the sheet")
         let chooser = app.buttons[AXID.deckChooser]
@@ -129,6 +129,54 @@ final class ShellUITests: XCTestCase {
         let remembered = again.buttons[AXID.deckChooser]
         XCTAssertTrue(remembered.waitForExistence(timeout: 30))
         XCTAssertTrue(waitForLabel(remembered, containing: "Surprise me", timeout: 30), remembered.label)
+    }
+
+    /// Picking the deck already in use (the one with the checkmark) only closes the sheet: the deck stays on the same
+    /// card and keeps its Undo. Surprise me, picked once the scan is over, so the deck is built from the whole library
+    /// (a deck started during the first scan does start over).
+    @MainActor
+    func testPickingTheDeckInUseAgainKeepsItsPlaceAndUndo() {
+        let app = launch()
+        XCTAssertNotNil(waitForCard(app))
+        app.buttons[AXID.deckChooser].tap()
+        SeededLaunch.any(app, AXID.chooserSurprise).tap()
+        XCTAssertTrue(SeededLaunch.any(app, AXID.chooserSheet).waitForNonExistence(timeout: 10))
+        XCTAssertTrue(waitForLabel(app.buttons[AXID.deckChooser], containing: "Surprise me"))
+        let keep = app.buttons[AXID.deckKeep]
+        XCTAssertTrue(SeededLaunch.waitEnabled(keep))
+        keep.tap()
+        let position = SeededLaunch.any(app, AXID.deckPosition)
+        XCTAssertTrue(waitForLabel(position, containing: "2 of "), position.label)
+        let undo = app.buttons[AXID.deckUndo]
+        XCTAssertTrue(undo.isEnabled, "Undo is ready after the Keep")
+        app.buttons[AXID.deckChooser].tap()
+        let current = SeededLaunch.any(app, AXID.chooserSurprise)
+        XCTAssertTrue(current.waitForExistence(timeout: 10))
+        XCTAssertTrue(current.isSelected, "Surprise me is the deck in use")
+        current.tap()
+        XCTAssertTrue(SeededLaunch.any(app, AXID.chooserSheet).waitForNonExistence(timeout: 10), "the sheet closes")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(SeededLaunch.position(position.label)?.index, 2, "still on the second card (\(position.label))")
+        XCTAssertTrue(undo.isEnabled, "Undo is still there")
+    }
+
+    /// Skip favourites and Things you kept never move once shown: the year list, built a moment after the sheet
+    /// opens (`-uitest-slow-periods` makes the moment 3 s), arrives with them instead of pushing them down.
+    @MainActor
+    func testTheChoosersRowsHoldStillWhileTheYearsLoad() {
+        let app = launch(extra: ["-uitest-slow-periods", "3"])
+        XCTAssertNotNil(waitForCard(app))
+        app.buttons[AXID.deckChooser].tap()
+        XCTAssertTrue(SeededLaunch.any(app, AXID.chooserSheet).waitForExistence(timeout: 10))
+        let toggle = SeededLaunch.any(app, AXID.chooserSkipFavourites)
+        let kept = SeededLaunch.any(app, AXID.chooserKept)
+        XCTAssertTrue(toggle.waitForExistence(timeout: 15))
+        let first = (toggle.frame, kept.frame)
+        Thread.sleep(forTimeInterval: 5)
+        let years = app.buttons.matching(NSPredicate(format: "value == %@", "Months hidden"))
+        XCTAssertGreaterThan(years.count, 0, "the years have loaded")
+        XCTAssertEqual(toggle.frame, first.0, "Skip favourites held still")
+        XCTAssertEqual(kept.frame, first.1, "Things you kept held still")
     }
 
     /// A drag that starts on a tile scrolls Choose what to look at and picks nothing: at the largest text sizes the
