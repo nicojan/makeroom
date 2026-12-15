@@ -32,6 +32,25 @@ run_core() {
   assert_tests_ran
 }
 
+# UI tests seed noise photos and "reset" by deleting them, which only moves them to Recently Deleted:
+# nothing the app can call empties it, and iOS keeps it for 30 days. Unchecked, the Simulator's library
+# grew to 87 GB and filled the startup disk. Erase the Simulator once its photos pass the limit.
+# $1 = a Simulator UDID that sim-dest.sh already validated. Never a physical device.
+SIM_MEDIA_LIMIT_GB="${MAKEROOM_SIM_MEDIA_LIMIT_GB:-10}"
+erase_if_library_is_full() {
+  local udid=$1 media kb
+  media="$HOME/Library/Developer/CoreSimulator/Devices/$udid/data/Media"
+  [ -d "$media" ] || return 0
+  kb=$(du -sk "$media" | cut -f1)
+  if [ "$kb" -gt $((SIM_MEDIA_LIMIT_GB * 1024 * 1024)) ]; then
+    echo "test.sh: Simulator $udid holds $((kb / 1024 / 1024)) GB of photos (limit ${SIM_MEDIA_LIMIT_GB} GB); erasing it." >&2
+    xcrun simctl shutdown "$udid" >&2 || true
+    xcrun simctl erase "$udid" >&2
+    xcrun simctl boot "$udid" >&2
+    xcrun simctl bootstatus "$udid" -b >&2
+  fi
+}
+
 # $1.. = -only-testing args (empty runs every test target)
 run_xcode() {
   local dest app
@@ -42,6 +61,7 @@ run_xcode() {
   app="DerivedData/Build/Products/Debug-iphonesimulator/MakeRoom.app"
   [ -d "$app" ] || { echo "test.sh: built app not found at $app" >&2; exit 1; }
   local udid=${dest##*id=}
+  erase_if_library_is_full "$udid"
   # The grant only works once the app is installed; fail loudly if it does not.
   xcrun simctl install "$udid" "$app"
   xcrun simctl privacy "$udid" grant photos "$BUNDLE_ID"
