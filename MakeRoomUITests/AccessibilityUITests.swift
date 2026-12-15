@@ -179,6 +179,15 @@ final class AccessibilityUITests: XCTestCase {
         }
         let yes = question.buttons.element(boundBy: 0)
         reveal(yes, in: app)
+        // The delete list bar floats over the foot of Your space, and a button under it still counts as hittable: in
+        // zh-Hant the short answers sit side by side and Yes landed under the bar. Bring it up clear of the bar.
+        let bar = app.buttons["deleteBar.open"].firstMatch
+        for _ in 0..<8 where bar.exists && yes.frame.maxY > bar.frame.minY - 80 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.35)),
+                       withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+        Thread.sleep(forTimeInterval: 1)  // a tap on a page still gliding only stops it
         yes.tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 10), "Yes answered the role question (\(lang.rawValue))")
         app.buttons[AXID.yourSpaceClose].firstMatch.tap()
