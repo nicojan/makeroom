@@ -52,6 +52,7 @@ struct PeriodList: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .cancelsWhenScrolled()
             // Open or closed is said as the value, so it is heard even with hints turned off.
             .accessibilityValue(isOpen ? Text("Months shown") : Text("Months hidden"))
             .accessibilityHint(isOpen ? Text("Hides the months") : Text("Shows the months"))
@@ -103,6 +104,7 @@ struct PeriodList: View {
             Text("Start").font(.body.weight(.semibold)).frame(minWidth: 64, minHeight: 44)
         }
         .buttonStyle(.borderless)
+        .cancelsWhenScrolled()
         .accessibilityLabel("Start \(PeriodText.title(key))")
         .accessibilityIdentifier(id)
     }

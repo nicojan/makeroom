@@ -132,27 +132,105 @@ final class ShellUITests: XCTestCase {
     }
 
     /// A drag that starts on a tile scrolls Choose what to look at and picks nothing: at the largest text sizes the
-    /// tiles fill the sheet, so almost every scroll starts on one. The drag moves at a finger's pace: XCUITest's default
-    /// press-and-drag jumps to its end in a few events, which the scroll view never takes for a scroll, and the tile
-    /// takes it for a tap (the screen tour's scroll on an iPhone SE picked a deck that way; `swipeUp()` does not).
+    /// tiles fill the sheet, so almost every scroll starts on one. On iOS 18 a scroll inside a sheet does not cancel the
+    /// touch on the button it started on, and the button fired when the finger lifted (Apple FB18927179); the buttons
+    /// in the sheet now cancel on a scroll (`cancelsWhenScrolled()`). The drag moves at a finger's pace and rests before
+    /// it lifts: XCUITest's default press-and-drag jumps to its end in a few events, which no scroll view takes for a
+    /// scroll.
     @MainActor
     func testADragOnATileScrollsAndPicksNothing() {
+        let app = openChooserAtLargestText()
+        let tile = SeededLaunch.any(app, AXID.chooserBiggestVideos)
+        XCTAssertTrue(tile.waitForExistence(timeout: 5) && tile.isHittable, "Biggest videos is on screen")
+        let before = tile.frame.minY
+        fingerDrag(from: tile)
+        assertScrolledAndPickedNothing(app)
+        let after = tile.frame.minY
+        XCTAssertLessThan(after, before - 50, "the drag scrolled the sheet (tile top \(before) to \(after))")
+    }
+
+    /// The same for a year's row under By year: a drag that starts on one scrolls, and neither opens the year nor
+    /// starts it (the screen tour's drag opened 2012 on iOS 18).
+    @MainActor
+    func testADragOnAYearRowScrollsAndOpensNothing() {
+        let app = openChooserAtLargestText()
+        let year = scrollToAYearRow(app)
+        assertScrolledAndPickedNothing(app)  // the quick flicks that brought the row up picked nothing either
+        XCTAssertNotNil(year, "a year's row is on screen with room to drag it up")
+        guard let year else { return }
+        let name = year.label
+        let before = year.frame.minY
+        fingerDrag(from: year)
+        assertScrolledAndPickedNothing(app)
+        let row = app.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
+        XCTAssertEqual(row.value as? String, "Months hidden", "the year stayed closed (\(name))")
+        let after = row.frame.minY
+        XCTAssertLessThan(after, before - 50, "the drag scrolled the sheet (row top \(before) to \(after))")
+        // A tap still opens the year, and its Start still starts it.
+        row.tap()
+        XCTAssertTrue(waitForValue(row, "Months shown"), "a tap opens the year")
+        let yearName = String(name.prefix(4))
+        app.buttons["Start \(yearName)"].tap()
+        XCTAssertTrue(SeededLaunch.any(app, AXID.chooserSheet).waitForNonExistence(timeout: 10), "Start closes the sheet")
+        XCTAssertTrue(waitForLabel(app.buttons[AXID.deckChooser], containing: yearName), "and starts \(yearName)")
+    }
+
+    @MainActor
+    private func waitForValue(_ element: XCUIElement, _ value: String, timeout: TimeInterval = 5) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists, element.value as? String == value { return true }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        return false
+    }
+
+    /// Scrolls the chooser in short flicks until a closed year's row sits where a 200 pt drag up keeps it on screen.
+    /// Flicks, not `swipeUp()`: at the largest text size one swipe can carry every row past that band.
+    @MainActor
+    private func scrollToAYearRow(_ app: XCUIApplication) -> XCUIElement? {
+        let screen = app.windows.firstMatch.frame
+        let band = (screen.minY + 300)...(screen.maxY - 80)
+        let rows = app.buttons.matching(NSPredicate(format: "value == %@", "Months hidden"))
+        for _ in 0..<20 {
+            if let row = rows.allElementsBoundByIndex.first(where: { band.contains($0.frame.midY) }) { return row }
+            let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+            start.press(forDuration: 0.01, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -120)), withVelocity: .fast,
+                        thenHoldForDuration: 0)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        return nil
+    }
+
+    /// Opens Choose what to look at from the Biggest first deck at the largest text size, where the sheet scrolls.
+    @MainActor
+    private func openChooserAtLargestText() -> XCUIApplication {
         let app = launch(extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         XCTAssertNotNil(waitForCard(app))
         let chooser = app.buttons[AXID.deckChooser]
         XCTAssertTrue(chooser.label.contains("Biggest first"), chooser.label)
         chooser.tap()
         XCTAssertTrue(SeededLaunch.any(app, AXID.chooserSheet).waitForExistence(timeout: 10))
-        let tile = SeededLaunch.any(app, AXID.chooserBiggestVideos)
-        XCTAssertTrue(tile.waitForExistence(timeout: 5) && tile.isHittable, "Biggest videos is on screen")
-        let before = tile.frame.minY
-        let start = tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        return app
+    }
+
+    /// 200 pt up from the middle of `element`, at a finger's pace, resting a moment before the finger lifts.
+    @MainActor
+    private func fingerDrag(from element: XCUIElement) {
+        let start = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -200)), withVelocity: .slow,
                     thenHoldForDuration: 0.1)
         Thread.sleep(forTimeInterval: 1)
-        XCTAssertTrue(SeededLaunch.any(app, AXID.chooserSheet).exists, "the sheet stays open")
-        XCTAssertLessThan(tile.frame.minY, before - 50, "the drag scrolled the sheet")
-        XCTAssertTrue(app.buttons[AXID.deckChooser].label.contains("Biggest first"), "and picked no deck")
+    }
+
+    /// After a drag in the chooser: the sheet is still open and the deck is still Biggest first. Checked in that order,
+    /// before anything in the sheet is read, and each message says which deck is in use now.
+    @MainActor
+    private func assertScrolledAndPickedNothing(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let open = SeededLaunch.any(app, AXID.chooserSheet).exists
+        let deck = app.buttons[AXID.deckChooser].label
+        XCTAssertTrue(open, "the sheet stays open (it closed; the deck is now \(deck))", file: file, line: line)
+        XCTAssertTrue(deck.contains("Biggest first"), "and no deck was picked (the deck is now \(deck))", file: file, line: line)
     }
 
     /// Even in a scrolling deck (the largest text sizes) the delete list is reached from the deck's own control, not

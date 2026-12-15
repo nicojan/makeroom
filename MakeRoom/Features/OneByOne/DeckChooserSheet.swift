@@ -87,6 +87,7 @@ struct DeckChooserSheet: View {
             .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
+        .cancelsWhenScrolled()
         .accessibilityIdentifier(AXID.chooserKept)
     }
 
@@ -148,6 +149,7 @@ struct DeckTiles: View {
             ForEach(shown) { tile in
                 Button { onPick(tile.deck) } label: { label(tile) }
                     .buttonStyle(.plain)
+                    .cancelsWhenScrolled()
                     .accessibilityAddTraits(tile.deck == current ? .isSelected : [])
                     .accessibilityIdentifier(tile.id)
             }
