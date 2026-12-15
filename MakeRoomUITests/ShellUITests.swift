@@ -179,6 +179,23 @@ final class ShellUITests: XCTestCase {
         XCTAssertEqual(kept.frame, first.1, "Things you kept held still")
     }
 
+    /// During the first scan the library keeps changing, and the year list is built again at every change. On a real
+    /// library a build can take longer than the gap between changes (here a 2 s build against an item every 1.5 s):
+    /// Skip favourites and Things you kept still show while the scan runs, not only after it.
+    @MainActor
+    func testTheChoosersRowsShowDuringTheFirstScan() {
+        let app = launch(extra: ["-uitest-paced-scan", "1.5", "-uitest-slow-periods", "2"])
+        let caption = SeededLaunch.any(app, AXID.deckPosition)
+        let marker = SeededLaunch.any(app, AXID.debugLibrary)
+        XCTAssertTrue(caption.waitForExistence(timeout: 15))
+        XCTAssertTrue(marker.label.hasSuffix("scanning"), "the scan is still running")
+        app.buttons[AXID.deckChooser].tap()
+        XCTAssertTrue(SeededLaunch.any(app, AXID.chooserSheet).waitForExistence(timeout: 10))
+        XCTAssertTrue(SeededLaunch.any(app, AXID.chooserSkipFavourites).waitForExistence(timeout: 5), "Skip favourites shows")
+        XCTAssertTrue(SeededLaunch.any(app, AXID.chooserKept).exists, "Things you kept shows")
+        XCTAssertTrue(marker.label.hasSuffix("scanning"), "while the scan still runs (\(marker.label))")
+    }
+
     /// A drag that starts on a tile scrolls Choose what to look at and picks nothing: at the largest text sizes the
     /// tiles fill the sheet, so almost every scroll starts on one. On iOS 18 a scroll inside a sheet does not cancel the
     /// touch on the button it started on, and the button fired when the finger lifted (Apple FB18927179); the buttons

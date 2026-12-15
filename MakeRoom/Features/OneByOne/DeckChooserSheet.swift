@@ -10,6 +10,11 @@ struct DeckChooserSheet: View {
     /// favourites and Things you kept come with the years, so the years arriving never push them down under a finger
     /// (Rulings 61, 62).
     @State private var years: [YearPeriod]?
+    /// Each build of the year list takes a number; a finished build shows unless a later one already has. During the
+    /// first scan the library changes faster than a build finishes, and every change restarts the task, so a build
+    /// thrown away on cancel left `years` nil, and Skip favourites and Things you kept missing, for the whole scan.
+    @State private var nextBuild = 0
+    @State private var shownBuild = -1
 
     var body: some View {
         NavigationStack {
@@ -108,6 +113,8 @@ struct DeckChooserSheet: View {
 
     /// Off the main actor: grouping 30,000 items by month is not work for the screen's own thread.
     private func loadPeriods() async {
+        let build = nextBuild
+        nextBuild += 1
         let items = app.items
         let decisions = app.decisions
         let role = app.settings.role
@@ -118,7 +125,8 @@ struct DeckChooserSheet: View {
         let built = await Task.detached(priority: .userInitiated) {
             DeckBuilder.periods(items: items, decisions: decisions, options: options, calendar: .current, role: role)
         }.value
-        guard !Task.isCancelled else { return }
+        guard build > shownBuild else { return }
+        shownBuild = build
         years = built
     }
 }
