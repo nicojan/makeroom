@@ -149,12 +149,12 @@ enum SeededLaunch {
     }
 
     /// A press of most of a second before a drag still fires a button in a sheet's scroll view on lift, on the iOS 18.6
-    /// and 27.2 Simulators alike: a known residual (`cancelsWhenScrolled()`). The drag tests leave out their
-    /// long-press variants while this is true; set it false to see whether a later iOS has stopped it.
+    /// and 27.2 Simulators alike: a known residual (`cancelsWhenScrolled()`). The tests of it skip while this is
+    /// true, so they show in the skip count; set it false to see whether a later iOS has stopped it.
     static let longPressThenDragFires = true
 
-    /// True for a press that the residual above makes fire.
-    static func skipsLongPress(_ press: TimeInterval) -> Bool { longPressThenDragFires && press > 0.5 }
+    /// The skip reason for the tests of that residual.
+    static let longPressResidual = "known residual: a press of most of a second, then a drag, still fires a sheet button (see cancelsWhenScrolled())"
 
     /// A drag of `dy` points (negative: up) from the middle of `element`, at a finger's pace, resting a moment before
     /// the finger lifts. `press` is how long the finger rests before it moves: 0.05 s for a plain drag, about a second

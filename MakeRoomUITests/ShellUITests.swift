@@ -241,10 +241,11 @@ final class ShellUITests: XCTestCase {
     }
 
     /// A press of most of a second, then a drag: how someone who stops to think scrolls. Started on a tile at the
-    /// largest text size, it scrolls and picks nothing (one forum report says the empty tap gesture missed this case).
+    /// largest text size, it should scroll and pick nothing. It still picks the tile on the iOS 18.6 and 27.2
+    /// Simulators (a known residual, see `cancelsWhenScrolled()`), so this skips while that holds.
     @MainActor
     func testALongPressThenDragOnATileScrollsAndPicksNothing() throws {
-        try XCTSkipIf(SeededLaunch.longPressThenDragFires, "known residual: see cancelsWhenScrolled()")
+        try XCTSkipIf(SeededLaunch.longPressThenDragFires, SeededLaunch.longPressResidual)
         let app = openChooserAtLargestText()
         let tile = SeededLaunch.any(app, AXID.chooserBiggestVideos)
         XCTAssertTrue(tile.waitForExistence(timeout: 5) && tile.isHittable, "Biggest videos is on screen")
@@ -256,13 +257,24 @@ final class ShellUITests: XCTestCase {
     }
 
     /// At the default size the usual gesture on this sheet is a pull down to close it, and it often starts on a tile.
-    /// Whether the sheet springs back or closes, and after a long press too, no deck is picked.
+    /// Whether the sheet springs back or closes, no deck is picked (the finger rests 0.05 s first).
     @MainActor
     func testPullingTheChooserDownFromATilePicksNothing() {
+        pullTheChooserDown([(150, 0.05), (450, 0.05)])
+    }
+
+    /// The same pulls after a 0.8 s rest: the known residual, so this skips while it holds.
+    @MainActor
+    func testALongPressThenPullFromATilePicksNothing() throws {
+        try XCTSkipIf(SeededLaunch.longPressThenDragFires, SeededLaunch.longPressResidual)
+        pullTheChooserDown([(150, 0.8), (450, 0.8)])
+    }
+
+    @MainActor
+    private func pullTheChooserDown(_ pulls: [(dy: CGFloat, press: TimeInterval)]) {
         let app = launch()
         XCTAssertNotNil(waitForCard(app))
-        let pulls: [(dy: CGFloat, press: TimeInterval)] = [(150, 0.05), (150, 0.8), (450, 0.05), (450, 0.8)]
-        for pull in pulls where !SeededLaunch.skipsLongPress(pull.press) {
+        for pull in pulls {
             let chooser = app.buttons[AXID.deckChooser]
             if !SeededLaunch.any(app, AXID.chooserSheet).exists {
                 chooser.tap()

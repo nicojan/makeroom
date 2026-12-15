@@ -15,13 +15,58 @@ final class SheetDragUITests: XCTestCase {
     // MARK: Your space
 
     /// Your space scrolls at the largest text size: a drag that starts on Settings scrolls it and opens nothing.
+    /// The finger rests 0.05 s first; a rest of most of a second is the known residual below.
     @MainActor
     func testADragOnSettingsInYourSpaceOpensNothing() {
+        dragOnSettings(presses: [0.05])
+    }
+
+    /// The role question's Yes and No save an answer that changes what counts and which library decks cover, with no
+    /// confirmation. A scroll that starts on either (after a 0.05 s rest) answers nothing; a tap still answers.
+    @MainActor
+    func testADragOnTheRoleQuestionAnswersNothing() {
+        dragOnTheRoleQuestion([("Yes", 0.05), ("No", 0.05)])
+    }
+
+    /// At the default size the person pulls Your space down to close it. A pull that starts on Yes or No (after a
+    /// 0.05 s rest), whether the sheet springs back or closes, answers nothing.
+    @MainActor
+    func testPullingYourSpaceDownFromTheRoleQuestionAnswersNothing() {
+        pullFromTheRoleQuestion([("Yes", 150, 0.05), ("No", 150, 0.05), ("No", 400, 0.05)])
+    }
+
+    // MARK: Known residual: a press of most of a second, then a drag
+
+    /// The same drags and pull after a 0.8 s rest. They still fire the button on lift, on the iOS 18.6 and 27.2
+    /// Simulators alike (see `cancelsWhenScrolled()`), so these skip while `SeededLaunch.longPressThenDragFires`;
+    /// they show in the skip count, and run as soon as the flag is turned off.
+    @MainActor
+    func testALongPressThenDragOnSettingsOpensNothing() throws {
+        try XCTSkipIf(SeededLaunch.longPressThenDragFires, SeededLaunch.longPressResidual)
+        dragOnSettings(presses: [0.8])
+    }
+
+    @MainActor
+    func testALongPressThenDragOnTheRoleQuestionAnswersNothing() throws {
+        try XCTSkipIf(SeededLaunch.longPressThenDragFires, SeededLaunch.longPressResidual)
+        dragOnTheRoleQuestion([("Yes", 0.8)])
+    }
+
+    @MainActor
+    func testALongPressThenPullFromTheRoleQuestionAnswersNothing() throws {
+        try XCTSkipIf(SeededLaunch.longPressThenDragFires, SeededLaunch.longPressResidual)
+        pullFromTheRoleQuestion([("Yes", 150, 0.8)])
+    }
+
+    // MARK: Your space helpers
+
+    @MainActor
+    private func dragOnSettings(presses: [TimeInterval]) {
         let app = SeededLaunch.launch(extraArguments: Self.largest, testCase: self).app
         SeededLaunch.openYourSpace(app)
         let settings = SeededLaunch.any(app, AXID.yourSpaceSettings)
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
-        for press in [0.05, 0.8] where !SeededLaunch.skipsLongPress(press) {
+        for press in presses {
             XCTAssertTrue(bringIntoDragBand(app, settings), "Settings sits where a drag up keeps it on screen")
             let before = settings.frame.minY
             SeededLaunch.fingerDrag(from: settings, press: press)
@@ -35,21 +80,19 @@ final class SheetDragUITests: XCTestCase {
         XCTAssertTrue(SeededLaunch.any(app, AXID.settingsScreen).waitForExistence(timeout: 10), "a tap still opens Settings")
     }
 
-    /// The role question's Yes and No save an answer that changes what counts and which library decks cover, with no
-    /// confirmation. A scroll that starts on either answers nothing; a tap still answers.
     @MainActor
-    func testADragOnTheRoleQuestionAnswersNothing() {
+    private func dragOnTheRoleQuestion(_ drags: [(answer: String, press: TimeInterval)]) {
         let app = SeededLaunch.launch(extraArguments: ["-uitest-shared-others", "3"] + Self.largest, testCase: self).app
         SeededLaunch.openYourSpace(app)
         let question = SeededLaunch.any(app, AXID.homeRoleQuestion)
         XCTAssertTrue(question.waitForExistence(timeout: 30), "the role question shows")
-        for (answer, press) in [("Yes", 0.05), ("No", 0.05), ("Yes", 0.8)] where !SeededLaunch.skipsLongPress(press) {
+        for (answer, press) in drags {
             let button = question.buttons[answer]
             XCTAssertTrue(bringIntoDragBand(app, button), "\(answer) sits where a drag up keeps it on screen")
             let before = button.frame.minY
             SeededLaunch.fingerDrag(from: button, press: press)
             XCTAssertTrue(SeededLaunch.any(app, AXID.yourSpaceSheet).exists, "Your space stays open")
-            XCTAssertTrue(question.exists, "a drag on \(answer) answered the role question")
+            XCTAssertTrue(question.exists, "a drag on \(answer) (press \(press) s) answered the role question")
             let after = button.frame.minY
             XCTAssertLessThan(after, before - 50, "the drag scrolled Your space (\(answer) top \(before) to \(after))")
         }
@@ -59,16 +102,11 @@ final class SheetDragUITests: XCTestCase {
         XCTAssertTrue(question.waitForNonExistence(timeout: 10), "a tap still answers")
     }
 
-    /// At the default size the person pulls Your space down to close it. A pull that starts on Yes or No, whether
-    /// the sheet springs back or closes, answers nothing. Also after a long press first.
     @MainActor
-    func testPullingYourSpaceDownFromTheRoleQuestionAnswersNothing() {
+    private func pullFromTheRoleQuestion(_ pulls: [(answer: String, dy: CGFloat, press: TimeInterval)]) {
         let app = SeededLaunch.launch(extraArguments: ["-uitest-shared-others", "3"], testCase: self).app
         let question = SeededLaunch.any(app, AXID.homeRoleQuestion)
-        let pulls: [(answer: String, dy: CGFloat, press: TimeInterval)] = [
-            ("Yes", 150, 0.05), ("No", 150, 0.05), ("Yes", 150, 0.8), ("No", 400, 0.05),
-        ]
-        for pull in pulls where !SeededLaunch.skipsLongPress(pull.press) {
+        for pull in pulls {
             if !SeededLaunch.any(app, AXID.yourSpaceSheet).exists { SeededLaunch.openYourSpace(app) }
             XCTAssertTrue(question.waitForExistence(timeout: 30), "the role question shows (before \(pull))")
             let button = question.buttons[pull.answer]
