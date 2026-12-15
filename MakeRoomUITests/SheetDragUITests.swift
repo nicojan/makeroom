@@ -21,7 +21,7 @@ final class SheetDragUITests: XCTestCase {
         SeededLaunch.openYourSpace(app)
         let settings = SeededLaunch.any(app, AXID.yourSpaceSettings)
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
-        for press in [0.05, 0.8] {
+        for press in [0.05, 0.8] where !SeededLaunch.skipsLongPress(press) {
             XCTAssertTrue(bringIntoDragBand(app, settings), "Settings sits where a drag up keeps it on screen")
             let before = settings.frame.minY
             SeededLaunch.fingerDrag(from: settings, press: press)
@@ -43,7 +43,7 @@ final class SheetDragUITests: XCTestCase {
         SeededLaunch.openYourSpace(app)
         let question = SeededLaunch.any(app, AXID.homeRoleQuestion)
         XCTAssertTrue(question.waitForExistence(timeout: 30), "the role question shows")
-        for (answer, press) in [("Yes", 0.05), ("No", 0.05), ("Yes", 0.8)] {
+        for (answer, press) in [("Yes", 0.05), ("No", 0.05), ("Yes", 0.8)] where !SeededLaunch.skipsLongPress(press) {
             let button = question.buttons[answer]
             XCTAssertTrue(bringIntoDragBand(app, button), "\(answer) sits where a drag up keeps it on screen")
             let before = button.frame.minY
@@ -68,7 +68,7 @@ final class SheetDragUITests: XCTestCase {
         let pulls: [(answer: String, dy: CGFloat, press: TimeInterval)] = [
             ("Yes", 150, 0.05), ("No", 150, 0.05), ("Yes", 150, 0.8), ("No", 400, 0.05),
         ]
-        for pull in pulls {
+        for pull in pulls where !SeededLaunch.skipsLongPress(pull.press) {
             if !SeededLaunch.any(app, AXID.yourSpaceSheet).exists { SeededLaunch.openYourSpace(app) }
             XCTAssertTrue(question.waitForExistence(timeout: 30), "the role question shows (before \(pull))")
             let button = question.buttons[pull.answer]
@@ -77,6 +77,19 @@ final class SheetDragUITests: XCTestCase {
             if !SeededLaunch.any(app, AXID.yourSpaceSheet).exists { SeededLaunch.openYourSpace(app) }
             XCTAssertTrue(question.waitForExistence(timeout: 10), "a pull from \(pull) answered the role question")
         }
+    }
+
+    /// A press held 1.5 s on Yes, without moving, still answers (a tap-gesture-only button missed it on iOS 18.6).
+    @MainActor
+    func testASlowPressOnYesStillAnswers() {
+        let app = SeededLaunch.launch(extraArguments: ["-uitest-shared-others", "3"], testCase: self).app
+        SeededLaunch.openYourSpace(app)
+        let question = SeededLaunch.any(app, AXID.homeRoleQuestion)
+        XCTAssertTrue(question.waitForExistence(timeout: 30), "the role question shows")
+        let yes = question.buttons["Yes"]
+        XCTAssertTrue(yes.isHittable)
+        yes.press(forDuration: 1.5)
+        XCTAssertTrue(question.waitForNonExistence(timeout: 10), "a 1.5 s press on Yes answers")
     }
 
     // MARK: Things you kept

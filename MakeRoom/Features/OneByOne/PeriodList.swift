@@ -35,7 +35,7 @@ struct PeriodList: View {
     private func yearRow(_ year: YearPeriod) -> some View {
         let isOpen = open.contains(year.key.year)
         return rowLayout {
-            SheetButton {
+            Button {
                 withAnimation(.snappy) { if isOpen { open.remove(year.key.year) } else { open.insert(year.key.year) } }
             } label: {
                 HStack(spacing: 8) {
@@ -52,6 +52,7 @@ struct PeriodList: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .cancelsWhenScrolled()
             // Open or closed is said as the value, so it is heard even with hints turned off.
             .accessibilityValue(isOpen ? Text("Months shown") : Text("Months hidden"))
             .accessibilityHint(isOpen ? Text("Hides the months") : Text("Shows the months"))
@@ -99,10 +100,11 @@ struct PeriodList: View {
 
     /// `id` is on the Start button itself, so a test can start that period's deck.
     private func startButton(_ key: PeriodKey, id: String) -> some View {
-        SheetButton { onStart(key) } label: {
+        Button { onStart(key) } label: {
             Text("Start").font(.body.weight(.semibold)).frame(minWidth: 64, minHeight: 44)
         }
         .buttonStyle(.borderless)
+        .cancelsWhenScrolled()
         .accessibilityLabel("Start \(PeriodText.title(key))")
         .accessibilityIdentifier(id)
     }

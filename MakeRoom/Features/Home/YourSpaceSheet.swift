@@ -67,7 +67,7 @@ struct YourSpaceSheet: View {
     }
 
     /// Things you kept (opens inside this sheet) and Settings (its own sheet, with its own Close). Neither acts on a
-    /// scroll that starts on it (an iOS 18 sheet bug: `SheetButton`, and `cancelsWhenScrolled()` for the link), nor do
+    /// scroll that starts on it (an iOS 18 sheet bug: `cancelsWhenScrolled()`), nor do
     /// the role question's answers and the Recently Deleted row's buttons.
     private var rows: some View {
         VStack(spacing: 0) {
@@ -78,10 +78,11 @@ struct YourSpaceSheet: View {
             .cancelsWhenScrolled()
             .accessibilityIdentifier(AXID.yourSpaceKept)
             Divider().padding(.leading, 52)
-            SheetButton { showingSettings = true } label: {
+            Button { showingSettings = true } label: {
                 rowLabel("Settings", systemImage: "gearshape", detail: nil)
             }
             .buttonStyle(.plain)
+            .cancelsWhenScrolled()
             .accessibilityIdentifier(AXID.yourSpaceSettings)
         }
         .padding(.vertical, 4)

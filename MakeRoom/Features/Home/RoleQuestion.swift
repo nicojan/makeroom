@@ -29,9 +29,10 @@ struct RoleQuestion: View {
 
     private func answer(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         // Your space is a sheet: on iOS 18 a scroll or a pull that started here answered the question.
-        SheetButton(action: action) {
+        Button(action: action) {
             Text(title).font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(.bordered)
+        .cancelsWhenScrolled()
     }
 }

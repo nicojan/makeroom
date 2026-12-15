@@ -157,8 +157,9 @@ struct DeckTiles: View {
     var body: some View {
         VStack(spacing: 12) {
             ForEach(shown) { tile in
-                SheetButton { onPick(tile.deck) } label: { label(tile) }
+                Button { onPick(tile.deck) } label: { label(tile) }
                     .buttonStyle(.plain)
+                    .cancelsWhenScrolled()
                     .accessibilityAddTraits(tile.deck == current ? .isSelected : [])
                     .accessibilityIdentifier(tile.id)
             }
