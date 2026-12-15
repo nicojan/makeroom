@@ -367,6 +367,9 @@ struct MainDeckScreen: View {
                     if deck.phase == .failed { failedNote }
                     VStack(spacing: 12) {
                         decisionButtons(deck, card)
+                        // Straight under Delete and Keep, so the way to the delete list is in view wherever they are,
+                        // not under Skip and See it bigger at the foot of a page that jumps to the top at each card.
+                        deleteControl()
                         // One line with the icon, then without it, then wrapped: a label that never wraps made the whole
                         // deck wider than the screen at the largest text sizes, cutting off Close, Undo and the note
                         // (Ruling 64).
@@ -380,7 +383,6 @@ struct MainDeckScreen: View {
                             biggerButton(card, icon: false)
                             biggerButton(card, icon: false, wraps: true)
                         }
-                        deleteControl()
                     }
                 }
             }

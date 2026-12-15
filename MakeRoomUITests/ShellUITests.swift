@@ -313,7 +313,8 @@ final class ShellUITests: XCTestCase {
     }
 
     /// Even in a scrolling deck (the largest text sizes) the delete list is reached from the deck's own control, not
-    /// from a bar.
+    /// from a bar, and the control is in reach wherever Delete is: straight under Delete and Keep, above Skip. Under
+    /// Skip and See it bigger it sat at the foot of a page that jumps back to the picture at every card.
     @MainActor
     func testCheckAndDeleteShowsInAScrollingDeckAndNoBarDoes() {
         let app = launch(extra: ["-uitest-add-largest", "1", "-UIPreferredContentSizeCategoryName",
@@ -324,6 +325,24 @@ final class ShellUITests: XCTestCase {
         XCTAssertTrue(control.label.hasPrefix("Check and delete · 1 item · "), control.label)
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: AXID.deleteBar).firstMatch.exists,
                        "the deck shows no delete bar")
+        // Scroll, in short drags in the margin beside the card, until Delete sits in the upper two thirds of the
+        // screen, where a person looking at it is.
+        let delete = app.buttons[AXID.deckDelete]
+        let keep = app.buttons[AXID.deckKeep]
+        let screen = app.windows.firstMatch.frame
+        for _ in 0..<12 where !(delete.isHittable && delete.frame.maxY <= screen.minY + screen.height * 2 / 3) {
+            let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.7))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -150)), withVelocity: .slow,
+                        thenHoldForDuration: 0.1)
+            Thread.sleep(forTimeInterval: 0.8)
+        }
+        XCTAssertTrue(delete.isHittable && delete.frame.maxY <= screen.minY + screen.height * 2 / 3,
+                      "Delete is in view (\(delete.frame))")
+        XCTAssertTrue(control.isHittable, "Check and delete is in reach with Delete (\(control.frame), Delete \(delete.frame))")
+        XCTAssertLessThanOrEqual(control.frame.maxY, screen.maxY, "and wholly on screen")
+        let skip = app.buttons[AXID.deckSkip]
+        XCTAssertGreaterThan(control.frame.minY, max(delete.frame.maxY, keep.frame.maxY), "under Delete and Keep")
+        XCTAssertLessThan(control.frame.maxY, skip.frame.minY, "above Skip")
     }
 
     /// While the first scan runs the caption says so, and when it ends the count takes its place without moving the
