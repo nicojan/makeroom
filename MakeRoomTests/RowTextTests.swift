@@ -20,7 +20,10 @@ final class RowTextTests: XCTestCase {
     func test_libraryDefaultFollowsRole() {
         XCTAssertEqual(BiggestDefaults.library(role: .participant, hasSharedLibrary: true, preference: nil), .personal)
         XCTAssertEqual(BiggestDefaults.library(role: .organizer, hasSharedLibrary: true, preference: nil), .all)
-        XCTAssertEqual(BiggestDefaults.library(role: nil, hasSharedLibrary: true, preference: nil), .all)
+        XCTAssertEqual(BiggestDefaults.library(role: nil, hasSharedLibrary: true, preference: nil), .personal,
+                       "unanswered: only the person's own, as on the first run")
+        XCTAssertEqual(BiggestDefaults.library(role: nil, hasSharedLibrary: true, preference: .all), .all, "Show first wins")
+        XCTAssertEqual(BiggestDefaults.library(role: nil, hasSharedLibrary: false, preference: nil), .all)
         XCTAssertEqual(BiggestDefaults.library(role: .participant, hasSharedLibrary: false, preference: nil), .all)
         XCTAssertEqual(BiggestDefaults.library(role: .organizer, hasSharedLibrary: true, preference: .shared), .shared)
     }

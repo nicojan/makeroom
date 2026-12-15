@@ -19,13 +19,14 @@ extension DeckLaunch {
         return DeckLaunch(kind: kind, options: options)
     }
 
-    /// The first run's Biggest first deck. Until the person has said whether they run the Shared Library, it holds
-    /// only their own library: for someone who joined another person's Shared Library, those items do not use their
-    /// iCloud, and every Delete on them would need the shared warning.
+    /// The first run's Biggest first deck, by the same rule as every deck (`BiggestDefaults`): until the person has
+    /// said whether they run the Shared Library, it holds only their own library. Whether there is a Shared Library is
+    /// not known yet, so it counts as one.
     static func firstRun(_ kind: DeckKind, settings: AppSettings) -> DeckLaunch {
         var options = DeckOptions()
         options.skipFavourites = settings.skipFavouritesInDecks
-        options.library = settings.role == .organizer ? .all : .personal
+        options.library = BiggestDefaults.library(
+            role: settings.role, hasSharedLibrary: true, preference: settings.defaultLibrary)
         return DeckLaunch(kind: kind, options: options)
     }
 }

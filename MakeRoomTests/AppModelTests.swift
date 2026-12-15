@@ -171,11 +171,11 @@ private struct FakeDeleter: AssetDeleting {
     }
 }
 
-private func item(_ id: String, bytes: Int64) -> LibraryItem {
+private func item(_ id: String, bytes: Int64, scope: LibraryScope = .personal) -> LibraryItem {
     LibraryItem(id: id, memberIDs: [id], kind: .photo, traits: [], isFavorite: false, hasEdits: false,
                 isHidden: false, created: Date(timeIntervalSince1970: 1000), duration: 0, pixelWidth: 4,
                 pixelHeight: 3, primaryBytes: bytes, allResourcesBytes: bytes, sizeKnown: true,
-                scope: .personal, isLocal: true)
+                scope: scope, isLocal: true)
 }
 
 @MainActor
@@ -738,6 +738,100 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(empty.currentSavedDeck, .biggestFirst, "a period with nothing left falls back to Biggest first")
         XCTAssertEqual(empty.currentDeck.kind, .biggestFirst)
         XCTAssertEqual(empty.settings.lastDeck, .period(PeriodKey(year: year + 30, month: nil)), "the choice itself stays")
+    }
+
+    /// Re-picking the deck in use only closes the sheet once the deck was built from the whole library; a deck started
+    /// during the first scan starts over from everything found.
+    func test_theDeckInUseIsTheSameChoiceBuiltFromTheWholeLibrary() async {
+        let fresh = makeModel(FakeLibrary(items))
+        XCTAssertFalse(fresh.isDeckInUse(.biggestFirst), "no deck yet")
+        let model = makeModel(FakeLibrary(items, cache: items))
+        await model.start()
+        model.chooseDeck(.surprise)
+        XCTAssertTrue(model.isDeckInUse(.surprise))
+        XCTAssertFalse(model.isDeckInUse(.biggestFirst))
+        XCTAssertFalse(model.isDeckInUse(.biggestVideos))
+    }
+
+    /// Final review Important 4: every saved deck with nothing left falls back, not only a period. The library holds
+    /// photos only, so Biggest videos has nothing to show.
+    func test_aSavedBiggestVideosWithNoVideosFallsBackToBiggestFirst() async {
+        let model = makeModel(FakeLibrary(items, cache: items))
+        await model.start()
+        model.chooseDeck(.biggestVideos)
+        await model.flush()
+        let reopened = makeModel(FakeLibrary(items, cache: items))
+        await reopened.start()
+        XCTAssertEqual(reopened.currentSavedDeck, .biggestFirst, "no videos left: Biggest first")
+        XCTAssertEqual(reopened.currentDeck.kind, .biggestFirst)
+        XCTAssertFalse(reopened.currentDeck.options.videosOnly)
+        XCTAssertEqual(reopened.settings.lastDeck, .biggestVideos, "the choice itself stays")
+    }
+
+    /// The same for Surprise me once everything is decided.
+    func test_aSavedSurpriseWithEverythingDecidedFallsBackToBiggestFirst() async {
+        let model = makeModel(FakeLibrary(items, cache: items))
+        await model.start()
+        model.chooseDeck(.surprise)
+        model.keep(items.map(\.id))
+        await model.flush()
+        let reopened = makeModel(FakeLibrary(items, cache: items))
+        await reopened.start()
+        XCTAssertEqual(reopened.currentSavedDeck, .biggestFirst)
+        XCTAssertEqual(reopened.settings.lastDeck, .surprise)
+    }
+
+    /// Final review Important 5: Skip favourites, the role answer and Show first restart the deck on screen through
+    /// one path, wherever they are changed (Settings writes through `update`, as the role question does).
+    func test_deckDefiningSettingsRestartTheDeckFromAnywhere() async {
+        let shared = items + [item("S", bytes: 900, scope: .sharedOthers)]
+        let model = makeModel(FakeLibrary(shared, cache: shared))
+        await model.start()
+        model.chooseDeck(.biggestVideos)
+        var id = model.currentDeck.id
+
+        model.update { var copy = $0; copy.skipFavouritesInDecks = false; return copy }
+        XCTAssertNotEqual(model.currentDeck.id, id, "Skip favourites restarts the deck")
+        XCTAssertFalse(model.currentDeck.options.skipFavourites)
+        XCTAssertTrue(model.currentDeck.options.videosOnly, "the same deck")
+        XCTAssertEqual(model.currentSavedDeck, .biggestVideos)
+        id = model.currentDeck.id
+
+        model.update { var copy = $0; copy.role = .organizer; return copy }
+        XCTAssertNotEqual(model.currentDeck.id, id, "the role answer restarts it")
+        XCTAssertEqual(model.currentDeck.options.library, .all)
+        id = model.currentDeck.id
+
+        model.update { var copy = $0; copy.defaultLibrary = .shared; return copy }
+        XCTAssertNotEqual(model.currentDeck.id, id, "Show first restarts it")
+        XCTAssertEqual(model.currentDeck.options.library, .shared)
+        id = model.currentDeck.id
+
+        model.update { var copy = $0; copy.planBytes = 50_000_000_000; return copy }
+        model.update { var copy = $0; copy.autoplayOnCellular.toggle(); return copy }
+        XCTAssertEqual(model.currentDeck.id, id, "other settings leave the deck alone")
+        model.update { var copy = $0; copy.role = .participant; return copy }
+        XCTAssertEqual(model.currentDeck.id, id, "a change that leaves the deck's options as they are restarts nothing")
+    }
+
+    /// Final review Important 6: until the role question is answered every deck holds only the person's own library,
+    /// not just the first run's; Your space still counts the Shared Library.
+    func test_anUnansweredRoleKeepsEveryDeckToTheOwnLibrary() async {
+        let shared = items + [item("S", bytes: 900, scope: .sharedOthers)]
+        let model = makeModel(FakeLibrary(shared, cache: shared))
+        await model.start()
+        XCTAssertNil(model.settings.role)
+        XCTAssertTrue(model.summary.hasSharedLibrary)
+        XCTAssertEqual(model.currentDeck.options.library, .personal, "at launch")
+        for saved in [SavedDeck.biggestFirst, .biggestVideos, .surprise] {
+            model.chooseDeck(saved)
+            XCTAssertEqual(model.currentDeck.options.library, .personal, "\(saved)")
+        }
+        model.setSkipFavourites(false)
+        XCTAssertEqual(model.currentDeck.options.library, .personal, "after the chooser's Skip favourites")
+        XCTAssertEqual(model.summary.sharedOthers.bytes, 900, "Your space still counts other people's shared items")
+        model.update { var copy = $0; copy.role = .organizer; return copy }
+        XCTAssertEqual(model.currentDeck.options.library, .all, "once answered Yes, everything")
     }
 
     /// With no saved scan the library is not known yet: Biggest first, the one deck that fills as the scan runs.

@@ -1,7 +1,8 @@
 import XCTest
 
 /// The Shared Library warning, with the three largest items made to look like someone else's
-/// (`-uitest-shared-others 3`). Biggest first puts them on the first three cards.
+/// (`-uitest-shared-others 3`). Once the person says they set up the Shared Library, Biggest first puts them on the
+/// first three cards; until they answer, decks hold only their own library.
 final class SharedWarningUITests: XCTestCase {
     override func setUpWithError() throws { try SimulatorOnly.require() }
     override func setUp() { continueAfterFailure = false }
@@ -9,9 +10,41 @@ final class SharedWarningUITests: XCTestCase {
     @MainActor
     private func openDeck(extra: [String] = []) -> XCUIApplication {
         let app = SeededLaunch.launch(extraArguments: ["-uitest-shared-others", "3"] + extra, testCase: self).app
+        answerTheRoleQuestionYes(app)
         SeededLaunch.openDeck(app)
         waitForCard(app)
         return app
+    }
+
+    /// Yes to "Did you set up this Shared Library?" in Your space, so decks cover the Shared Library too.
+    @MainActor
+    private func answerTheRoleQuestionYes(_ app: XCUIApplication) {
+        SeededLaunch.openYourSpace(app)
+        let question = SeededLaunch.any(app, AXID.homeRoleQuestion)
+        XCTAssertTrue(question.waitForExistence(timeout: 30), "the role question shows")
+        question.buttons["Yes"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 10), "the role is answered")
+        app.buttons[AXID.yourSpaceClose].tap()
+        XCTAssertTrue(SeededLaunch.any(app, AXID.yourSpaceSheet).waitForNonExistence(timeout: 10))
+    }
+
+    /// Until the role question is answered, a deck leads with the person's own items, not other people's shared ones
+    /// (final review Important 6), and Delete raises no warning.
+    @MainActor
+    func testUnansweredDecksLeaveOtherPeoplesSharedItemsOut() {
+        let app = SeededLaunch.launch(extraArguments: ["-uitest-shared-others", "3"], testCase: self).app
+        SeededLaunch.openDeck(app)
+        waitForCard(app)
+        let total = SeededLaunch.position(SeededLaunch.any(app, AXID.deckPosition).label)?.count
+        SeededLaunch.deckDelete(app)
+        XCTAssertFalse(warning(app).waitForExistence(timeout: 3), "no shared card, so no warning")
+        answerTheRoleQuestionYes(app)
+        waitForCard(app)
+        let after = SeededLaunch.position(SeededLaunch.any(app, AXID.deckPosition).label)?.count
+        // Three shared items join the deck; the one own item now on the list leaves it.
+        XCTAssertGreaterThan(after ?? 0, total ?? .max, "answering Yes restarts the deck with the shared items in it")
+        SeededLaunch.deckDelete(app)
+        XCTAssertTrue(warning(app).waitForExistence(timeout: 5), "now the first card is someone else's")
     }
 
     @MainActor

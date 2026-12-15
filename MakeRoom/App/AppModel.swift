@@ -458,12 +458,23 @@ final class AppModel {
         return milestone
     }
 
-    /// Skip favourites, from Choose what to look at: saved as the setting, and the deck on screen starts again
-    /// with it so the switch does what it says straight away.
+    /// Skip favourites, from Choose what to look at: saved as the setting; `update` starts the deck on screen again
+    /// with it, so the switch does what it says straight away.
     func setSkipFavourites(_ skip: Bool) {
         guard skip != settings.skipFavouritesInDecks else { return }
         update { var copy = $0; copy.skipFavouritesInDecks = skip; return copy }
-        if currentDeck.options.skipFavourites != skip { currentDeck = launch(for: currentSavedDeck) }
+    }
+
+    /// After a change to a setting that defines decks (Skip favourites, the role answer, Show first), from wherever it
+    /// was made: the deck on screen starts again with the new options when they differ from its own. One path, so
+    /// Settings, the role question and the chooser's switch all reach the deck on screen.
+    private func restartDeckIfItsSettingsChanged(from before: AppSettings) {
+        guard deckReady,
+              before.skipFavouritesInDecks != settings.skipFavouritesInDecks || before.role != settings.role
+                || before.defaultLibrary != settings.defaultLibrary else { return }
+        if deckOptions(videosOnly: currentSavedDeck.videosOnly) != currentDeck.options {
+            currentDeck = launch(for: currentSavedDeck)
+        }
     }
 
     /// "Include favourites" on a deck left with only favourites: the same deck again, favourites in, this time
@@ -474,8 +485,8 @@ final class AppModel {
         currentDeck = DeckLaunch(kind: currentDeck.kind, options: options)
     }
 
-    /// The options every deck from the chooser starts with: Videos only for Biggest videos, Skip favourites as the
-    /// setting says, and the library the person's storage counts.
+    /// The options every deck starts with: Videos only for Biggest videos, Skip favourites as the setting says, and
+    /// the library `BiggestDefaults` picks (only the person's own until they say they set up the Shared Library).
     func deckOptions(videosOnly: Bool = false) -> DeckOptions {
         var options = DeckOptions()
         options.videosOnly = videosOnly
@@ -491,8 +502,9 @@ final class AppModel {
     }
 
     /// At launch: the deck the person last chose (Biggest first the very first time). Until the library is known
-    /// (no saved scan yet), Biggest first, the one deck that fills as the scan finds items; a period with nothing
-    /// left to look at falls back to Biggest first too. The saved choice itself is left as it is.
+    /// (no saved scan yet), Biggest first, the one deck that fills as the scan finds items; a saved deck with nothing
+    /// left to look at (a period fully decided, no videos left) falls back to Biggest first too. The saved choice
+    /// itself is left as it is.
     private func openSavedDeck() async {
         guard !deckReady else { return }
         let saved = settings.lastDeck ?? .firstLaunch
@@ -508,12 +520,11 @@ final class AppModel {
         deckReady = true
     }
 
-    /// Whether a period deck would show anything, worked out off the main actor. Other decks always open: their
-    /// empty screen says what is going on.
+    /// Whether a saved deck would show anything, worked out off the main actor: a period fully decided, Biggest videos
+    /// with no video left, any deck with nothing left to look at.
     private func hasCards(_ saved: SavedDeck) async -> Bool {
-        guard case .period = saved else { return true }
         let (items, decisions, role) = (items, decisions, settings.role)
-        let options = deckOptions()
+        let options = deckOptions(videosOnly: saved.videosOnly)
         let kind = saved.kind(seed: 0)
         return await Task.detached(priority: .userInitiated) {
             !DeckBuilder.cards(kind, options: options, items: items, decisions: decisions, calendar: .current,
@@ -609,6 +620,7 @@ final class AppModel {
         // Only a change of role alters what counts; the other settings never touch the summary.
         if settings.role != before.role { summary = Counting.summarize(items, role: settings.role) }
         scheduleSave()
+        restartDeckIfItsSettingsChanged(from: before)
     }
 
     /// Shows the Undo toast for any reversible action (saving a shortcut, hiding, and so on). The toast stays

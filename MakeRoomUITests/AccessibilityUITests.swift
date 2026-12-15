@@ -159,6 +159,32 @@ final class AccessibilityUITests: XCTestCase {
         }
     }
 
+    /// Yes to the role question in Your space, so decks cover the Shared Library: until it is answered they hold only
+    /// the person's own library (final review Important 6), and the shared warning would never come. Its three answers
+    /// are checked for reach at this size first.
+    @MainActor
+    private func answerTheRoleQuestionYes(_ lang: Lang, app: XCUIApplication) {
+        let menu = app.buttons[AXID.deckMenu].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 30))
+        menu.tap()
+        XCTAssertTrue(app.descendants(matching: .any)[AXID.yourSpaceSheet].waitForExistence(timeout: 10))
+        let question = app.descendants(matching: .any)[AXID.homeRoleQuestion]
+        XCTAssertTrue(question.waitForExistence(timeout: 20), "the role question (\(lang.rawValue))")
+        let answers = question.buttons.allElementsBoundByIndex
+        XCTAssertEqual(answers.count, 3, "Yes, No and Not sure (\(lang.rawValue))")
+        for answer in answers {
+            reveal(answer, in: app)
+            XCTAssertTrue(answer.isHittable, "role question (\(lang.rawValue)): \(answer.label) is not tappable")
+            XCTAssertGreaterThanOrEqual(SeededLaunch.drawnHeight(answer), 44, "role question (\(lang.rawValue)): \(answer.label) under 44 pt")
+        }
+        let yes = question.buttons.element(boundBy: 0)
+        reveal(yes, in: app)
+        yes.tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 10), "Yes answered the role question (\(lang.rawValue))")
+        app.buttons[AXID.yourSpaceClose].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)[AXID.yourSpaceSheet].waitForNonExistence(timeout: 10))
+    }
+
     /// The Shared Library warning (the three largest items look like someone else's: the two on the list, and the deck's first card): its three buttons stay
     /// reachable at the largest text size. Answering Keep closes it and changes nothing.
     @MainActor
@@ -192,6 +218,7 @@ final class AccessibilityUITests: XCTestCase {
     func testAccessibilityXXXLButtonsHittable() {
         for lang in Lang.allCases {
             let app = launch(lang, extra: ["-uitest-shared-others", "3"])
+            answerTheRoleQuestionYes(lang, app: app)
             visitScreens(lang, app: app, checkButtons: true)
             app.terminate()
         }
