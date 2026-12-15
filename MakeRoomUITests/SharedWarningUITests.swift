@@ -115,6 +115,24 @@ final class SharedWarningUITests: XCTestCase {
         XCTAssertFalse(warning(app).waitForExistence(timeout: 2), "the rest of this deck is silent")
     }
 
+    /// The warning is a sheet: a press of most of a second on Don't ask again, then a drag up or a pull down,
+    /// answers nothing (nothing is added and the next shared card still asks).
+    @MainActor
+    func testALongPressThenDragOnDontAskAgainAnswersNothing() {
+        let app = openDeck()
+        for dy: CGFloat in [-200, 150] {
+            if !warning(app).exists { SeededLaunch.deckDelete(app) }
+            XCTAssertTrue(warning(app).waitForExistence(timeout: 5), "the warning shows (before the drag \(dy))")
+            let dontAsk = SeededLaunch.button(app, AXID.deckWarningDontAsk)
+            XCTAssertTrue(dontAsk.waitForExistence(timeout: 5))
+            SeededLaunch.fingerDrag(from: dontAsk, dy: dy, press: 0.8)
+            XCTAssertNil(listCount(app), "a drag \(dy) from Don't ask again added the card")
+            XCTAssertEqual(position(app), 1, "and moved on")
+        }
+        if !warning(app).exists { SeededLaunch.deckDelete(app) }
+        XCTAssertTrue(warning(app).waitForExistence(timeout: 5), "the same shared card still asks")
+    }
+
     @MainActor
     func testKeepAnswerKeepsTheSharedCard() {
         let app = openDeck()

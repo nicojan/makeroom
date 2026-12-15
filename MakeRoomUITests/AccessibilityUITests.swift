@@ -172,26 +172,37 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(question.waitForExistence(timeout: 20), "the role question (\(lang.rawValue))")
         let answers = question.buttons.allElementsBoundByIndex
         XCTAssertEqual(answers.count, 3, "Yes, No and Not sure (\(lang.rawValue))")
+        // The delete list bar floats over the foot of Your space, and a button under it still counts as hittable: each
+        // answer is brought up clear of the bar and checked against the bar's top, not only for hittable.
+        let bar = app.buttons["deleteBar.open"].firstMatch
         for answer in answers {
             reveal(answer, in: app)
+            bringClear(of: bar, answer, app: app)
             XCTAssertTrue(answer.isHittable, "role question (\(lang.rawValue)): \(answer.label) is not tappable")
+            if bar.exists {
+                XCTAssertLessThanOrEqual(answer.frame.maxY, bar.frame.minY,
+                                         "role question (\(lang.rawValue)): \(answer.label) sits under the delete list bar")
+            }
             XCTAssertGreaterThanOrEqual(SeededLaunch.drawnHeight(answer), 44, "role question (\(lang.rawValue)): \(answer.label) under 44 pt")
         }
         let yes = question.buttons.element(boundBy: 0)
         reveal(yes, in: app)
-        // The delete list bar floats over the foot of Your space, and a button under it still counts as hittable: in
-        // zh-Hant the short answers sit side by side and Yes landed under the bar. Bring it up clear of the bar.
-        let bar = app.buttons["deleteBar.open"].firstMatch
-        for _ in 0..<8 where bar.exists && yes.frame.maxY > bar.frame.minY - 80 {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.35)),
-                       withVelocity: .slow, thenHoldForDuration: 0.1)
-        }
+        bringClear(of: bar, yes, app: app)
         Thread.sleep(forTimeInterval: 1)  // a tap on a page still gliding only stops it
         yes.tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 10), "Yes answered the role question (\(lang.rawValue))")
         app.buttons[AXID.yourSpaceClose].firstMatch.tap()
         XCTAssertTrue(app.descendants(matching: .any)[AXID.yourSpaceSheet].waitForNonExistence(timeout: 10))
+    }
+
+    /// Slow drags from the left margin until `element` sits at least 80 pt above the delete list bar.
+    @MainActor
+    private func bringClear(of bar: XCUIElement, _ element: XCUIElement, app: XCUIApplication) {
+        for _ in 0..<8 where bar.exists && element.frame.maxY > bar.frame.minY - 80 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.35)),
+                       withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
     }
 
     /// The Shared Library warning (the three largest items look like someone else's: the two on the list, and the deck's first card): its three buttons stay
