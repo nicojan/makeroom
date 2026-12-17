@@ -253,6 +253,8 @@ actor LibraryScanner {
             out.yield(.accessDenied)
             return
         }
+        // Before the fetch: from here on the app must remember what leaves the library, as the fetch may still hold it.
+        out.yield(.fullScanBegan)
         loaded = true
         var clock = ScanClock()
         let token = Self.encode(PHPhotoLibrary.shared().currentChangeToken)
@@ -270,7 +272,6 @@ actor LibraryScanner {
         clock.mark("order")
         // A real answer from Photos ends any run of empty ones now, even if this scan is cancelled before it applies.
         if !ordered.isEmpty { noteFetchFoundItems() }
-        out.yield(.fullScanBegan)
         out.yield(.started(total: ordered.count))
 
         var fresh: [String: LibraryItem] = [:]
@@ -356,6 +357,22 @@ actor LibraryScanner {
         var deleted = Set<String>()
     }
 
+    /// The cached items a set of changes is about, and the ids to fetch again for them. Deleted ids are fetched too:
+    /// one that was recovered since is reported as both, and only the fetch can tell whether it is there now.
+    nonisolated static func reconcileSeeds(
+        touched: Set<String>, deleted: Set<String>, cached: [LibraryItem]
+    ) -> (affected: [LibraryItem], seeds: [String]) {
+        let changed = touched.union(deleted)
+        let affected = cached.filter { !changed.isDisjoint(with: $0.memberIDs) }
+        return (affected, Array(changed.union(affected.flatMap(\.memberIDs))))
+    }
+
+    /// The affected items the fetch did not find again: really gone.
+    nonisolated static func removedIDs(affected: [LibraryItem], built: [LibraryItem]) -> [String] {
+        let builtIDs = Set(built.map(\.id))
+        return affected.map(\.id).filter { !builtIDs.contains($0) }.sorted()
+    }
+
     private func runReconcile(_ out: AsyncStream<ScanEvent>.Continuation) async {
         guard AssetMapper.hasFullAccess(authorization()) else {
             out.yield(.accessDenied)
@@ -370,16 +387,13 @@ actor LibraryScanner {
             await runFullScan(out)
             return
         }
-        let changed = changes.touched.union(changes.deleted)
-        let affected = items.values.filter { !changed.isDisjoint(with: $0.memberIDs) }
-        let survivors = affected.flatMap(\.memberIDs).filter { !changes.deleted.contains($0) }
-        let seeds = Array(changes.touched.subtracting(changes.deleted).union(survivors))
+        let (affected, seeds) = Self.reconcileSeeds(
+            touched: changes.touched, deleted: changes.deleted, cached: Array(items.values))
         out.yield(.started(total: seeds.count))
 
         let knownPersonal = Set(items.values.filter { $0.scope == .personal }.map(\.id))
         let (built, trusted) = rebuild(seeds: seeds, knownPersonal: knownPersonal)
-        let builtIDs = Set(built.map(\.id))
-        let removed = affected.map(\.id).filter { !builtIDs.contains($0) }.sorted()
+        let removed = Self.removedIDs(affected: affected, built: built)
         await applyReconcile(built: built, removed: removed, newToken: newToken, observedContributorsTrusted: trusted)
         for start in stride(from: 0, to: built.count, by: Self.batchSize) {
             out.yield(.batch(Array(built[start..<min(start + Self.batchSize, built.count)])))

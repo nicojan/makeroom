@@ -754,4 +754,68 @@ final class DeleteFlowTests: XCTestCase {
         await waitUntil { app.item(id: "A") != nil }
         XCTAssertNotNil(app.item(id: "A"), "recovered in Photos, so the next reconcile brings it back")
     }
+
+    // MARK: Each request is recorded before the next is sent
+
+    private func stalledOnTheSecondRequest(_ app: AppModel) async -> (flow: DeleteFlow, move: Task<Void, Never>) {
+        app.addToList(["A", "B"])
+        let flow = makeFlow(app, maxPerRequest: 1, stallAfter: .milliseconds(50))
+        await flow.begin()
+        let move = Task { await flow.confirmMove() }
+        await waitForCalls(2)
+        await waitUntil { flow.phase == .stalled }
+        return (flow, move)
+    }
+
+    private func waitForCalls(_ count: Int) async {
+        for _ in 0..<200 {
+            if await library.calls.count >= count { return }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        XCTFail("request \(count) was never sent")
+    }
+
+    /// The stalled screen says to close Make Room, so what request 1 moved must already be on disk.
+    func test_whatTheFirstRequestMovedIsSavedWhileTheSecondWaits() async throws {
+        let app = await makeApp(four, script: [.ok, .hold])
+        let (flow, move) = await stalledOnTheSecondRequest(app)
+        let saved = try await JSONFileStore<DeletionLog>(url: directory.appending(path: "deletions.json")).load()
+        XCTAssertEqual(saved?.entries.map(\.id), ["A"])
+        XCTAssertNil(app.decisions.decision(for: "A"))
+        XCTAssertEqual(app.deleteList.map(\.id), ["B"])
+        let firstLogged = app.log.entries.first
+        await library.release()
+        await move.value
+        XCTAssertEqual(flow.phase, .done(DeleteFlow.Done(count: 2, bytes: 700, fromOthers: 0)))
+        XCTAssertEqual(app.log.entries.map(\.id), ["A", "B"], "each logged once")
+        XCTAssertEqual(app.log.entries.first, firstLogged, "the final check does not log A again")
+        let calls = await library.calls
+        XCTAssertEqual(calls, [["A"], ["B"]])
+    }
+
+    func test_whatThePersonSaidIsEmptiedWhileTheSecondWaitsIsNotLoggedAgain() async {
+        let app = await makeApp(four, script: [.ok, .hold])
+        let (_, move) = await stalledOnTheSecondRequest(app)
+        await app.recentlyDeletedWasEmptied()
+        await library.release()
+        await move.value
+        XCTAssertEqual(app.log.entries.map(\.id), ["B"])
+    }
+
+    func test_theSecondRequestGetsItsOwnFullWait() async {
+        let app = await makeApp(four, script: [.hold, .hold])
+        app.addToList(["A", "B"])
+        let flow = makeFlow(app, maxPerRequest: 1, stallAfter: .seconds(2))
+        await flow.begin()
+        let move = Task { await flow.confirmMove() }
+        await waitForCalls(1)
+        let asked = ContinuousClock.now
+        try? await Task.sleep(until: asked + .seconds(1))
+        await library.release()
+        await waitForCalls(2)
+        try? await Task.sleep(until: asked + .milliseconds(2200))
+        XCTAssertEqual(flow.phase, .moving, "past the first request's deadline, not the second's")
+        await library.release()
+        await move.value
+    }
 }

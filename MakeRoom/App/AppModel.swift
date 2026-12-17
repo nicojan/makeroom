@@ -109,6 +109,8 @@ final class AppModel {
     @ObservationIgnored private(set) var moveInFlight = false
     /// What the move in flight has really asked iOS for, so an item taken off in time is never counted as moved.
     @ObservationIgnored private var sentThisMove: Set<String> = []
+    /// What the move in flight has already logged, so nothing is logged twice.
+    @ObservationIgnored private var recordedThisMove: Set<String> = []
     /// The scans and reconciles being applied, oldest first. Each remembers what left the library after it fetched.
     @ObservationIgnored private var scanRuns: [ScanRun] = []
     @ObservationIgnored private var firstScanDone = false
@@ -721,17 +723,23 @@ final class AppModel {
     /// Moves the listed items to Recently Deleted. Items that moved are logged and leave the list; the rest stay.
     /// Never retries: the caller decides what to offer next. The list is read again before each request, so an item
     /// taken off meanwhile is not sent; `willSend` runs just before each one that is. With `existence`, what moved is
-    /// what that lookup says has left the library, whatever the requests reported.
+    /// what that lookup says has left the library, whatever the requests reported, and each request's result is
+    /// saved before the next is sent: the person may close the app while iOS is asking.
     func moveToRecentlyDeleted(
         _ listed: [LibraryItem], maxPerRequest: Int = DeletePlanner.maxPerRequest,
-        willSend: @escaping @MainActor () -> Void = {}, existence: (([String]) async -> Set<String>)? = nil
+        willSend: @escaping @MainActor () -> Void = {}, existence: (@MainActor ([String]) async -> Set<String>)? = nil
     ) async -> DeleteOutcome {
         clearUndo()
         moveInFlight = true
         sentThisMove = []
+        recordedThisMove = []
         let reported = await DeletePlanner.run(
             DeletePlanner.batches(listed, maxPerRequest: maxPerRequest), using: deleter,
-            stillWanted: { [self] batch in await stillListed(batch, willSend: willSend) })
+            stillWanted: { [self] batch in
+                if let existence { await recordWhatLeft(of: listed, existence: existence) }
+                // Read the list last, right before the request goes out.
+                return await stillListed(batch, willSend: willSend)
+            })
         var outcome = reported
         if let existence {
             let present = await existence(listed.flatMap(\.memberIDs))
@@ -742,17 +750,35 @@ final class AppModel {
                 remaining: deleteListed(listed.filter { !present.isDisjoint(with: $0.memberIDs) }))
             libraryNoLongerHolds(left.map(\.id))
         }
-        if !outcome.moved.isEmpty {
-            log = log.recording(outcome.moved, at: now())
-            decisions = decisions.clearing(outcome.moved.map(\.id))
-            refreshDecisionsDerived()
-        }
+        recordMoved(outcome.moved)
         await flush()
         // iOS has answered and the result is saved: the move is over. The follow-up reconcile can sit behind a
         // running scan, so it is queued, never awaited. The delete flow checks what is gone through PhotoKit itself.
         moveInFlight = false
         queueReconcile()
         return outcome
+    }
+
+    /// Logs and saves what earlier requests of this move really moved.
+    private func recordWhatLeft(of listed: [LibraryItem], existence: @MainActor ([String]) async -> Set<String>) async {
+        let unrecorded = listed.filter { sentThisMove.contains($0.id) && !recordedThisMove.contains($0.id) }
+        guard !unrecorded.isEmpty else { return }
+        let present = await existence(unrecorded.flatMap(\.memberIDs))
+        let left = unrecorded.filter { present.isDisjoint(with: $0.memberIDs) }
+        guard !left.isEmpty else { return }
+        libraryNoLongerHolds(left.map(\.id))
+        recordMoved(left)
+        await flush()
+    }
+
+    /// Moved items are logged once and leave the list.
+    private func recordMoved(_ moved: [LibraryItem]) {
+        let new = moved.filter { !recordedThisMove.contains($0.id) }
+        guard !new.isEmpty else { return }
+        recordedThisMove.formUnion(new.map(\.id))
+        log = log.recording(new, at: now())
+        decisions = decisions.clearing(new.map(\.id))
+        refreshDecisionsDerived()
     }
 
     private func deleteListed(_ items: [LibraryItem]) -> [LibraryItem] {

@@ -160,7 +160,7 @@ final class DeleteFlow {
         let outcome = await app.moveToRecentlyDeleted(
             plan.listed, maxPerRequest: plan.maxPerRequest,
             willSend: { [weak self] in self?.requestWillStart() },
-            // iOS has answered the last request. Ask the library what is really gone instead of believing the outcome.
+            // iOS has answered a request. Ask the library what is really gone instead of believing the answer.
             existence: { [self] ids in
                 watchdog?.cancel()
                 return await existence(ids)

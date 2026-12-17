@@ -434,6 +434,22 @@ final class LibraryScannerTests: XCTestCase {
         XCTAssertEqual(saved?.changeToken, Self.startToken, "the latest held scan's start token")
     }
 
+    /// Deleted and recovered since the last reconcile: Photos reports the id as both, and only a fetch can tell.
+    func test_anItemDeletedAndRecoveredIsFetchedAgain() {
+        let item = Self.sampleItem()
+        let known = LibraryScanner.reconcileSeeds(touched: ["A"], deleted: ["A"], cached: [item])
+        XCTAssertEqual(known.seeds, ["A"])
+        XCTAssertEqual(LibraryScanner.removedIDs(affected: known.affected, built: [item]), [], "found again, so it stays")
+        let forgotten = LibraryScanner.reconcileSeeds(touched: ["A"], deleted: ["A"], cached: [])
+        XCTAssertEqual(forgotten.seeds, ["A"], "also when an earlier reconcile already dropped it")
+    }
+
+    func test_anItemReallyGoneIsReportedRemoved() {
+        let item = Self.sampleItem()
+        let change = LibraryScanner.reconcileSeeds(touched: [], deleted: ["A"], cached: [item])
+        XCTAssertEqual(LibraryScanner.removedIDs(affected: change.affected, built: []), ["A"])
+    }
+
     func test_aCompletedReconcileWithNoChangesClearsAHeldBackScan() async throws {
         let item = Self.sampleItem()
         let scanner = try await seededScanner([item])
