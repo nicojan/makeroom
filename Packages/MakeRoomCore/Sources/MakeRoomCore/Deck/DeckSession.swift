@@ -55,10 +55,27 @@ public struct DeckSession: Sendable {
     public var seen: Int { cursor }
     public var steps: [DeckStep] { history.map(\.step) }
 
-    /// What this deck has put on the delete list so far (net of undo).
+    /// What this deck has put on the delete list so far (net of undo), whatever became of it since.
     public var addedThisDeck: Tally {
-        history.filter { $0.step.action == .delete }
-            .reduce(Tally.zero) { Tally(count: $0.count + 1, bytes: $0.bytes + $1.bytes) }
+        Self.tally(history.filter { $0.step.action == .delete })
+    }
+
+    /// The part of `addedThisDeck` that is still on the delete list: not deleted for real, not taken off.
+    public func listedThisDeck(decisions: DecisionStore, existing: Set<String>) -> Tally {
+        Self.tally(history.filter { entry in
+            guard entry.step.action == .delete, existing.contains(entry.step.itemID),
+                  case .onList? = decisions.decision(for: entry.step.itemID) else { return false }
+            return true
+        })
+    }
+
+    private static func tally(_ entries: [Entry]) -> Tally {
+        entries.reduce(Tally.zero) { Tally(count: $0.count + 1, bytes: $0.bytes + $1.bytes) }
+    }
+
+    /// The step undo would take back: the latest one whose item is still in the library.
+    public func lastUndoable(existing: Set<String>) -> DeckStep? {
+        history.last { existing.contains($0.step.itemID) }?.step
     }
 
     /// Nil when there is no card, or when deleting before the card has loaded.
@@ -77,13 +94,15 @@ public struct DeckSession: Sendable {
         return (moved(to: cursor + 1, history: history + [entry]), updated)
     }
 
-    /// Nil when nothing has been decided yet.
-    public func undoing(decisions: DecisionStore) -> (DeckSession, DecisionStore)? {
-        guard let last = history.last else { return nil }
+    /// Nil when there is nothing to take back. Steps after the latest one whose item is in `existing` are dropped:
+    /// their items left the library, so there is no card to go back to. Nil `existing` counts every item as there.
+    public func undoing(decisions: DecisionStore, existing: Set<String>? = nil) -> (DeckSession, DecisionStore)? {
+        guard let index = history.lastIndex(where: { existing?.contains($0.step.itemID) ?? true }) else { return nil }
+        let last = history[index]
         let restored = last.step.action == .skip
             ? decisions
             : decisions.restoring(last.step.itemID, to: last.step.previous)
-        return (moved(to: last.position, history: Array(history.dropLast())), restored)
+        return (moved(to: last.position, history: Array(history.prefix(index))), restored)
     }
 
     /// Moves past cards whose photo has been deleted elsewhere since the deck was built.

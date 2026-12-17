@@ -181,6 +181,38 @@ final class DeckModelTests: XCTestCase {
         XCTAssertFalse(deck.canUndo)
     }
 
+    /// Deleted for real: there is no card to bring back, so Undo is off.
+    func test_undoNeverBringsBackAnItemThatLeftTheLibrary() async {
+        let app = await makeApp(library)
+        let deck = await makeDeck(app)
+        loaded(deck)
+        act(deck, .delete)
+        XCTAssertTrue(deck.canUndo)
+        app.libraryNoLongerHolds(["A"])
+        deck.itemsChanged()
+        XCTAssertFalse(deck.canUndo)
+        deck.undo()
+        XCTAssertEqual(deck.current?.id, "B")
+    }
+
+    func test_undoPassesOverGoneItemsToTheLatestOneStillThere() async {
+        let app = await makeApp(library)
+        let deck = await makeDeck(app)
+        act(deck, .keep)
+        loaded(deck)
+        act(deck, .delete)
+        app.libraryNoLongerHolds(["B"])
+        deck.itemsChanged()
+        XCTAssertTrue(deck.canUndo)
+        deck.undo()
+        XCTAssertEqual(deck.current?.id, "A")
+        XCTAssertEqual(deck.returning, DeckModel.Returning(cardID: "A", action: .keep))
+        XCTAssertNil(app.decisions.decision(for: "A"))
+        XCTAssertFalse(deck.canUndo)
+        act(deck, .keep)
+        XCTAssertEqual(deck.current?.id, "C", "the gone card is passed again")
+    }
+
     func test_undoSaysWhichWayTheCardComesBack() async {
         let app = await makeApp(library)
         let deck = await makeDeck(app)
@@ -511,6 +543,91 @@ final class DeckModelTests: XCTestCase {
         deleteOne(deck)
         XCTAssertEqual(deck.stage, .summary)
         XCTAssertEqual(deck.summaryKind, .reminder, "40 reminds again")
+    }
+
+    /// The reminder is about what waits on the delete list, not about what this deck ever put there.
+    func test_theReminderCountsOnlyWhatIsStillOnTheDeleteList() async {
+        let app = await makeApp((0..<45).map { entry("I\($0)", bytes: Int64(1000 - $0)) })
+        let deck = await makeDeck(app)
+        for _ in 0..<12 { deleteOne(deck) }
+        app.clearDeleteList()
+        deck.decisionsChanged()
+        for _ in 0..<8 { deleteOne(deck) }
+        XCTAssertEqual(deck.addedThisDeck.count, 20, "what the goose answers to still counts every Delete")
+        XCTAssertEqual(deck.stage, .playing, "only 8 are on the list")
+        XCTAssertEqual(deck.listedThisDeck, app.deleteListTally, "count and bytes")
+        for _ in 0..<12 { deleteOne(deck) }
+        XCTAssertEqual(deck.summaryKind, .reminder, "20 really are on the list now")
+        XCTAssertEqual(deck.stage, .summary)
+        XCTAssertEqual(deck.listedThisDeck.count, 20)
+    }
+
+    /// Items on the list from elsewhere are not this deck's.
+    func test_theReminderLeavesOutWhatOtherScreensPutOnTheList() async {
+        let app = await makeApp(library)
+        app.addToList(["C"])
+        let deck = await makeDeck(app)
+        deleteOne(deck)
+        XCTAssertEqual(deck.listedThisDeck, Tally(count: 1, bytes: 300))
+    }
+
+    /// Deleted for real from the reminder: it must not stay up saying "0 on your delete list", and the next 20 remind.
+    func test_emptyingTheListFromTheReminderGoesBackToTheCardsAndTheNextTwentyRemind() async {
+        let app = await makeApp((0..<45).map { entry("I\($0)", bytes: Int64(1000 - $0)) })
+        let deck = await makeDeck(app)
+        for _ in 0..<20 { deleteOne(deck) }
+        XCTAssertEqual(deck.summaryKind, .reminder)
+        app.clearDeleteList()
+        deck.decisionsChanged()
+        XCTAssertEqual(deck.stage, .playing)
+        for _ in 0..<19 { deleteOne(deck) }
+        XCTAssertEqual(deck.stage, .playing)
+        deleteOne(deck)
+        XCTAssertEqual(deck.stage, .summary, "another 20 on the list")
+        XCTAssertEqual(deck.summaryKind, .reminder)
+    }
+
+    // MARK: A deck with no cards
+
+    private func until(_ condition: () -> Bool) async {
+        for _ in 0..<200 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    func test_aDeckWithNoCardsFillsWhenTheListIsEmptied() async {
+        let app = await makeApp(library)
+        app.addToList(library.map(\.id))
+        let deck = await makeDeck(app)
+        XCTAssertEqual(deck.emptyReason, .allListed)
+        app.clearDeleteList()
+        deck.decisionsChanged()
+        await until { deck.current != nil }
+        XCTAssertEqual(deck.current?.id, "A")
+        XCTAssertEqual(deck.count, 3)
+        XCTAssertNil(deck.emptyReason)
+        XCTAssertEqual(deck.stage, .playing)
+    }
+
+    func test_aDeckWithNoCardsSaysWhyAgainWhenTheItemsAreGone() async {
+        let app = await makeApp(library)
+        app.addToList(library.map(\.id))
+        let deck = await makeDeck(app)
+        app.libraryNoLongerHolds(library.map(\.id))
+        deck.itemsChanged()
+        await until { deck.emptyReason == .nothingHere }
+        XCTAssertEqual(deck.emptyReason, .nothingHere, "not 'everything is on your delete list'")
+    }
+
+    func test_aDeckWithCardsKeepsItsPlaceAndUndoWhenTheListIsEmptied() async {
+        let app = await makeApp(library)
+        app.addToList(["C"])
+        let deck = await makeDeck(app)
+        act(deck, .keep)
+        app.clearDeleteList()
+        deck.decisionsChanged()
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(deck.current?.id, "B")
+        XCTAssertEqual(deck.count, 2)
+        XCTAssertTrue(deck.canUndo)
     }
 
     func test_undoFromTheReminderGoesBackToPlaying() async {

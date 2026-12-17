@@ -102,7 +102,8 @@ final class DeckModel {
     private(set) var milestone: Milestone?
     /// What the summary is for while `stage` is `.summary`.
     private(set) var summaryKind = SummaryKind.ending
-    /// The highest reminder milestone already shown in this deck, so undoing and deleting again stays quiet.
+    /// The highest reminder milestone already shown in this deck, so undoing and deleting again stays quiet. Starts over
+    /// once nothing this deck added is left on the list.
     @ObservationIgnored private var lastReminder = 0
 
     @ObservationIgnored private let app: AppModel
@@ -114,6 +115,7 @@ final class DeckModel {
     @ObservationIgnored private let growthInterval: Duration
     @ObservationIgnored private var growthTask: Task<Void, Never>?
     @ObservationIgnored private var lastGrowth: ContinuousClock.Instant?
+    @ObservationIgnored private var refillTask: Task<Void, Never>?
     /// The card that is flying off after a swipe. Nothing else can be decided meanwhile.
     private(set) var leaving: String?
     /// The swipe hint has played in this deck (it plays once per deck at most).
@@ -142,7 +144,10 @@ final class DeckModel {
     var current: LibraryItem? { session?.current }
     var position: Int { session?.position ?? 0 }
     var count: Int { session?.count ?? 0 }
-    var canUndo: Bool { !(session?.steps.isEmpty ?? true) }
+    var canUndo: Bool {
+        _ = app.itemsVersion  // `presentIDs` is not observed
+        return session?.lastUndoable(existing: app.presentIDs) != nil
+    }
     var emptyReason: DeckEmptyReason? {
         guard count == 0 else { return nil }
         if isGrowing { return .stillLooking }
@@ -155,6 +160,11 @@ final class DeckModel {
     }
     var looked: Int { session?.seen ?? 0 }
     var addedThisDeck: Tally { session?.addedThisDeck ?? .zero }
+    /// What this deck put on the delete list that is still there, for the reminder.
+    var listedThisDeck: Tally {
+        _ = app.itemsVersion  // `presentIDs` is not observed
+        return session?.listedThisDeck(decisions: app.decisions, existing: app.presentIDs) ?? .zero
+    }
     var isFinished: Bool { session != nil && current == nil }
 
     // MARK: Starting
@@ -168,6 +178,25 @@ final class DeckModel {
         session = DeckSession(cards: cards, decisions: app.decisions).skippingVanished(existing: app.presentIDs)
         stage = .playing
         cardChanged()
+    }
+
+    /// A deck with no cards has no place or Undo to keep, so it is built again when the items or decisions change: the
+    /// delete list was emptied, or what was on it is gone. A growing deck does this through `scheduleGrowth`.
+    private func refillIfEmpty() {
+        guard session != nil, count == 0, !isGrowing, refillTask == nil else { return }
+        refillTask = Task { [weak self] in await self?.refill() }
+    }
+
+    private func refill() async {
+        let (items, decisions) = (app.itemsVersion, app.decisionsVersion)
+        let (cards, built) = await build()
+        guard !Task.isCancelled else { return }
+        refillTask = nil
+        overview = built
+        session = DeckSession(cards: cards, decisions: app.decisions).skippingVanished(existing: app.presentIDs)
+        if count > 0 { cardChanged(byPerson: false) }
+        // What changed while this ran gets one more.
+        if app.itemsVersion != items || app.decisionsVersion != decisions { refillIfEmpty() }
     }
 
     private func build() async -> ([LibraryItem], DeckOverview) {
@@ -331,13 +360,13 @@ final class DeckModel {
         if action == .delete { remindIfDue() }
     }
 
-    /// After a Delete: shows the reminder at each milestone (`DeckReminder`, every `AppModel.reminderEvery` items
-    /// put on the list). The end-of-deck summary, when this decision also finished the deck, has already taken the
+    /// After a Delete: shows the reminder at each milestone (`DeckReminder`, every `AppModel.reminderEvery` of
+    /// this deck's items on the list). The end-of-deck summary, when this decision also finished the deck, has already taken the
     /// screen and wins.
     private func remindIfDue() {
         guard stage == .playing, current != nil,
               let milestone = DeckReminder.milestone(
-                  added: addedThisDeck.count, lastShown: lastReminder, every: app.reminderEvery)
+                  added: listedThisDeck.count, lastShown: lastReminder, every: app.reminderEvery)
         else { return }
         lastReminder = milestone
         summaryKind = .reminder
@@ -351,8 +380,8 @@ final class DeckModel {
 
     func undo() {
         guard leaving == nil, warning == nil, let session,
-              let undone = session.steps.last,
-              let (previous, decisions) = session.undoing(decisions: app.decisions) else { return }
+              let undone = session.lastUndoable(existing: app.presentIDs),
+              let (previous, decisions) = session.undoing(decisions: app.decisions, existing: app.presentIDs) else { return }
         self.session = previous
         app.restore(decisions)
         stage = .playing
@@ -363,11 +392,28 @@ final class DeckModel {
     /// An item left the library while the deck was open: move past it.
     func itemsChanged() {
         scheduleGrowth()
+        refillIfEmpty()
+        startRemindersOverIfListEmptied()
         guard let session else { return }
         let moved = session.skippingVanished(existing: app.presentIDs)
         guard moved.position != session.position else { return }
         self.session = moved
         cardChanged()
+    }
+
+    /// A decision changed, here or elsewhere (the delete list was emptied, a kept item let go).
+    func decisionsChanged() {
+        if count == 0 { scheduleGrowth() }
+        refillIfEmpty()
+        startRemindersOverIfListEmptied()
+    }
+
+    /// Nothing this deck added is on the list any more (deleted for real, or taken off): the next reminder counts from
+    /// zero, and one on screen has nothing left to say.
+    private func startRemindersOverIfListEmptied() {
+        guard addedThisDeck.count > 0, listedThisDeck.count == 0 else { return }
+        lastReminder = 0
+        if stage == .summary, summaryKind == .reminder { keepGoing() }
     }
 
     // MARK: Screens
@@ -394,7 +440,7 @@ final class DeckModel {
         phase = new
     }
 
-    /// `byPerson` false: the deck grew under an empty screen or an end summary. No haptic, since nobody touched it.
+    /// `byPerson` false: the deck grew or filled under an empty screen or an end summary. No haptic, since nobody touched it.
     private func cardChanged(byPerson: Bool = true) {
         if byPerson { moves += 1 }
         leaving = nil
@@ -416,6 +462,8 @@ final class DeckModel {
     func finish() {
         growthTask?.cancel()
         growthTask = nil
+        refillTask?.cancel()
+        refillTask = nil
         isGrowing = false
         Task { await MediaLoader.shared.clearCachedWindow(.deck) }
     }

@@ -811,7 +811,59 @@ final class AppModelTests: XCTestCase {
         model.update { var copy = $0; copy.autoplayOnCellular.toggle(); return copy }
         XCTAssertEqual(model.currentDeck.id, id, "other settings leave the deck alone")
         model.update { var copy = $0; copy.role = .participant; return copy }
-        XCTAssertEqual(model.currentDeck.id, id, "a change that leaves the deck's options as they are restarts nothing")
+        XCTAssertNotEqual(model.currentDeck.id, id, "a participant's deck holds nothing shared, though its options are the same")
+        id = model.currentDeck.id
+        model.update { var copy = $0; copy.role = .participant; return copy }
+        XCTAssertEqual(model.currentDeck.id, id, "the same answer again restarts nothing")
+    }
+
+    func test_theFirstRoleAnswerRestartsADeckItTakesSharedItemsFrom() async {
+        let shared = items + [item("S", bytes: 900, scope: .sharedOthers)]
+        let model = makeModel(FakeLibrary(shared, cache: shared))
+        await model.start()
+        model.update { var copy = $0; copy.defaultLibrary = .all; return copy }
+        XCTAssertNil(model.settings.role)
+        XCTAssertEqual(model.currentDeck.options.library, .all)
+        let id = model.currentDeck.id
+        model.update { var copy = $0; copy.role = .participant; return copy }
+        XCTAssertNotEqual(model.currentDeck.id, id)
+    }
+
+    func test_aRoleChangeThatTakesNothingFromTheDeckLeavesItAlone() async {
+        let shared = items + [item("S", bytes: 900, scope: .sharedOthers)]
+        let model = makeModel(FakeLibrary(shared, cache: shared))
+        await model.start()
+        var id = model.currentDeck.id
+        model.update { var copy = $0; copy.role = .participant; return copy }
+        XCTAssertEqual(model.currentDeck.id, id, "the deck held only the person's own library already")
+        model.update { var copy = $0; copy.defaultLibrary = .all; copy.role = .organizer; return copy }
+        id = model.currentDeck.id
+        model.update { var copy = $0; copy.role = .noSharedLibrary; return copy }
+        XCTAssertEqual(model.currentDeck.id, id, "both count everything")
+
+        let alone = makeModel(FakeLibrary(items, cache: items))
+        await alone.start()
+        id = alone.currentDeck.id
+        alone.update { var copy = $0; copy.role = .participant; return copy }
+        XCTAssertEqual(alone.currentDeck.id, id, "nothing shared to leave out")
+    }
+
+    /// Biggest first stood in for a saved deck with nothing left. Picking it makes it the choice, without starting it over.
+    func test_pickingTheDeckTheAppFellBackToIsSavedAndKeepsItsPlace() async {
+        let model = makeModel(FakeLibrary(items, cache: items))
+        await model.start()
+        model.chooseDeck(.biggestVideos)
+        await model.flush()
+        let reopened = makeModel(FakeLibrary(items, cache: items))
+        await reopened.start()
+        XCTAssertEqual(reopened.currentSavedDeck, .biggestFirst)
+        let id = reopened.currentDeck.id
+        reopened.pickDeck(.biggestFirst)
+        XCTAssertEqual(reopened.settings.lastDeck, .biggestFirst)
+        XCTAssertEqual(reopened.currentDeck.id, id, "the deck in use is not started over")
+        reopened.pickDeck(.surprise)
+        XCTAssertEqual(reopened.settings.lastDeck, .surprise)
+        XCTAssertNotEqual(reopened.currentDeck.id, id)
     }
 
     /// Final review Important 6: until the role question is answered every deck holds only the person's own library,

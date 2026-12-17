@@ -443,6 +443,14 @@ final class AppModel {
         update { var copy = $0; copy.lastDeck = saved; return copy }
     }
 
+    /// A pick in Choose what to look at. It is always remembered, but the deck in use is not started over: that would
+    /// drop its place and its Undo. The two differ after a launch that fell back to Biggest first (`openSavedDeck`).
+    func pickDeck(_ saved: SavedDeck) {
+        guard isDeckInUse(saved) else { return chooseDeck(saved) }
+        guard settings.lastDeck != saved else { return }
+        update { var copy = $0; copy.lastDeck = saved; return copy }
+    }
+
     /// Picking `saved` again in Choose what to look at would only start the deck on screen over: it is the same choice,
     /// built from the whole library. Then the sheet just closes, so the deck keeps its place and its Undo. A deck
     /// started during the first scan does start over, from everything the scan found.
@@ -466,13 +474,17 @@ final class AppModel {
     }
 
     /// After a change to a setting that defines decks (Skip favourites, the role answer, Show first), from wherever it
-    /// was made: the deck on screen starts again with the new options when they differ from its own. One path, so
-    /// Settings, the role question and the chooser's switch all reach the deck on screen.
+    /// was made: the deck on screen starts again when its options change, or when the role answer changes whether the
+    /// shared items in it count. One path, so Settings, the role question and the chooser's switch all reach it.
     private func restartDeckIfItsSettingsChanged(from before: AppSettings) {
         guard deckReady,
               before.skipFavouritesInDecks != settings.skipFavouritesInDecks || before.role != settings.role
                 || before.defaultLibrary != settings.defaultLibrary else { return }
-        if deckOptions(videosOnly: currentSavedDeck.videosOnly) != currentDeck.options {
+        let optionsChanged = deckOptions(videosOnly: currentSavedDeck.videosOnly) != currentDeck.options
+        let sharedCountChanged = Counting.counts(.sharedOthers, role: before.role)
+            != Counting.counts(.sharedOthers, role: settings.role)
+        let coversShared = currentDeck.options.library != .personal && summary.hasSharedLibrary
+        if optionsChanged || (sharedCountChanged && coversShared) {
             currentDeck = launch(for: currentSavedDeck)
         }
     }

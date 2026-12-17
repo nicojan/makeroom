@@ -33,7 +33,7 @@ struct DeckSummary: View {
     /// The whole delete list, which "Check and delete" opens.
     let listed: Tally
     let unknownSizes: Int
-    /// What this deck added, for the reminder.
+    /// What this deck added that is still on the list, for the reminder.
     let added: Tally
     /// The reminder at each milestone of items put on the list (`DeckReminder`), instead of the end-of-deck look.
     var isReminder = false

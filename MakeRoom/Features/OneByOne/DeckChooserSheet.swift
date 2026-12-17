@@ -48,10 +48,8 @@ struct DeckChooserSheet: View {
         }
     }
 
-    /// The deck in use, picked again, only closes the sheet: starting it over would drop its place and its Undo
-    /// (`AppModel.isDeckInUse`).
     private func pick(_ saved: SavedDeck) {
-        if !app.isDeckInUse(saved) { app.chooseDeck(saved) }
+        app.pickDeck(saved)
         dismiss()
     }
 

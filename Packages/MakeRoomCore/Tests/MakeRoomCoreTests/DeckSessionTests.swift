@@ -112,3 +112,16 @@ private func session(_ count: Int = 5) -> DeckSession {
     #expect(restored.decision(for: "c0") == .kept(since: earlier))
     #expect(back.position == 0)
 }
+
+@Test func test_undoDropsStepsWhoseItemIsGone() throws {
+    var deck = session()
+    var decisions = DecisionStore.empty
+    for action in [CardAction.keep, .delete, .delete] {
+        (deck, decisions) = try #require(deck.deciding(action, loaded: true, at: queryNow, decisions: decisions))
+    }
+    let (back, restored) = try #require(deck.undoing(decisions: decisions, existing: ["c0", "c3", "c4"]))
+    #expect(back.current?.id == "c0")
+    #expect(back.steps.isEmpty)
+    #expect(restored.decision(for: "c0") == nil)
+    #expect(deck.undoing(decisions: decisions, existing: ["c3", "c4"]) == nil)
+}

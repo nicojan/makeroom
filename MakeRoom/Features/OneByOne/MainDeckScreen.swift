@@ -76,6 +76,7 @@ struct MainDeckScreen: View {
         // after a cover or sheet closes must not restart the deck.
         .task(id: DeckKey(ready: app.deckReady, launch: app.currentDeck.id)) { await startDeckIfNeeded() }
         .onChange(of: app.itemsVersion) { _, _ in deck?.itemsChanged() }
+        .onChange(of: app.decisionsVersion) { _, _ in deck?.decisionsChanged() }
         // The scan's end may come without another change to the items; a growing deck must still hear of it.
         .onChange(of: app.hasFullItemSet) { _, _ in deck?.itemsChanged() }
         .fullScreenCover(item: $bigger) { request in
@@ -132,7 +133,7 @@ struct MainDeckScreen: View {
                     DeckSummary(
                         deckName: DeckTitle.text(deck.launch), listed: app.deleteListTally,
                         unknownSizes: DeleteListHeader.unknownSizes(in: app.deleteList),
-                        added: deck.addedThisDeck, isReminder: deck.summaryKind == .reminder,
+                        added: deck.listedThisDeck, isReminder: deck.summaryKind == .reminder,
                         canKeepGoing: deck.canKeepGoing, current: app.currentSavedDeck,
                         onCheck: { showingList = true }, onKeepGoing: deck.keepGoing, onPick: app.chooseDeck)
                 case .playing:
