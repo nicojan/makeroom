@@ -617,6 +617,34 @@ final class DeckModelTests: XCTestCase {
         XCTAssertEqual(deck.emptyReason, .nothingHere, "not 'everything is on your delete list'")
     }
 
+    /// The list is emptied, and its items leave the library while the deck is still being built again from them.
+    func test_aRefillLeavesOutItemsThatVanishWhileItBuilds() async {
+        let app = await makeApp(library)
+        app.addToList(library.map(\.id))
+        let deck = await makeDeck(app)
+        app.clearDeleteList()
+        deck.decisionsChanged()
+        await Task.yield()  // the rebuild has read the items by now
+        app.libraryNoLongerHolds(library.map(\.id))
+        deck.itemsChanged()
+        await until { deck.emptyReason == .nothingHere }
+        XCTAssertEqual(deck.emptyReason, .nothingHere, "not the end of a deck nobody saw")
+        XCTAssertEqual(deck.count, 0)
+    }
+
+    func test_aChangeDuringTheFirstBuildOfAnEmptyDeckIsNotMissed() async {
+        let app = await makeApp(library)
+        app.addToList(library.map(\.id))
+        let deck = DeckModel(launch: DeckLaunch(kind: .biggestFirst, options: DeckOptions()), app: app)
+        let first = Task { await deck.prepare() }
+        await Task.yield()  // the first build has read the decisions by now
+        app.clearDeleteList()
+        deck.decisionsChanged()
+        await first.value
+        await until { deck.current != nil }
+        XCTAssertEqual(deck.current?.id, "A")
+    }
+
     func test_aDeckWithCardsKeepsItsPlaceAndUndoWhenTheListIsEmptied() async {
         let app = await makeApp(library)
         app.addToList(["C"])

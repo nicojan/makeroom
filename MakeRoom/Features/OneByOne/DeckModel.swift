@@ -116,6 +116,7 @@ final class DeckModel {
     @ObservationIgnored private var growthTask: Task<Void, Never>?
     @ObservationIgnored private var lastGrowth: ContinuousClock.Instant?
     @ObservationIgnored private var refillTask: Task<Void, Never>?
+    @ObservationIgnored private var lastRefill: ContinuousClock.Instant?
     /// The card that is flying off after a swipe. Nothing else can be decided meanwhile.
     private(set) var leaving: String?
     /// The swipe hint has played in this deck (it plays once per deck at most).
@@ -173,27 +174,39 @@ final class DeckModel {
     func prepare() async {
         isGrowing = launch.kind == .biggestFirst && !app.hasFullItemSet
         grew = isGrowing
+        let (items, decisions) = (app.itemsVersion, app.decisionsVersion)
         let (cards, built) = await build()
         overview = built
         session = DeckSession(cards: cards, decisions: app.decisions).skippingVanished(existing: app.presentIDs)
         stage = .playing
         cardChanged()
+        // What changed while this ran found no deck to tell.
+        if app.itemsVersion != items || app.decisionsVersion != decisions { refillIfEmpty() }
     }
 
     /// A deck with no cards has no place or Undo to keep, so it is built again when the items or decisions change: the
-    /// delete list was emptied, or what was on it is gone. A growing deck does this through `scheduleGrowth`.
+    /// delete list was emptied, or what was on it is gone. At most once per `growthInterval`, because a full scan sends
+    /// many batches. A growing deck does this through `scheduleGrowth`.
     private func refillIfEmpty() {
         guard session != nil, count == 0, !isGrowing, refillTask == nil else { return }
-        refillTask = Task { [weak self] in await self?.refill() }
+        let wait = lastRefill.map { max(.zero, growthInterval - (ContinuousClock.now - $0)) } ?? .zero
+        refillTask = Task { [weak self] in
+            if wait > .zero { try? await Task.sleep(for: wait) }
+            guard !Task.isCancelled else { return }
+            await self?.refill()
+        }
     }
 
     private func refill() async {
+        lastRefill = .now
         let (items, decisions) = (app.itemsVersion, app.decisionsVersion)
         let (cards, built) = await build()
         guard !Task.isCancelled else { return }
         refillTask = nil
         overview = built
-        session = DeckSession(cards: cards, decisions: app.decisions).skippingVanished(existing: app.presentIDs)
+        // An item that left meanwhile must not count as seen: the deck would show its end instead of why it is empty.
+        let present = app.presentIDs
+        session = DeckSession(cards: cards.filter { present.contains($0.id) }, decisions: app.decisions)
         if count > 0 { cardChanged(byPerson: false) }
         // What changed while this ran gets one more.
         if app.itemsVersion != items || app.decisionsVersion != decisions { refillIfEmpty() }
@@ -397,6 +410,12 @@ final class DeckModel {
         guard let session else { return }
         let moved = session.skippingVanished(existing: app.presentIDs)
         guard moved.position != session.position else { return }
+        if moved.current == nil, moved.steps.isEmpty, !isGrowing {
+            // Every card left before the person decided on one: an empty deck says why, not "You've seen everything".
+            self.session = DeckSession(cards: [], decisions: app.decisions)
+            refillIfEmpty()
+            return
+        }
         self.session = moved
         cardChanged()
     }

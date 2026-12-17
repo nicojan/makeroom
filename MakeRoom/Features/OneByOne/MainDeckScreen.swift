@@ -30,7 +30,7 @@ struct MainDeckScreen: View {
     /// A pinned card's size, for how far the goose standing on it reaches down (the toast floats under it).
     @State private var pinnedCardSize: CGSize?
     @AccessibilityFocusState private var focus: DeckFocus?
-    /// "See it bigger" or the shared warning is over the deck: VoiceOver's move to the next card waits until it closes.
+    /// "See it bigger", the shared warning or a sheet is over the deck: VoiceOver's move to the next card waits until it closes.
     @State private var covered = false
     @State private var owedFocus: DeckFocus?
     /// A milestone that gives way to the first Delete's reassurance, said once VoiceOver is on the next card.
@@ -89,9 +89,9 @@ struct MainDeckScreen: View {
             PreviewPager(request: request, onClose: { bigger = nil }, deck: route(for: request))
                 .onAppear { covered = true }
         }
-        .sheet(isPresented: $showingList) { DeleteListView() }
-        .sheet(isPresented: $showingYourSpace) { YourSpaceSheet() }
-        .sheet(isPresented: $showingChooser) { DeckChooserSheet() }
+        .sheet(isPresented: $showingList, onDismiss: uncovered) { DeleteListView().onAppear { covered = true } }
+        .sheet(isPresented: $showingYourSpace, onDismiss: uncovered) { YourSpaceSheet().onAppear { covered = true } }
+        .sheet(isPresented: $showingChooser, onDismiss: uncovered) { DeckChooserSheet().onAppear { covered = true } }
     }
 
     private struct DeckKey: Equatable {
