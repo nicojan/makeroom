@@ -29,6 +29,12 @@ struct MainDeckScreen: View {
     @State private var cardOpacity = 1.0
     /// A pinned card's size, for how far the goose standing on it reaches down (the toast floats under it).
     @State private var pinnedCardSize: CGSize?
+    @AccessibilityFocusState private var focus: DeckFocus?
+    /// "See it bigger" or the shared warning is over the deck: VoiceOver's move to the next card waits until it closes.
+    @State private var covered = false
+    @State private var owedFocus: DeckFocus?
+    /// A milestone that gives way to the first Delete's reassurance, said once VoiceOver is on the next card.
+    @State private var owedMilestone: String?
 
     var body: some View {
         NavigationStack {
@@ -79,8 +85,9 @@ struct MainDeckScreen: View {
         .onChange(of: app.decisionsVersion) { _, _ in deck?.decisionsChanged() }
         // The scan's end may come without another change to the items; a growing deck must still hear of it.
         .onChange(of: app.hasFullItemSet) { _, _ in deck?.itemsChanged() }
-        .fullScreenCover(item: $bigger) { request in
+        .fullScreenCover(item: $bigger, onDismiss: uncovered) { request in
             PreviewPager(request: request, onClose: { bigger = nil }, deck: route(for: request))
+                .onAppear { covered = true }
         }
         .sheet(isPresented: $showingList) { DeleteListView() }
         .sheet(isPresented: $showingYourSpace) { YourSpaceSheet() }
@@ -135,7 +142,7 @@ struct MainDeckScreen: View {
                         unknownSizes: DeleteListHeader.unknownSizes(in: app.deleteList),
                         added: deck.listedThisDeck, isReminder: deck.summaryKind == .reminder,
                         canKeepGoing: deck.canKeepGoing, current: app.currentSavedDeck,
-                        onCheck: { showingList = true }, onKeepGoing: deck.keepGoing, onPick: app.chooseDeck)
+                        onCheck: { showingList = true }, onKeepGoing: deck.keepGoing, onPick: app.chooseDeck, focus: $focus)
                 case .playing:
                     if let reason = deck.emptyReason { empty(reason) } else { playing(deck) }
                 }
@@ -162,14 +169,55 @@ struct MainDeckScreen: View {
         .sensoryFeedback(.success, trigger: deck.milestone) { _, new in new != nil }
         // A grey ground lets the white card stand out in light mode (dark mode has its own grouped pair).
         .background(Color(.systemGroupedBackground))
-        .sheet(item: Binding(get: { deck.warning }, set: { if $0 == nil { deck.dismissWarning() } })) { _ in
+        .onChange(of: moment(deck)) { old, new in
+            guard voiceOverRunning, let target = DeckFocus.target(from: old, to: new) else { return }
+            if covered { owedFocus = target } else { moveFocus(to: target) }
+        }
+        .sheet(
+            item: Binding(get: { deck.warning }, set: { if $0 == nil { deck.dismissWarning() } }), onDismiss: uncovered
+        ) { _ in
             SharedWarningSheet(
                 contributorsKnown: app.contributorsKnown,
                 onDelete: { deck.answerWarning(.delete) },
                 onKeep: { deck.answerWarning(.keep) },
                 onDontAsk: { deck.answerWarning(.dontAskAgain) })
+                .onAppear { covered = true }
         }
         .sensoryFeedback(.impact, trigger: deck.moves)
+    }
+
+    // MARK: VoiceOver
+
+    private func moment(_ deck: DeckModel) -> DeckFocus.Moment {
+        DeckFocus.Moment(deck: deck.launch.id, stage: deck.stage, moves: deck.moves, cardID: deck.current?.id)
+    }
+
+    private func uncovered() {
+        covered = false
+        guard let target = owedFocus else { return }
+        owedFocus = nil
+        moveFocus(to: target)
+    }
+
+    /// Takes VoiceOver to the card now showing (it reads the card out), or to the summary's heading.
+    private func moveFocus(to target: DeckFocus) {
+        Task { @MainActor in
+            await Task.yield()  // the new card or heading must exist first
+            focus = target
+            guard let words = owedMilestone else { return }
+            owedMilestone = nil
+            // Posted before VoiceOver starts on the card, the move would cut it off.
+            try? await Task.sleep(for: .milliseconds(500))
+            DeckSpeech.announce(words, DeckSpeech.milestone(noticeIsUp: true))
+        }
+    }
+
+    /// The card's decisions. VoiceOver's Delete, unlike the button, is there before the picture is, so a refusal says why.
+    private func decide(_ action: CardAction, _ deck: DeckModel, _ card: LibraryItem, viaSwipe: Bool) {
+        let result = deck.decide(action, for: card.id, viaSwipe: viaSwipe)
+        guard result == .refused, action == .delete, !viaSwipe, deck.current?.id == card.id,
+              let reason = DeckSpeech.deleteRefusal(deck.phase) else { return }
+        DeckSpeech.announce(reason, .high)
     }
 
     private func header(_ deck: DeckModel) -> some View {
@@ -398,7 +446,7 @@ struct MainDeckScreen: View {
             positionLabel: positionText(deck),
             outcome: { deck.outcome(for: $0, cardID: card.id) },
             beginLeaving: { deck.beginLeaving(card.id) },
-            decide: { deck.decide($0, for: card.id, viaSwipe: $1) },
+            decide: { decide($0, deck, card, viaSwipe: $1) },
             onPhase: { deck.mediaPhase($0, for: card.id) },
             hint: deck.hintAllowed(reduceMotion: reduceMotion, voiceOver: voiceOverRunning),
             hintStopped: deck.hintStopped,
@@ -408,6 +456,7 @@ struct MainDeckScreen: View {
             fills: fills,
             deleteTaps: deleteTaps,
             onSweep: cueSweep)
+            .accessibilityFocused($focus, equals: .card(card.id))
             .id(card.id)
             .onAppear { markLaunchStep("cardShown") }
             .overlayPreferenceValue(CardPhotoBounds.self, alignment: .topLeading) { photo in
@@ -442,12 +491,17 @@ struct MainDeckScreen: View {
         gooseCue = GooseCue(id: (gooseCue?.id ?? 0) + 1, reaction: .sweep)
     }
 
-    /// Says the milestone to VoiceOver straight away, and once the Delete's sweep is over, the goose hops (not with
-    /// Reduce Motion, where it stands still; the haptic and the words stay).
+    /// Says the milestone to VoiceOver (after the first Delete's reassurance when both are due), and once
+    /// the Delete's sweep is over, the goose hops (not with Reduce Motion, where it stands still; the haptic and the
+    /// words stay).
     private func celebrate(_ milestone: DeckModel.Milestone) {
-        var words = AttributedString(DeckCopy.milestoneAnnouncement(bytes: milestone.bytes))
-        words.accessibilitySpeechAnnouncementPriority = .high
-        AccessibilityNotification.Announcement(words).post()
+        let words = DeckCopy.milestoneAnnouncement(bytes: milestone.bytes)
+        let noticeIsUp = app.undo.map { $0.undoAction == nil } ?? false
+        if noticeIsUp && voiceOverRunning {
+            owedMilestone = words
+        } else {
+            DeckSpeech.announce(words, DeckSpeech.milestone(noticeIsUp: noticeIsUp))
+        }
         guard !reduceMotion else { return }
         // The Delete's own sweep is already cued (its onChange comes first), so a cue that differs after the wait is
         // a newer Delete's sweep, which the hop must not replace.
@@ -508,7 +562,8 @@ struct MainDeckScreen: View {
         Button { deck.decide(.skip, for: card.id) } label: {
             quietLabel("Not sure, skip", systemImage: "forward", icon: icon, wraps: wraps)
         }
-        .buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.secondary)
+        .buttonStyle(.bordered).buttonBorderShape(.capsule).tint(DeckStyle.quietTint)
+        .foregroundStyle(DeckStyle.quietWords)
         .accessibilityIdentifier(AXID.deckSkip)
     }
 
@@ -516,7 +571,8 @@ struct MainDeckScreen: View {
         Button { deck?.stopHint(); bigger = .single(card) } label: {
             quietLabel("See it bigger", systemImage: "arrow.up.left.and.arrow.down.right", icon: icon, wraps: wraps)
         }
-        .buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.secondary)
+        .buttonStyle(.bordered).buttonBorderShape(.capsule).tint(DeckStyle.quietTint)
+        .foregroundStyle(DeckStyle.quietWords)
         .accessibilityIdentifier(AXID.deckBigger)
     }
 

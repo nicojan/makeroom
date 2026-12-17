@@ -43,6 +43,8 @@ struct DeckSummary: View {
     let onCheck: () -> Void
     let onKeepGoing: () -> Void
     let onPick: (SavedDeck) -> Void
+    /// Brings VoiceOver to the heading when the summary takes the screen.
+    let focus: AccessibilityFocusState<DeckFocus?>.Binding
 
     var body: some View {
         // Centred when it fits; scrolls when it does not, instead of cutting lines short ("0 on your del…" at the
@@ -89,6 +91,7 @@ struct DeckSummary: View {
                 .font(.title.bold())
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused(focus, equals: .summary)
             VStack(spacing: 12) {
                 if keepGoingLeads { keepGoingButton(prominent: true) }
                 if listed.count > 0 { checkAndDeleteButton }
@@ -124,6 +127,7 @@ struct DeckSummary: View {
     private var reminderText: some View {
         VStack(spacing: 8) {
             Text("\(added.count) on your delete list").font(.title.bold()).accessibilityAddTraits(.isHeader)
+                .accessibilityFocused(focus, equals: .summary)
             Text(ByteFormat.string(added.bytes)).font(.title3).foregroundStyle(.secondary)
             Text("Nothing is deleted yet. When you're ready, delete them from your delete list.")
                 .font(.body)

@@ -32,7 +32,7 @@ struct UndoToast: View {
         .padding(.horizontal, 12)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AXID.undoToast)
-        .onAppear { AccessibilityNotification.Announcement(model.message).post() }
+        .onAppear { DeckSpeech.announce(model.message, DeckSpeech.toast(isNotice: model.undoAction == nil)) }
     }
 }
 

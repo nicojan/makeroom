@@ -59,7 +59,7 @@ struct MediaView: View {
                 VideoPlayer(player: player)
             }
         } else if let live {
-            LivePhotoView(livePhoto: live)
+            LivePhotoView(livePhoto: live, description: RowText.description(item))
         } else if let image {
             Image(uiImage: image).resizable().scaledToFit()
                 .overlay { if showsPlayGlyph { playControl } }
@@ -246,16 +246,27 @@ struct ProgressRing: View {
 /// Plays a Live Photo when the person presses and holds it (PhotoKit's own gesture).
 struct LivePhotoView: UIViewRepresentable {
     let livePhoto: PHLivePhoto
+    /// What VoiceOver says for it, as for a still picture.
+    let description: String
 
     func makeUIView(context: Context) -> PHLivePhotoView {
+        let view = Self.makeView(description: description)
+        view.livePhoto = livePhoto
+        return view
+    }
+
+    static func makeView(description: String) -> PHLivePhotoView {
         let view = PHLivePhotoView()
         view.contentMode = .scaleAspectFit
-        view.livePhoto = livePhoto
+        view.isAccessibilityElement = true
+        view.accessibilityTraits = .image
+        view.accessibilityLabel = description
         return view
     }
 
     func updateUIView(_ view: PHLivePhotoView, context: Context) {
         if view.livePhoto !== livePhoto { view.livePhoto = livePhoto }
+        view.accessibilityLabel = description
     }
 }
 

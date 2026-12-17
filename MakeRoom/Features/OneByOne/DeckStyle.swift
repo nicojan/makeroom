@@ -32,4 +32,9 @@ enum DeckStyle {
     static func tintOpacity(_ scheme: ColorScheme) -> Double {
         scheme == .dark ? 0.22 : 0.14
     }
+
+    /// "Not sure, skip" and "See it bigger": a grey button with words in the label colour, because the button's own
+    /// grey on grey is hard to read (`DeckStyleTests`).
+    static let quietTint = Color.secondary
+    static let quietWords = Color.primary
 }

@@ -56,6 +56,24 @@ import UIKit
         print("DECKSTYLE-CONTRAST\n" + report.joined(separator: "\n"))
     }
 
+    /// "Not sure, skip" and "See it bigger" on the deck's ground. How strongly a bordered button paints its tint is the
+    /// system's choice, so a range around it is checked.
+    @Test func wordsOnAQuietButtonStayReadable() {
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            for contrast in [UIAccessibilityContrast.normal, .high] {
+                let traits = UITraitCollection { $0.userInterfaceStyle = style; $0.accessibilityContrast = contrast }
+                let ground = RGBA(UIColor.systemGroupedBackground.resolvedColor(with: traits))
+                let tint = RGBA(UIColor(DeckStyle.quietTint).resolvedColor(with: traits))
+                let words = RGBA(UIColor(DeckStyle.quietWords).resolvedColor(with: traits))
+                for strength in [0.1, 0.15, 0.2, 0.3] {
+                    let button = tint.withAlpha(strength).over(ground)
+                    let ratio = words.over(button).contrast(with: button)
+                    #expect(ratio >= 4.5, "\(style.rawValue) \(contrast.rawValue) \(strength): \(ratio)")
+                }
+            }
+        }
+    }
+
     @Test func theHuesFollowLightAndDarkMode() {
         // A hue that did not adapt would be measured above with one colour for both appearances.
         let light = UITraitCollection(userInterfaceStyle: .light)
