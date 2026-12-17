@@ -1,4 +1,6 @@
 import XCTest
+import SwiftUI
+@testable import MakeRoom
 
 /// Reads Localizable.xcstrings straight from the source tree (located from this file) and checks the language rules.
 final class LocalizationTests: XCTestCase {
@@ -116,9 +118,37 @@ final class LocalizationTests: XCTestCase {
     func test_appleZhTwTermsAreUsedVerbatim() throws {
         let all = try entries()
         let zh = all.flatMap { units($0.zh).map(\.value) }.joined(separator: "\n")
-        for term in ["允許完整取用", "最近刪除", "共享圖庫", "喜好項目", "原況照片", "行動數據", "打開「設定」", "不允許"] {
+        for term in ["允許完整取用", "最近刪除", "共享的圖庫", "更多項目", "喜好項目", "原況照片", "行動數據", "打開「設定」", "不允許"] {
             XCTAssertTrue(zh.contains(term), "zh-Hant never uses \(term)")
         }
+    }
+
+    /// The Home Screen and Settings call the app 照片空間, so Chinese text must too. Photos' own files (iOS 18.6 and 27.2)
+    /// say 共享的圖庫 everywhere.
+    func test_chineseUsesTheAppsChineseNameAndApplesSharedLibraryName() throws {
+        for entry in try entries() {
+            for unit in units(entry.zh) {
+                XCTAssertFalse(unit.value.contains("Make Room"), "say 照片空間: \(unit.value)")
+                XCTAssertFalse(unit.value.contains("共享圖庫"), "Apple says 共享的圖庫: \(unit.value)")
+                XCTAssertFalse(unit.value.contains("共享的圖庫的"), "two 的 in a row: \(unit.value)")
+            }
+        }
+    }
+
+    /// From iOS 26 Photos has a Collections tab, and Utilities sits only there. Earlier Photos is one long page.
+    @MainActor
+    func test_getSpaceBackStepsMatchThePhotosAppOfEachIOS() throws {
+        let newer = GetSpaceBackSteps.steps(photosHasCollectionsTab: true)
+        let older = GetSpaceBackSteps.steps(photosHasCollectionsTab: false)
+        XCTAssertEqual(newer.count, older.count)
+        XCTAssertEqual(newer[1], "Tap Collections, scroll down to Utilities, then tap Recently Deleted.")
+        XCTAssertEqual(older[1], "Scroll down to Utilities, then tap Recently Deleted.")
+        let all = try entries()
+        func zh(_ key: String) -> String { units(all.first { $0.key == key }?.zh).first?.value ?? "" }
+        for word in ["「選集」", "「更多項目」", "「最近刪除」"] {
+            XCTAssertTrue(zh("Tap Collections, scroll down to Utilities, then tap Recently Deleted.").contains(word), word)
+        }
+        XCTAssertTrue(zh("Scroll down to Utilities, then tap Recently Deleted.").contains("「更多項目」"))
     }
 
     /// Read from the real alert in the iOS 27.2 and 18.6 Simulators (PermissionAlertLabelsUITests keeps this true), top

@@ -7,16 +7,28 @@ struct GetSpaceBackSteps: View {
     @ScaledMetric(relativeTo: .body) private var circle: CGFloat = 32
     @State private var couldNotOpen = false
 
-    private static let steps: [LocalizedStringKey] = [
-        "Open the Photos app.",
-        "Scroll down to Utilities, then tap Recently Deleted.",
-        "Unlock it with Face ID or your passcode.",
-        "Tap Select, tap the items you just deleted, then tap Delete.",
-    ]
+    /// iOS 26 gave Photos a Collections tab and moved Delete behind the More button; before that, Photos is one long page.
+    static func steps(photosHasCollectionsTab: Bool) -> [LocalizedStringKey] {
+        [
+            "Open the Photos app.",
+            photosHasCollectionsTab
+                ? "Tap Collections, scroll down to Utilities, then tap Recently Deleted."
+                : "Scroll down to Utilities, then tap Recently Deleted.",
+            "Unlock it with Face ID or your passcode.",
+            photosHasCollectionsTab
+                ? "Tap Select, tap the items you just deleted, tap the More button (…), then tap Delete."
+                : "Tap Select, tap the items you just deleted, then tap Delete.",
+        ]
+    }
+
+    private static var stepsForThisIOS: [LocalizedStringKey] {
+        if #available(iOS 26, *) { return steps(photosHasCollectionsTab: true) }
+        return steps(photosHasCollectionsTab: false)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            ForEach(Array(Self.steps.enumerated()), id: \.offset) { index, step in
+            ForEach(Array(Self.stepsForThisIOS.enumerated()), id: \.offset) { index, step in
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Text("\(index + 1)")
                         .font(.body.weight(.bold))

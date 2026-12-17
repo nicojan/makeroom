@@ -210,7 +210,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Make Room 只能看到你的部分照片"
+            "value" : "「照片空間」只能看到你的部分照片"
           }
         }
       }
@@ -226,7 +226,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Make Room 看不到你的照片"
+            "value" : "「照片空間」看不到你的照片"
           }
         }
       }
@@ -386,7 +386,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要找出你最大的照片和影片，Make Room 必須看得到全部的照片。請打開「設定」，點「照片」，再選擇「完整取用權限」。"
+            "value" : "要找出你最大的照片和影片，「照片空間」必須看得到全部的照片。請打開「設定」，點「照片」，再選擇「完整取用權限」。"
           }
         }
       }
@@ -452,7 +452,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "歡迎使用 Make Room"
+            "value" : "歡迎使用照片空間"
           }
         }
       }
@@ -580,7 +580,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "共享圖庫是你建立的，所以算在你的空間"
+            "value" : "「共享的圖庫」是你建立的，所以算在你的空間"
           }
         }
       }
@@ -596,7 +596,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "算在共享圖庫建立者的空間"
+            "value" : "算在建立「共享的圖庫」那個人的空間"
           }
         }
       }
@@ -820,7 +820,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這個共享圖庫是你建立的嗎？"
+            "value" : "「共享的圖庫」是你建立的嗎？"
           }
         }
       }
@@ -836,7 +836,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這樣 Make Room 才知道共享圖庫有沒有佔用你的 iCloud 空間。"
+            "value" : "這樣「照片空間」才知道共享的圖庫有沒有佔用你的 iCloud 空間。"
           }
         }
       }
@@ -905,6 +905,38 @@
         }
       }
     },
+    "Tap Collections, scroll down to Utilities, then tap Recently Deleted." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap Collections, scroll down to Utilities, then tap Recently Deleted."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "點「選集」，往下捲到「更多項目」，再點「最近刪除」。"
+          }
+        }
+      }
+    },
+    "Tap Select, tap the items you just deleted, tap the More button (…), then tap Delete." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap Select, tap the items you just deleted, tap the More button (…), then tap Delete."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "點「選取」，選好剛剛刪除的項目，點「更多」按鈕（⋯），再點「刪除」。"
+          }
+        }
+      }
+    },
     "Scroll down to Utilities, then tap Recently Deleted." : {
       "localizations" : {
         "en" : {
@@ -916,7 +948,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "捲到最下面，點「最近刪除」。"
+            "value" : "往下捲到「更多項目」，再點「最近刪除」。"
           }
         }
       }
@@ -1028,7 +1060,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已用 Make Room 移到「最近刪除」的項目"
+            "value" : "已用「照片空間」移到「最近刪除」的項目"
           }
         }
       }
@@ -1092,7 +1124,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "共享圖庫"
+            "value" : "共享的圖庫"
           }
         }
       }
@@ -1370,7 +1402,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "只看共享圖庫"
+            "value" : "只看共享的圖庫"
           }
         }
       }
@@ -1644,7 +1676,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "共享圖庫，其他人加入的"
+            "value" : "共享的圖庫，其他人加入的"
           }
         }
       }
@@ -2826,7 +2858,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "它在共享圖庫裡。刪除後大家都看不到。只有加入的人能把它救回來，對方也會收到通知。目前還沒有刪除任何東西。"
+            "value" : "它在共享的圖庫裡。刪除後大家都看不到。只有加入的人能把它救回來，對方也會收到通知。目前還沒有刪除任何東西。"
           }
         }
       }
@@ -3389,7 +3421,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld 個是共享圖庫裡其他人加入的"
+                  "value" : "%lld 個是共享的圖庫裡其他人加入的"
                 }
               }
             }
@@ -3408,7 +3440,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這次 Make Room 會分成較小的幾批來送出。"
+            "value" : "這次「照片空間」會分成較小的幾批來送出。"
           }
         }
       }
@@ -3489,7 +3521,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Make Room 沒辦法移動 %lld 個項目。"
+                  "value" : "「照片空間」沒辦法移動 %lld 個項目。"
                 }
               }
             }
@@ -3914,7 +3946,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Make Room 沒有帳號，也不追蹤你。它只會在這部 iPhone 上讀取你的照片圖庫。"
+            "value" : "「照片空間」沒有帳號，也不追蹤你。它只會在這部 iPhone 上讀取你的照片圖庫。"
           }
         }
       }
@@ -3930,7 +3962,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Make Room 在這部 iPhone 上能看到什麼"
+            "value" : "「照片空間」在這部 iPhone 上能看到什麼"
           }
         }
       }
@@ -3978,7 +4010,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "可以分辨共享圖庫的項目和你自己的項目"
+            "value" : "可以分辨共享的圖庫裡的項目和你自己的項目"
           }
         }
       }
@@ -3994,7 +4026,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法分辨共享圖庫的項目和你自己的項目"
+            "value" : "無法分辨共享的圖庫裡的項目和你自己的項目"
           }
         }
       }
@@ -4010,7 +4042,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "可以看出共享圖庫的項目是誰加入的"
+            "value" : "可以看出共享的圖庫裡的項目是誰加入的"
           }
         }
       }
@@ -4026,7 +4058,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法看出共享圖庫的項目是誰加入的"
+            "value" : "無法看出共享的圖庫裡的項目是誰加入的"
           }
         }
       }
@@ -4236,7 +4268,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Make Room 會重新查看你所有的照片和影片，可能需要一分鐘。你的刪除清單和已保留的項目都不會變。"
+            "value" : "「照片空間」會重新查看你所有的照片和影片，可能需要一分鐘。你的刪除清單和已保留的項目都不會變。"
           }
         }
       }
@@ -4469,7 +4501,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld 個在共享圖庫裡。如果是其他人加入的，會留在對方的「最近刪除」裡。"
+                  "value" : "%lld 個在共享的圖庫裡。如果是其他人加入的，會留在對方的「最近刪除」裡。"
                 }
               }
             }
@@ -4503,7 +4535,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld 個在共享圖庫裡"
+                  "value" : "%lld 個在共享的圖庫裡"
                 }
               }
             }
@@ -4522,7 +4554,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "共享圖庫的項目如果是其他人加入的，會留在對方的「最近刪除」裡，直到對方清空，或滿 30 天。"
+            "value" : "共享的圖庫裡的項目如果是其他人加入的，會留在對方的「最近刪除」裡，直到對方清空，或滿 30 天。"
           }
         }
       }
@@ -4554,7 +4586,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你可以關閉這個畫面。如果一直沒有變化，請關閉 Make Room，再重新打開。"
+            "value" : "你可以關閉這個畫面。如果一直沒有變化，請關閉「照片空間」，再重新打開。"
           }
         }
       }
@@ -4602,7 +4634,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這個項目在共享圖庫裡"
+            "value" : "這個項目在共享的圖庫裡"
           }
         }
       }
@@ -4652,7 +4684,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "它在共享圖庫裡。刪除後大家都看不到。如果是其他人加入的，只有加入的人能把它救回來，對方也會收到通知。目前還沒有刪除任何東西。"
+            "value" : "它在共享的圖庫裡。刪除後大家都看不到。如果是其他人加入的，只有加入的人能把它救回來，對方也會收到通知。目前還沒有刪除任何東西。"
           }
         }
       }
@@ -4716,7 +4748,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Make Room 看不到「最近刪除」裡有什麼。如果你已經在那裡刪除這些項目，或清空了「最近刪除」，Make Room 就不會再把它們算進去。"
+            "value" : "「照片空間」看不到「最近刪除」裡有什麼。如果你已經在那裡刪除這些項目，或清空了「最近刪除」，「照片空間」就不會再把它們算進去。"
           }
         }
       }
@@ -4782,7 +4814,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Make Room 看不到「最近刪除」裡有什麼。如果你已經在那裡刪除這些項目，或清空了「最近刪除」，Make Room 就不會再把它們算進去。其他人加入的項目會留在對方的「最近刪除」裡，所以仍會算進去。"
+            "value" : "「照片空間」看不到「最近刪除」裡有什麼。如果你已經在那裡刪除這些項目，或清空了「最近刪除」，「照片空間」就不會再把它們算進去。其他人加入的項目會留在對方的「最近刪除」裡，所以仍會算進去。"
           }
         }
       }
