@@ -714,6 +714,31 @@ final class DeckModelTests: XCTestCase {
         XCTAssertEqual(app.undo?.message, "Added to your delete list. Nothing is deleted yet.")
     }
 
+    // MARK: See it bigger
+
+    func test_aPictureThatLoadedInSeeItBiggerLetsTheFailedCardBeDeleted() async {
+        let deck = await makeDeck(await makeApp(library))
+        deck.mediaPhase(.failed, for: "A")
+        XCTAssertEqual(deck.outcome(for: .delete, cardID: "A"), .refused)
+        deck.loadedBigger("A")
+        XCTAssertEqual(deck.outcome(for: .delete, cardID: "A"), .done)
+        // The card trying its own picture again takes nothing back.
+        deck.mediaPhase(.loading, for: "A")
+        deck.mediaPhase(.failed, for: "A")
+        XCTAssertEqual(deck.outcome(for: .delete, cardID: "A"), .done)
+    }
+
+    func test_seeItBiggerCountsOnlyForItsOwnCard() async {
+        let deck = await makeDeck(await makeApp(library))
+        deck.loadedBigger("B")
+        XCTAssertEqual(deck.outcome(for: .delete, cardID: "A"), .refused)
+        deck.loadedBigger("A")
+        act(deck, .keep)
+        XCTAssertEqual(deck.current?.id, "B")
+        deck.mediaPhase(.failed, for: "B")
+        XCTAssertEqual(deck.outcome(for: .delete, cardID: "B"), .refused)
+    }
+
     // MARK: Autoplay
 
     func test_autoplayNeedsTheSystemSettingAndAFreeConnectionOrTheCellularChoice() {

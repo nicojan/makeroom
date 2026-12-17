@@ -39,4 +39,46 @@ import Testing
         #expect(CardZoom.isZoomed(1) == false)
         #expect(CardZoom.isZoomed(1.2))
     }
+
+    // MARK: Moving the zoomed photo
+
+    @Test func aFingerLeftOverFromAPinchMovesThePhotoOnlyByWhatItDoesNext() {
+        let pinched = CardPan().pinched(to: 3, in: photo)
+        let first = pinched.dragged(to: CGSize(width: 120, height: 40), scale: 3, in: photo)
+        #expect(first.offset == .zero)
+        #expect(first.dragged(to: CGSize(width: 130, height: 45), scale: 3, in: photo).offset == CGSize(width: 10, height: 5))
+    }
+
+    @Test func aNewDragMovesThePhotoFromWhereTheLastOneLeftIt() {
+        // Lifted or cancelled by the system alike.
+        let left = CardPan().dragged(to: CGSize(width: 50, height: 20), scale: 3, in: photo).released()
+        #expect(left.offset == CGSize(width: 50, height: 20))
+        #expect(left.dragged(to: CGSize(width: 10, height: 0), scale: 3, in: photo).offset == CGSize(width: 60, height: 20))
+    }
+
+    @Test func aNewTouchAfterAPinchCountsItsWholeDrag() {
+        let next = CardPan().pinched(to: 3, in: photo).released()
+        #expect(next.dragged(to: CGSize(width: 16, height: 0), scale: 3, in: photo).offset == CGSize(width: 16, height: 0))
+    }
+
+    // MARK: Lifting the finger
+
+    private func end(_ width: CGFloat, _ height: CGFloat = 0, predicted: CGFloat = 0, zoomTookPart: Bool = false) -> CardDragEnd {
+        .of(translation: CGSize(width: width, height: height), predicted: CGSize(width: predicted, height: 0),
+            zoomTookPart: zoomTookPart)
+    }
+
+    @Test func aDragThatTookPartInAPinchNeverDecides() {
+        #expect(end(-200, zoomTookPart: true) == .snapBack)
+        #expect(end(200, zoomTookPart: true) == .snapBack)
+        #expect(end(-40, predicted: -900, zoomTookPart: true) == .snapBack)
+    }
+
+    @Test func aPlainSwipeStillDecides() {
+        #expect(end(-90) == .decide(.delete))
+        #expect(end(90) == .decide(.keep))
+        #expect(end(-40, predicted: -300) == .decide(.delete))
+        #expect(end(-89) == .snapBack)
+        #expect(end(-100, 120) == .snapBack)
+    }
 }

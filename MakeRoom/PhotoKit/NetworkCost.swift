@@ -10,6 +10,8 @@ final class NetworkCost {
     /// Until the first report arrives, assume the costly case so a video never starts on cellular by mistake.
     private(set) var isExpensive = true
     private(set) var isConstrained = false
+    /// There is a connection. Assumed until the first report.
+    private(set) var isOnline = true
 
     @ObservationIgnored private let monitor = NWPathMonitor()
 
@@ -17,9 +19,11 @@ final class NetworkCost {
         monitor.pathUpdateHandler = { [weak self] path in
             let expensive = path.isExpensive
             let constrained = path.isConstrained
+            let online = path.status == .satisfied
             Task { @MainActor in
                 self?.isExpensive = expensive
                 self?.isConstrained = constrained
+                self?.isOnline = online
             }
         }
         monitor.start(queue: DispatchQueue(label: "com.nicojan.makeroom.network-cost"))

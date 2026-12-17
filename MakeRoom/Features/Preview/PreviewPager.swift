@@ -22,6 +22,8 @@ struct PreviewRequest: Identifiable, Equatable {
 /// Undo all stay the deck's.
 struct DeckRoute {
     let canDelete: () -> Bool
+    /// The picture has loaded here, so it counts as loaded for the card too.
+    let pictureLoaded: () -> Void
     let decide: (CardAction) -> DeckModel.Outcome
     /// Whether Delete must ask about the Shared Library first. The Preview asks itself, in its own sheet.
     let needsWarning: () -> Bool
@@ -87,7 +89,7 @@ struct PreviewPager: View {
         ScrollView(.horizontal) {
             LazyHStack(spacing: 0) {
                 ForEach(items) { item in
-                    PreviewPage(item: item)
+                    PreviewPage(item: item, onLoaded: { deck?.pictureLoaded() })
                         .containerRelativeFrame(.horizontal)
                         .id(item.id)
                 }
@@ -211,6 +213,7 @@ struct PreviewPager: View {
 /// One page: the item's media, or a plain note when it has left the library since the list was made.
 private struct PreviewPage: View {
     let item: LibraryItem
+    let onLoaded: () -> Void
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -222,7 +225,7 @@ private struct PreviewPage: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityIdentifier(AXID.previewGone)
         } else {
-            MediaView(item: item, mode: .preview)
+            MediaView(item: item, mode: .preview, onPhase: { if $0 == .loaded { onLoaded() } })
         }
     }
 }

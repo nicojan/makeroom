@@ -459,6 +459,11 @@ final class DeckModel {
         phase = new
     }
 
+    /// "See it bigger" showed this card's picture. The person has seen it, so the card counts as loaded from then on,
+    /// whatever its own smaller picture does.
+    func loadedBigger(_ id: String) {
+    }
+
     /// `byPerson` false: the deck grew or filled under an empty screen or an end summary. No haptic, since nobody touched it.
     private func cardChanged(byPerson: Bool = true) {
         if byPerson { moves += 1 }

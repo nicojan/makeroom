@@ -10,6 +10,8 @@ import struct MakeRoomCore.LibraryItem
 struct CardView: View {
     let item: LibraryItem
     let autoplay: Bool
+    /// Asks again whether a video may play by itself, at the moment it is about to.
+    let mayAutoplay: () -> Bool
     let contributorsKnown: Bool
     let positionLabel: String
     /// Asks the deck whether a swipe may go through, so the card flies off only when it will.
@@ -47,8 +49,9 @@ struct CardView: View {
     @State private var sweptAway = false
     @State private var zoom: CGFloat = 1
     @State private var zoomBase: CGFloat = 1
-    @State private var pan: CGSize = .zero
-    @State private var panBase: CGSize = .zero
+    @State private var pan = CardPan()
+    /// The photo was pinched or zoomed at some time since the first finger came down, so this touch decides nothing.
+    @State private var zoomTookPart = false
     @State private var photoSize: CGSize = .zero
     /// True while two fingers pinch; resets on its own when the system cancels the gesture.
     @GestureState private var pinching = false
@@ -58,7 +61,6 @@ struct CardView: View {
     /// The hint has started moving the card (after its pause).
     @State private var hintMoving = false
 
-    private static let commit: CGFloat = 90
     private static let flyDistance: CGFloat = 520
     private static let flyTime: Duration = .milliseconds(180)
     private static let sweepTime: Duration = .milliseconds(400)
@@ -71,9 +73,9 @@ struct CardView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            MediaView(item: item, mode: .card(autoplay: autoplay), onPhase: onPhase)
+            MediaView(item: item, mode: .card(autoplay: autoplay), onPhase: onPhase, mayAutoplay: mayAutoplay)
                 .scaleEffect(zoom)
-                .offset(pan)
+                .offset(pan.offset)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: fills ? 140 : 220, maxHeight: fills ? .infinity : 420)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { photoSize = $0 }
@@ -97,6 +99,7 @@ struct CardView: View {
         .opacity(faded ? 0 : 1)
         .gesture(drag)
         .simultaneousGesture(magnify)
+        .gesture(TouchWatcher(onNewTouch: touchBegan))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(positionLabel). \(RowText.spoken(item, contributorsKnown: contributorsKnown))")
         .accessibilityAction(named: Text("Delete")) { decide(.delete, false) }
@@ -197,7 +200,7 @@ struct CardView: View {
         }
     }
 
-    private var progress: Double { min(1, abs(offset) / Self.commit) }
+    private var progress: Double { min(1, abs(offset) / CardDragEnd.commit) }
 
     @ViewBuilder private var tint: some View {
         if offset != 0 {
@@ -231,8 +234,11 @@ struct CardView: View {
         DragGesture(minimumDistance: 16)
             .updating($pressing) { _, state, _ in state = true }
             .onChanged { value in
-                if pinching || CardZoom.isZoomed(zoom) {
-                    if !pinching { pan = CardZoom.clampedPan(panBase + value.translation, scale: zoom, in: photoSize) }
+                if pinching || CardZoom.isZoomed(zoom) { zoomTookPart = true }
+                guard !zoomTookPart else {
+                    if !pinching, CardZoom.isZoomed(zoom) {
+                        pan = pan.dragged(to: value.translation, scale: zoom, in: photoSize)
+                    }
                     return
                 }
                 let wide = abs(value.translation.width) > abs(value.translation.height)
@@ -247,24 +253,23 @@ struct CardView: View {
                 offset = value.translation.width
             }
             .onEnded { value in
-                if pinching || CardZoom.isZoomed(zoom) {
-                    // A drag that began before the pinch may have moved the card: put it back.
-                    if dragging, !leaving { snapBack() }
-                    dragging = false
-                    panBase = pan
+                let moved = dragging
+                dragging = false
+                pan = pan.released()
+                guard !leaving else { return }
+                let end = CardDragEnd.of(
+                    translation: value.translation, predicted: value.predictedEndTranslation,
+                    zoomTookPart: zoomTookPart || pinching || CardZoom.isZoomed(zoom))
+                guard case .decide(let action) = end else {
+                    // A drag that only moved the zoomed photo left the card where it was.
+                    if moved || !zoomTookPart { snapBack() }
                     return
                 }
-                dragging = false
-                guard !leaving else { return }
-                let wide = abs(value.translation.width) > abs(value.translation.height)
-                let travelled = max(abs(value.translation.width), abs(value.predictedEndTranslation.width) / 3)
-                guard wide, travelled >= Self.commit else { return snapBack() }
-                let action: CardAction = value.translation.width < 0 ? .delete : .keep
                 switch outcome(action) {
                 case .done:
                     guard beginLeaving() else { return snapBack() }
                     leaving = true
-                    Task { await leave(action, toward: value.translation.width < 0 ? -1 : 1) }
+                    Task { await leave(action, toward: action == .delete ? -1 : 1) }
                 case .needsWarning:
                     decide(action, false)  // raises the warning sheet; the card stays
                     snapBack()
@@ -273,9 +278,16 @@ struct CardView: View {
             }
     }
 
+    /// A finger came down on a card nobody was touching: what an earlier touch did no longer counts.
+    private func touchBegan() {
+        zoomTookPart = false
+        pan = pan.released()
+    }
+
     /// The gesture is over. When the system cancelled it, `onEnded` never ran: settle the card here so it cannot be
     /// left off-centre under a stamp. Runs after `onEnded` when both happen, which has already handled the card.
     private func dragEndedOrCancelled() {
+        pan = pan.released()
         Task { @MainActor in
             guard dragging else { return }
             dragging = false
@@ -330,26 +342,26 @@ struct CardView: View {
         MagnifyGesture()
             .updating($pinching) { _, state, _ in state = true }
             .onChanged { value in
+                zoomTookPart = true
                 if !CardZoom.isZoomed(zoom) {
                     onTouch()
                     cancelHint(settle: !leaving)
                     if !leaving { snapBack() }
                 }
                 zoom = CardZoom.scale(from: zoomBase, pinch: value.magnification)
-                pan = CardZoom.clampedPan(pan, scale: zoom, in: photoSize)
+                pan = pan.pinched(to: zoom, in: photoSize)
             }
     }
 
     /// The pinch is over (ended or cancelled by the system): the zoom stays where it is, unless it is nearly normal.
     private func settlePinch() {
         let rest = CardZoom.settled(zoom)
-        let restPan = CardZoom.clampedPan(pan, scale: rest, in: photoSize)
+        let restPan = pan.pinched(to: rest, in: photoSize)
         withAnimation(reduceMotion ? nil : .spring(duration: 0.25)) {
             zoom = rest
             pan = restPan
         }
         zoomBase = rest
-        panBase = restPan
     }
 
     private func doubleTapped() {
@@ -359,10 +371,9 @@ struct CardView: View {
         let next = CardZoom.doubleTapped(from: zoom)
         withAnimation(reduceMotion ? nil : .spring(duration: 0.3)) {
             zoom = next
-            pan = .zero
+            pan = CardPan()
         }
         zoomBase = next
-        panBase = .zero
     }
 }
 
@@ -372,6 +383,3 @@ struct CardPhotoBounds: PreferenceKey {
     static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
 }
 
-private func + (lhs: CGSize, rhs: CGSize) -> CGSize {
-    CGSize(width: lhs.width + rhs.width, height: lhs.height + rhs.height)
-}

@@ -20,7 +20,11 @@ struct MediaView: View {
     let item: LibraryItem
     let mode: Mode
     var onPhase: (MediaPhase) -> Void = { _ in }
+    /// A deck card's video: whether it may play by itself right now. `mode` says it too, but a load that is already
+    /// running keeps the answer it started with.
+    var mayAutoplay: () -> Bool = { true }
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var image: UIImage?
     @State private var live: PHLivePhoto?
     @State private var player: AVPlayer?
@@ -32,6 +36,11 @@ struct MediaView: View {
     @State private var loadingPlayer = false
 
     private struct LoadKey: Hashable { let id: String; let attempt: Int }
+    private struct AutoplayKey: Hashable { let id: String; let on: Bool }
+
+    private var autoplays: Bool { mode == .card(autoplay: true) && item.kind == .video }
+    /// The app is in front and has a connection.
+    private var canReach: Bool { scenePhase == .active && NetworkCost.shared.isOnline }
 
     var body: some View {
         ZStack {
@@ -44,6 +53,17 @@ struct MediaView: View {
             guard playRequested else { return }
             await startPlayer()
             if player == nil { playRequested = false }
+        }
+        // Keyed on the policy, so turning it off also stops a video that is still being fetched.
+        .task(id: AutoplayKey(id: item.id, on: autoplays && phase == .loaded)) {
+            if autoplays, phase == .loaded { await startPlayer() }
+        }
+        .onChange(of: mode) { stopAutoplayIfNotAllowed() }
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.videoAutoplayStatusDidChangeNotification)) { _ in
+            stopAutoplayIfNotAllowed()
+        }
+        .onChange(of: canReach) { was, now in
+            if MediaRetry.isDue(phase: phase, mode: mode, couldReach: was, canReach: now) { attempt += 1 }
         }
         .onChange(of: phase) { _, new in onPhase(new) }
         .onDisappear { player?.pause() }
@@ -126,24 +146,22 @@ struct MediaView: View {
         progress = nil
         image = nil
         live = nil
-        player?.pause()
-        player = nil
+        dropPlayer()
         playRequested = false
         loadingPlayer = false
         switch mode {
-        case .card(let autoplay): await loadCard(autoplay: autoplay)
+        case .card: await loadCard()
         case .preview: await loadPreview()
         }
     }
 
-    private func loadCard(autoplay: Bool) async {
+    private func loadCard() async {
         let result = await MediaLoader.shared.cardImage(for: item.id)
         guard !Task.isCancelled else { return }
         switch result {
         case .success(let picture):
             image = picture
             phase = .loaded
-            if autoplay, item.kind == .video { await startPlayer() }
         case .failure(.cancelled): break
         case .failure: phase = .failed
         }
@@ -191,7 +209,11 @@ struct MediaView: View {
         loadingPlayer = true
         progress = nil
         defer { loadingPlayer = false }
-        switch await MediaLoader.shared.playerItem(for: item.id, onProgress: report) {
+        let mayPlay = mode == .preview ? { true } : mayAutoplay
+        let outcome = await PlayerStart.item(mayPlay: mayPlay) {
+            await MediaLoader.shared.playerItem(for: item.id, onProgress: report)
+        }
+        switch outcome {
         case .success(let playerItem):
             guard !Task.isCancelled else { return }
             let next = AVPlayer(playerItem: playerItem)
@@ -203,6 +225,38 @@ struct MediaView: View {
             guard !Task.isCancelled, error != .cancelled else { return }
             if mode == .preview { phase = .failed }
         }
+    }
+
+    /// A deck card goes back to its still picture. A video started with a tap in Preview is the person's own choice.
+    private func stopAutoplayIfNotAllowed() {
+        guard mode != .preview, mode == .card(autoplay: false) || !mayAutoplay() else { return }
+        dropPlayer()
+    }
+
+    /// Letting go of the item is what stops the streaming; a paused player goes on loading.
+    private func dropPlayer() {
+        player?.pause()
+        player?.replaceCurrentItem(with: nil)
+        player = nil
+    }
+}
+
+/// Gets a video ready to play, asking `mayPlay` before the request and again when it answers: the connection can become
+/// cellular in between. Not allowed counts as cancelled, so the still picture stays.
+@MainActor
+enum PlayerStart {
+    static func item<Item>(
+        mayPlay: () -> Bool, request: () async -> Result<Item, MediaLoadError>
+    ) async -> Result<Item, MediaLoadError> {
+        await request()
+    }
+}
+
+/// A deck card that could not load tries again by itself when the app comes back to the front or the connection returns.
+/// Preview has its own "Try again".
+enum MediaRetry {
+    static func isDue(phase: MediaPhase, mode: MediaView.Mode, couldReach: Bool, canReach: Bool) -> Bool {
+        false
     }
 }
 

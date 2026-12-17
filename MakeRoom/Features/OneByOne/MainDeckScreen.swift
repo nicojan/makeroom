@@ -120,6 +120,7 @@ struct MainDeckScreen: View {
         let id = request.startID
         return DeckRoute(
             canDelete: { deck.outcome(for: .delete, cardID: id) != .refused },
+            pictureLoaded: { deck.loadedBigger(id) },
             decide: { deck.decide($0, for: id) },
             needsWarning: { deck.needsWarning(for: id) },
             answer: { deck.answer($0, for: id) })
@@ -442,7 +443,7 @@ struct MainDeckScreen: View {
 
     private func cardView(_ deck: DeckModel, _ card: LibraryItem, fills: Bool, floatsNote: Bool = false) -> some View {
         CardView(
-            item: card, autoplay: autoplay, contributorsKnown: app.contributorsKnown,
+            item: card, autoplay: autoplay, mayAutoplay: { autoplay }, contributorsKnown: app.contributorsKnown,
             positionLabel: positionText(deck),
             outcome: { deck.outcome(for: $0, cardID: card.id) },
             beginLeaving: { deck.beginLeaving(card.id) },
