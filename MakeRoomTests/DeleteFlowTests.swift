@@ -13,6 +13,10 @@ private enum Step: Equatable {
     case halfLie
     /// Waits (as iOS's alert does) until `release()`, then removes the ids.
     case hold
+    /// Waits like `hold`, then fails and removes nothing.
+    case holdThenFail
+    /// Removes the ids, and still says it failed.
+    case failButMove
 }
 
 /// A library in memory that is both the scanner and the deleter, so what is deleted is what the scanner then reports.
@@ -25,6 +29,10 @@ private actor FlowLibrary: LibraryScanning, AssetDeleting {
     private var held: CheckedContinuation<Void, Never>?
     private var reconcileHeld: CheckedContinuation<Void, Never>?
     private var blocksReconcile = false
+    private var holdsFullScan = false
+    private var heldScan: AsyncStream<ScanEvent>.Continuation?
+    /// What the last held full scan fetched when it started: its batch, and the ids it reports until a reconcile.
+    private var scanned: [LibraryItem]?
 
     init(_ items: [LibraryItem], script: [Step] = []) {
         self.items = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
@@ -44,24 +52,51 @@ private actor FlowLibrary: LibraryScanning, AssetDeleting {
     func blockReconciles() { blocksReconcile = true }
     func unblockReconcile() { blocksReconcile = false; reconcileHeld?.resume(); reconcileHeld = nil }
 
+    /// From now on a full scan fetches at its start, as the real one does, and reports it in `finishFullScan()`.
+    func holdFullScans() { holdsFullScan = true }
+    func finishFullScan() {
+        heldScan?.yield(.batch(scanned ?? []))
+        heldScan?.yield(.finished)
+        heldScan?.finish()
+        heldScan = nil
+    }
+
+    /// The person put this back from Recently Deleted; the next reconcile reports it.
+    func recover(_ item: LibraryItem) { items[item.id] = item; gone.removeAll { $0 == item.id }; recovered.append(item) }
+    private var recovered: [LibraryItem] = []
+
+    /// What PhotoKit finds by id right now, whatever a scan has reported.
+    func holds(_ ids: [String]) -> Set<String> { Set(ids).intersection(items.values.flatMap(\.memberIDs)) }
+
     func setScript(_ script: [Step]) { self.script = script }
 
     func cached() async -> [LibraryItem] { Array(items.values) }
     func fullScan() async -> AsyncStream<ScanEvent> {
         fullScans += 1
-        return AsyncStream { $0.finish() }
+        guard holdsFullScan else { return AsyncStream { $0.finish() } }
+        let fetched = Array(items.values)
+        scanned = fetched
+        let (stream, continuation) = AsyncStream.makeStream(of: ScanEvent.self)
+        continuation.yield(.fullScanBegan)
+        continuation.yield(.started(total: fetched.count))
+        heldScan = continuation
+        return stream
     }
     func reconcile() async -> AsyncStream<ScanEvent> {
         if blocksReconcile { await withCheckedContinuation { reconcileHeld = $0 } }
         let removed = gone
         gone = []
+        let back = recovered
+        recovered = []
+        scanned = nil
         return AsyncStream { continuation in
+            if !back.isEmpty { continuation.yield(.batch(back)) }
             if !removed.isEmpty { continuation.yield(.removed(removed)) }
             continuation.yield(.finished)
             continuation.finish()
         }
     }
-    func existingIDs() async -> Set<String>? { Set(items.values.flatMap(\.memberIDs)) }
+    func existingIDs() async -> Set<String>? { Set((scanned ?? Array(items.values)).flatMap(\.memberIDs)) }
     func contributorsKnown() async -> Bool { true }
     func commitEmptyLibrary() async -> Bool { false }
 
@@ -77,6 +112,12 @@ private actor FlowLibrary: LibraryScanning, AssetDeleting {
         case .hold:
             await withCheckedContinuation { held = $0 }
             remove(ids)
+        case .holdThenFail:
+            await withCheckedContinuation { held = $0 }
+            throw .failed("no")
+        case .failButMove:
+            remove(ids)
+            throw .failed("no")
         }
     }
 
@@ -141,10 +182,7 @@ final class DeleteFlowTests: XCTestCase {
         return DeleteFlow(
             app: app, maxPerRequest: maxPerRequest, stallAfter: stallAfter,
             albumCounts: { ids in Dictionary(uniqueKeysWithValues: ids.map { ($0, albums[$0] ?? 0) }) },
-            existence: { ids in
-                let all = await library.existingIDs() ?? []
-                return Set(ids).intersection(all)
-            })
+            existence: { ids in await library.holds(ids) })
     }
 
     private func waitUntil(_ condition: @MainActor () -> Bool) async {
@@ -572,5 +610,148 @@ final class DeleteFlowTests: XCTestCase {
         await move.value
         await waitUntil { second.phase == .list }
         XCTAssertEqual(second.phase, .list)
+    }
+
+    // MARK: Only what is still on the list is sent
+
+    func test_anItemTakenOffWhileIOSWaitsIsNeverSent() async {
+        let app = await makeApp(four, script: [.hold, .ok])
+        app.addToList(["A", "B"])
+        let flow = makeFlow(app, maxPerRequest: 1, stallAfter: .milliseconds(50))
+        await flow.begin()
+        let move = Task { await flow.confirmMove() }
+        await waitUntil { flow.phase == .stalled }
+        app.takeOff(["B"])
+        await library.release()
+        await move.value
+        let calls = await library.calls
+        XCTAssertEqual(calls, [["A"]])
+        let held = await library.holds(["A", "B"])
+        XCTAssertEqual(held, ["B"])
+        XCTAssertEqual(flow.phase, .done(DeleteFlow.Done(count: 1, bytes: 400, fromOthers: 0)), "B is not a failure")
+        XCTAssertTrue(app.deleteList.isEmpty, "B is not put back on the list")
+    }
+
+    func test_anItemTakenOffIsNotCountedWhenAnotherFails() async {
+        let app = await makeApp(four, script: [.holdThenFail])
+        app.addToList(["A", "B"])
+        let flow = makeFlow(app, maxPerRequest: 1, stallAfter: .milliseconds(50))
+        await flow.begin()
+        let move = Task { await flow.confirmMove() }
+        await waitUntil { flow.phase == .stalled }
+        app.takeOff(["B"])
+        await library.release()
+        await move.value
+        guard case .failed(let failure) = flow.phase else { return XCTFail("\(flow.phase)") }
+        XCTAssertEqual(failure.remaining.map(\.id), ["A"])
+        let calls = await library.calls
+        XCTAssertEqual(calls, [["A"]])
+    }
+
+    func test_theStalledMessageGoesAwayWhenIOSAsksAboutTheNextRequest() async {
+        let app = await makeApp(four, script: [.hold, .hold])
+        app.addToList(["A", "B"])
+        let flow = makeFlow(app, maxPerRequest: 1, stallAfter: .milliseconds(400))
+        await flow.begin()
+        let move = Task { await flow.confirmMove() }
+        await waitUntil { flow.phase == .stalled }
+        await library.release()
+        await waitUntil { flow.phase == .moving }
+        XCTAssertEqual(flow.phase, .moving, "iOS answered the first; the second has only just been asked")
+        await waitUntil { flow.phase == .stalled }
+        XCTAssertEqual(flow.phase, .stalled, "each request has its own wait")
+        await library.release()
+        await move.value
+        XCTAssertEqual(flow.phase, .done(DeleteFlow.Done(count: 2, bytes: 700, fromOthers: 0)))
+    }
+
+    // MARK: One refused item does not block the rest
+
+    func test_oneItemIOSRefusesDoesNotBlockTheOthers() async {
+        let app = await makeApp(four, script: [.fail("no")])
+        app.addToList(["A", "B", "C", "D"])
+        let flow = makeFlow(app, maxPerRequest: 1)
+        await flow.begin()
+        await flow.confirmMove()
+        guard case .failed(let failure) = flow.phase else { return XCTFail("\(flow.phase)") }
+        XCTAssertEqual(failure.remaining.map(\.id), ["A"], "only what really failed")
+        XCTAssertEqual(failure.movedBefore, 3)
+        XCTAssertNil(failure.smallerGroups)
+        XCTAssertEqual(app.deleteList.map(\.id), ["A"])
+        let calls = await library.calls
+        XCTAssertEqual(calls, [["A"], ["B"], ["C"], ["D"]], "as many requests as the sheet said, each sent once")
+    }
+
+    func test_aRefusedBurstDoesNotBlockTheOthersAndTheirGroupCanStillShrink() async {
+        let app = await makeApp([burst("X", frames: 4, bytes: 900), entry("S1", bytes: 20), entry("S2", bytes: 10)],
+                                script: [.fail("no"), .fail("no")])
+        app.addToList(["X", "S1", "S2"])
+        let flow = makeFlow(app, maxPerRequest: 4)
+        await flow.begin()
+        await flow.confirmMove()
+        guard case .failed(let failure) = flow.phase else { return XCTFail("\(flow.phase)") }
+        XCTAssertEqual(failure.previousMax, 2, "the group of two is what can be made smaller")
+        XCTAssertEqual(failure.smallerGroups?.requestCount, 3)
+    }
+
+    func test_cancellingAfterARefusedItemStopsTheRun() async {
+        let app = await makeApp(four, script: [.fail("no"), .cancel])
+        app.addToList(["A", "B", "C"])
+        let flow = makeFlow(app, maxPerRequest: 1)
+        await flow.begin()
+        await flow.confirmMove()
+        let calls = await library.calls
+        XCTAssertEqual(calls, [["A"], ["B"]], "nothing is asked after a cancel")
+        XCTAssertEqual(flow.phase, .list)
+        XCTAssertEqual(app.deleteList.map(\.id), ["A", "B", "C"])
+    }
+
+    // MARK: Moved although the request failed
+
+    func test_itemsThatLeftAlthoughTheRequestFailedAreLogged() async {
+        let app = await makeApp(four, script: [.failButMove])
+        app.addToList(["A", "B"])
+        let flow = makeFlow(app)
+        await flow.begin()
+        await flow.confirmMove()
+        XCTAssertEqual(flow.phase, .done(DeleteFlow.Done(count: 2, bytes: 700, fromOthers: 0)))
+        XCTAssertEqual(app.log.entries.map(\.id).sorted(), ["A", "B"])
+        XCTAssertEqual(app.recentlyDeleted, Tally(count: 2, bytes: 700))
+        XCTAssertNil(app.decisions.decision(for: "A"))
+    }
+
+    func test_itemsThatStayedAreNotLogged() async {
+        let app = await makeApp(four, script: [.lie])
+        app.addToList(["A"])
+        await library.blockReconciles()
+        let flow = makeFlow(app)
+        await flow.begin()
+        await flow.confirmMove()
+        XCTAssertTrue(app.log.entries.isEmpty)
+        await library.unblockReconcile()
+    }
+
+    // MARK: Deleting during a full scan
+
+    func test_deletingDuringAFullScanDoesNotPutTheItemBack() async {
+        let app = await makeApp(four)
+        await library.holdFullScans()
+        let scan = Task { await app.rescanLibrary() }
+        await waitUntil { app.scan.total == 4 }
+        await library.blockReconciles()
+        app.addToList(["A"])
+        let flow = makeFlow(app)
+        await flow.begin()
+        await flow.confirmMove()
+        await library.finishFullScan()
+        await scan.value
+        XCTAssertEqual(app.items.map(\.id).sorted(), ["B", "C", "D"], "the scan fetched A before it was moved")
+        XCTAssertEqual(app.log.entries.map(\.id), ["A"], "the scan's old ids do not drop A from the log")
+        XCTAssertEqual(app.recentlyDeleted.count, 1)
+
+        await library.recover(four[0])
+        await library.unblockReconcile()
+        await waitUntil { app.item(id: "A") != nil }
+        XCTAssertNotNil(app.item(id: "A"), "recovered in Photos, so the next reconcile brings it back")
     }
 }

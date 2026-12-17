@@ -107,6 +107,10 @@ final class AppModel {
     @ObservationIgnored private var started = false
     /// A move to Recently Deleted has been sent and has not finished (iOS may still be asking).
     @ObservationIgnored private(set) var moveInFlight = false
+    /// What the move in flight has really asked iOS for, so an item taken off in time is never counted as moved.
+    @ObservationIgnored private var sentThisMove: Set<String> = []
+    /// The scans and reconciles being applied, oldest first. Each remembers what left the library after it fetched.
+    @ObservationIgnored private var scanRuns: [ScanRun] = []
     @ObservationIgnored private var firstScanDone = false
     @ObservationIgnored private var storesLoaded = false
     @ObservationIgnored private var saveTask: Task<Void, Never>?
@@ -294,9 +298,22 @@ final class AppModel {
         }
     }
 
+    /// One run being applied. What it fetched can be older than a move, so ids that left since are kept out of its
+    /// batches and its id set. They go with the run: the next one fetches afresh, so a recovered item comes back.
+    private struct ScanRun {
+        let id = UUID()
+        var hasReported = false
+        var gone: Set<String> = []
+    }
+
+    private func gone(during run: UUID) -> Set<String> { scanRuns.first { $0.id == run }?.gone ?? [] }
+
     /// Applies one run's events. The banner and the empty-set pruning exception belong to full scans only,
     /// including a reconcile that fell back to one (its `started` total is a change count otherwise).
     private func consume(_ events: AsyncStream<ScanEvent>, startsAsFullScan: Bool) async {
+        let run = ScanRun()
+        scanRuns.append(run)
+        defer { scanRuns.removeAll { $0.id == run.id } }
         var isFull = startsAsFullScan
         if isFull { scan = (0, 0, true) }
         // Whether a cache existed when this full scan began; batches of the scan itself do not count.
@@ -305,6 +322,7 @@ final class AppModel {
         var finished = false
         var received = 0
         for await event in events {
+            scanRuns = scanRuns.map { var copy = $0; if copy.id == run.id { copy.hasReported = true }; return copy }
             switch event {
             case .fullScanBegan:
                 isFull = true
@@ -316,7 +334,8 @@ final class AppModel {
                 if isFull { scan = (0, total, true) }
             case .batch(let batch):
                 received += batch.count
-                for item in batch { itemsByID[item.id] = item }
+                let gone = gone(during: run.id)
+                for item in batch where !gone.contains(item.id) { itemsByID[item.id] = item }
                 if isFull { scan = (received, max(scan.total, received), true) }
                 refreshItems()
                 markLaunchStep("batchApplied")
@@ -341,7 +360,7 @@ final class AppModel {
         if isFull, reportedTotal == 0, hadItemsAtStart {
             emptyConfirmed = await scanner.commitEmptyLibrary()
         }
-        await pruneAfterScan(fullScanTotal: isFull ? reportedTotal : nil, emptyConfirmed: emptyConfirmed)
+        await pruneAfterScan(run.id, fullScanTotal: isFull ? reportedTotal : nil, emptyConfirmed: emptyConfirmed)
         hasCompletedScan = true
         if !firstScanDone {
             firstScanDone = true
@@ -352,14 +371,15 @@ final class AppModel {
     /// Drops decisions, log entries and items for things the library no longer has. Only ever with a
     /// completed scan's ID set, and never an empty set unless a full scan reported a total of zero
     /// (and, when items were cached, the scanner committed the empty library).
-    private func pruneAfterScan(fullScanTotal: Int?, emptyConfirmed: Bool) async {
-        guard let existing = await scanner.existingIDs() else { return }
-        if existing.isEmpty {
+    private func pruneAfterScan(_ run: UUID, fullScanTotal: Int?, emptyConfirmed: Bool) async {
+        guard let reported = await scanner.existingIDs() else { return }
+        if reported.isEmpty {
             guard fullScanTotal == 0 else { return }
             // A single scan reporting nothing could be a glitch: with items cached, only the scanner's commit
             // (two empty full scans in a row, by its own count) lets anything be pruned.
             guard emptyConfirmed else { return }
         }
+        let existing = reported.subtracting(gone(during: run))
         decisions = decisions.pruned(existing: existing)
         log = log.current(now: now(), existingIDs: existing)
         for id in itemsByID.keys where !existing.contains(id) { itemsByID[id] = nil }
@@ -699,13 +719,29 @@ final class AppModel {
     // MARK: Moving to Recently Deleted
 
     /// Moves the listed items to Recently Deleted. Items that moved are logged and leave the list; the rest stay.
-    /// Never retries: the caller decides what to offer next.
+    /// Never retries: the caller decides what to offer next. The list is read again before each request, so an item
+    /// taken off meanwhile is not sent; `willSend` runs just before each one that is. With `existence`, what moved is
+    /// what that lookup says has left the library, whatever the requests reported.
     func moveToRecentlyDeleted(
-        _ listed: [LibraryItem], maxPerRequest: Int = DeletePlanner.maxPerRequest
+        _ listed: [LibraryItem], maxPerRequest: Int = DeletePlanner.maxPerRequest,
+        willSend: @escaping @MainActor () -> Void = {}, existence: (([String]) async -> Set<String>)? = nil
     ) async -> DeleteOutcome {
         clearUndo()
         moveInFlight = true
-        let outcome = await DeletePlanner.run(DeletePlanner.batches(listed, maxPerRequest: maxPerRequest), using: deleter)
+        sentThisMove = []
+        let reported = await DeletePlanner.run(
+            DeletePlanner.batches(listed, maxPerRequest: maxPerRequest), using: deleter,
+            stillWanted: { [self] batch in await stillListed(batch, willSend: willSend) })
+        var outcome = reported
+        if let existence {
+            let present = await existence(listed.flatMap(\.memberIDs))
+            let left = listed.filter { present.isDisjoint(with: $0.memberIDs) }
+            outcome = reported.verified(
+                moved: left.filter { sentThisMove.contains($0.id) },
+                // Taken off the list meanwhile: not moved, and not something that failed either.
+                remaining: deleteListed(listed.filter { !present.isDisjoint(with: $0.memberIDs) }))
+            libraryNoLongerHolds(left.map(\.id))
+        }
         if !outcome.moved.isEmpty {
             log = log.recording(outcome.moved, at: now())
             decisions = decisions.clearing(outcome.moved.map(\.id))
@@ -717,6 +753,20 @@ final class AppModel {
         moveInFlight = false
         queueReconcile()
         return outcome
+    }
+
+    private func deleteListed(_ items: [LibraryItem]) -> [LibraryItem] {
+        let onList = decisions.onListIDs
+        return items.filter { onList.contains($0.id) }
+    }
+
+    /// Which of a batch's items are on the delete list right now. They are about to be sent.
+    private func stillListed(_ batch: [LibraryItem], willSend: @MainActor () -> Void) -> Set<String> {
+        let ids = Set(deleteListed(batch).map(\.id))
+        guard !ids.isEmpty else { return [] }
+        sentThisMove.formUnion(ids)
+        willSend()
+        return ids
     }
 
     /// The person said the items are gone from Recently Deleted. Make Room cannot check that, so it takes their
@@ -749,6 +799,12 @@ final class AppModel {
     /// shows now, as a reconcile's removal would, so counts are right without waiting for a scan to finish.
     func libraryNoLongerHolds(_ ids: [String]) {
         guard !ids.isEmpty else { return }
+        // A run queued behind another has not fetched yet: it will see the library as it is, so it needs no filter.
+        scanRuns = scanRuns.enumerated().map { index, run in
+            var copy = run
+            if index == 0 || run.hasReported { copy.gone.formUnion(ids) }
+            return copy
+        }
         for id in ids { itemsByID[id] = nil }
         refreshItems()
     }

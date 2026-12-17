@@ -157,21 +157,23 @@ final class DeleteFlow {
     func confirmMove() async {
         guard case .confirming(let plan) = phase else { return }
         phase = .moving
-        startWatchdog()
-        let outcome = await app.moveToRecentlyDeleted(plan.listed, maxPerRequest: plan.maxPerRequest)
-        watchdog?.cancel()
-        // Ask the library what is really gone instead of believing the outcome.
-        let existing = await existence(plan.listed.flatMap(\.memberIDs))
-        let stayed = plan.listed.filter { Self.isPresent($0, in: existing) }
-        let gone = plan.listed.filter { !Self.isPresent($0, in: existing) }
-        // Reported as moved but still in the library: never lose them from the list.
-        let reported = Set(outcome.moved.map(\.id))
-        let notMoved = stayed.filter { reported.contains($0.id) }.map(\.id)
-        if !notMoved.isEmpty { app.addToList(notMoved) }
-        app.libraryNoLongerHolds(gone.map(\.id))
+        let outcome = await app.moveToRecentlyDeleted(
+            plan.listed, maxPerRequest: plan.maxPerRequest,
+            willSend: { [weak self] in self?.requestWillStart() },
+            // iOS has answered the last request. Ask the library what is really gone instead of believing the outcome.
+            existence: { [self] ids in
+                watchdog?.cancel()
+                return await existence(ids)
+            })
         let known = Set(movedThisRound.map(\.id))
-        movedThisRound += gone.filter { !known.contains($0.id) }
-        conclude(outcome, plan: plan, stayed: stayed, goneThisRun: gone.count)
+        movedThisRound += outcome.moved.filter { !known.contains($0.id) }
+        conclude(outcome)
+    }
+
+    /// iOS is about to ask about one request. Each gets its own wait, so a slow answer to an earlier one is over.
+    private func requestWillStart() {
+        if phase == .stalled { phase = .moving }
+        startWatchdog()
     }
 
     /// A flow that found an earlier request still waiting goes back to the list once that request has ended.
@@ -197,31 +199,27 @@ final class DeleteFlow {
         }
     }
 
-    private func conclude(_ outcome: DeleteOutcome, plan: Plan, stayed: [LibraryItem], goneThisRun: Int) {
-        if stayed.isEmpty {
+    private func conclude(_ outcome: DeleteOutcome) {
+        if outcome.remaining.isEmpty {
             phase = movedThisRound.isEmpty ? .list : .done(doneSummary())
         } else if let message = outcome.failure {
-            phase = .failed(failure(message, outcome: outcome, plan: plan, stayed: stayed))
+            phase = .failed(failure(message, outcome: outcome))
         } else {
             // A cancel (or a run that did less than it said) is not an error: back to the list as it is now.
-            if goneThisRun > 0 {
-                app.offerNotice(message: String(localized: "Moved \(goneThisRun) items to Recently Deleted. The rest are still on your list."))
+            if !outcome.moved.isEmpty {
+                app.offerNotice(message: String(localized: "Moved \(outcome.moved.count) items to Recently Deleted. The rest are still on your list."))
             }
             phase = .list
         }
     }
 
-    private func failure(_ message: String, outcome: DeleteOutcome, plan: Plan, stayed: [LibraryItem]) -> Failure {
-        let batches = DeletePlanner.batches(plan.listed, maxPerRequest: plan.maxPerRequest)
-        let index = min(max(outcome.requestsMade - 1, 0), max(batches.count - 1, 0))
-        let failedIDs = batches.isEmpty ? 1 : max(1, batches[index].reduce(0) { $0 + $1.memberIDs.count })
-        let retry = DeletePlanner.retryPlan(stayed, previousMax: failedIDs)
-        // Judge by the biggest request the retry would really send. A burst is never split, so a nominal limit that
-        // is lower than the burst's own id count changes nothing and must not be offered.
-        let largestRetry = retry.batches.map { $0.reduce(0) { $0 + $1.memberIDs.count } }.max() ?? failedIDs
-        let smaller = largestRetry < failedIDs
+    private func failure(_ message: String, outcome: DeleteOutcome) -> Failure {
+        // Half of what a request of several items carried always splits it. One item (a burst included) never
+        // splits, so smaller groups would only send the same request again and must not be offered.
+        let retry = DeletePlanner.retryPlan(outcome.remaining, previousMax: outcome.failedIDCount)
+        let smaller = outcome.canShrink
             ? SmallerGroups(requestCount: retry.batches.count, maxPerRequest: retry.maxPerRequest) : nil
-        return Failure(message: message, remaining: stayed, previousMax: failedIDs,
+        return Failure(message: message, remaining: outcome.remaining, previousMax: outcome.failedIDCount,
                        movedBefore: movedThisRound.count, smallerGroups: smaller)
     }
 

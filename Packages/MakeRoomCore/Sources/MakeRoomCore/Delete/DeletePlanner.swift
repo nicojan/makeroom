@@ -40,13 +40,26 @@ public struct DeleteOutcome: Equatable, Sendable {
     public let failure: String?
     /// Number of delete calls actually made.
     public let requestsMade: Int
+    /// How many ids the last failed request carried; 0 when none failed.
+    public let failedIDCount: Int
+    /// The failed request held more than one item, so smaller groups can still help.
+    public let canShrink: Bool
 
-    public init(moved: [LibraryItem], remaining: [LibraryItem], cancelled: Bool, failure: String?, requestsMade: Int) {
+    public init(moved: [LibraryItem], remaining: [LibraryItem], cancelled: Bool, failure: String?, requestsMade: Int,
+                failedIDCount: Int = 0, canShrink: Bool = false) {
         self.requestsMade = requestsMade
+        self.failedIDCount = failedIDCount
+        self.canShrink = canShrink
         self.moved = moved
         self.remaining = remaining
         self.cancelled = cancelled
         self.failure = failure
+    }
+
+    /// The same run, with what the library says about each item in place of what the requests reported.
+    public func verified(moved: [LibraryItem], remaining: [LibraryItem]) -> DeleteOutcome {
+        DeleteOutcome(moved: moved, remaining: remaining, cancelled: cancelled, failure: failure,
+                      requestsMade: requestsMade, failedIDCount: failedIDCount, canShrink: canShrink)
     }
 }
 
@@ -116,36 +129,59 @@ public enum DeletePlanner {
         return result
     }
 
-    /// Runs the batches in order and never retries. The first failure or cancel (including a cancelled
-    /// surrounding task, checked before each request) stops the run: the failed batch and everything after it
-    /// are `remaining`, in the original order. An empty list makes no requests; the UI must not offer Delete then.
-    public static func run(_ batches: [[LibraryItem]], using deleter: some AssetDeleting) async -> DeleteOutcome {
+    /// Runs the batches in order and never retries. A cancel (including a cancelled surrounding task, checked before
+    /// each request) stops the run. So does a failure, unless the failed request held one item: that cannot be sent
+    /// any smaller, so the run goes on and one refused item never blocks the rest. Everything that did not move is
+    /// `remaining`, in the original order. An empty list makes no requests; the UI must not offer Delete then.
+    ///
+    /// `stillWanted` is asked right before each request which of the batch's ids may still go. It can only take items
+    /// out: an id it names that is not in the batch is ignored. Items it leaves out are in neither `moved` nor
+    /// `remaining`, and a batch it empties makes no request.
+    public static func run(
+        _ batches: [[LibraryItem]],
+        using deleter: some AssetDeleting,
+        stillWanted: (@Sendable ([LibraryItem]) async -> Set<String>)? = nil
+    ) async -> DeleteOutcome {
         let queue = batches.filter { !$0.isEmpty }
         var moved: [LibraryItem] = []
+        var failed: [LibraryItem] = []
+        var failure: (message: String, idCount: Int)?
         var requestsMade = 0
 
-        for (index, batch) in queue.enumerated() {
-            let pending = Array(queue[index...].joined())
+        for (index, planned) in queue.enumerated() {
+            let later = queue[(index + 1)...].joined()
             if Task.isCancelled {
-                return DeleteOutcome(moved: moved, remaining: pending, cancelled: true, failure: nil,
+                return DeleteOutcome(moved: moved, remaining: failed + planned + later, cancelled: true, failure: nil,
                                      requestsMade: requestsMade)
             }
+            var batch = planned
+            if let stillWanted {
+                let wanted = await stillWanted(planned)
+                batch = planned.filter { wanted.contains($0.id) }
+            }
+            guard !batch.isEmpty else { continue }
             requestsMade += 1
+            let ids = batch.flatMap(\.memberIDs)
             do {
-                try await deleter.delete(ids: batch.flatMap(\.memberIDs))
+                try await deleter.delete(ids: ids)
                 moved += batch
             } catch {
                 switch error {
                 case .cancelled:
-                    return DeleteOutcome(moved: moved, remaining: pending, cancelled: true, failure: nil,
+                    return DeleteOutcome(moved: moved, remaining: failed + batch + later, cancelled: true, failure: nil,
                                          requestsMade: requestsMade)
                 case .failed(let message):
-                    return DeleteOutcome(moved: moved, remaining: pending, cancelled: false, failure: message,
-                                         requestsMade: requestsMade)
+                    failed += batch
+                    failure = (message, ids.count)
+                    guard batch.count == 1 else {
+                        return DeleteOutcome(moved: moved, remaining: failed + later, cancelled: false, failure: message,
+                                             requestsMade: requestsMade, failedIDCount: ids.count, canShrink: true)
+                    }
                 }
             }
         }
-        return DeleteOutcome(moved: moved, remaining: [], cancelled: false, failure: nil, requestsMade: requestsMade)
+        return DeleteOutcome(moved: moved, remaining: failed, cancelled: false, failure: failure?.message,
+                             requestsMade: requestsMade, failedIDCount: failure?.idCount ?? 0)
     }
 
     /// Re-batches what is left with half the previous limit, for "Try again in smaller groups" behind a fresh

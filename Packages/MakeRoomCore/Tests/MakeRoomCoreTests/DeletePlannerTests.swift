@@ -92,11 +92,30 @@ private func store(_ ids: [String], at date: Date = defaultCreated) -> DecisionS
         #expect(await fake.calls.count == 2)
     }
 
-    @Test func test_failureReportsMessageAndKeepsRest() async {
+    @Test func test_failedSingleItemDoesNotStopTheRest() async {
         let a = item("a", bytes: 3), b = item("b", bytes: 2), c = item("c", bytes: 1)
         let fake = FakeDeleter { index, _ in index == 1 ? .failed("boom") : nil }
         let outcome = await DeletePlanner.run([[a], [b], [c]], using: fake)
-        #expect(outcome == DeleteOutcome(moved: [a], remaining: [b, c], cancelled: false, failure: "boom", requestsMade: 2))
+        #expect(outcome.moved == [a, c])
+        #expect(outcome.remaining == [b])
+        #expect(outcome.failure == "boom")
+        #expect(await fake.calls == [["a"], ["b"], ["c"]])
+    }
+
+    @Test func test_cancelAfterAFailedSingleItemStops() async {
+        let a = item("a", bytes: 3), b = item("b", bytes: 2), c = item("c", bytes: 1)
+        let fake = FakeDeleter { index, _ in index == 0 ? .failed("boom") : .cancelled }
+        let outcome = await DeletePlanner.run([[a], [b], [c]], using: fake)
+        #expect(outcome == DeleteOutcome(moved: [], remaining: [a, b, c], cancelled: true, failure: nil, requestsMade: 2))
+        #expect(await fake.calls == [["a"], ["b"]])
+    }
+
+    @Test func test_stillWantedOnlyTakesItemsOutAndSkipsEmptyRequests() async {
+        let a = item("a", bytes: 4), b = item("b", bytes: 3), c = item("c", bytes: 2), d = item("d", bytes: 1)
+        let fake = FakeDeleter()
+        let outcome = await DeletePlanner.run([[a, b], [c], [d]], using: fake, stillWanted: { _ in ["a", "d", "never-listed"] })
+        #expect(await fake.calls == [["a"], ["d"]])
+        #expect(outcome == DeleteOutcome(moved: [a, d], remaining: [], cancelled: false, failure: nil, requestsMade: 2))
     }
 
     @Test func test_photosPlusVideosEqualsTotalCount() {
@@ -122,15 +141,18 @@ private func store(_ ids: [String], at date: Date = defaultCreated) -> DecisionS
         let outcome = await DeletePlanner.run([Array(items[0..<2]), [items[2], items[3]]], using: fake)
         #expect(await fake.calls == [["a", "b"], ["c", "d"]])
         #expect(outcome == DeleteOutcome(moved: Array(items[0..<2]), remaining: Array(items[2...]),
-                                         cancelled: false, failure: "bad", requestsMade: 2))
+                                         cancelled: false, failure: "bad", requestsMade: 2,
+                                         failedIDCount: 2, canShrink: true))
     }
 
     @Test func test_multiBatchOrderingStopsBeforeLaterBatches() async {
         let a = item("a", bytes: 4), b = item("b", bytes: 3), c = item("c", bytes: 2), d = item("d", bytes: 1)
+        let e = item("e", bytes: 1)
         let fake = FakeDeleter { index, _ in index == 1 ? .failed("x") : nil }
-        let outcome = await DeletePlanner.run([[a, b], [c], [d]], using: fake)
-        #expect(outcome == DeleteOutcome(moved: [a, b], remaining: [c, d], cancelled: false, failure: "x", requestsMade: 2))
-        #expect(await fake.calls == [["a", "b"], ["c"]])
+        let outcome = await DeletePlanner.run([[a, b], [c, d], [e]], using: fake)
+        #expect(outcome == DeleteOutcome(moved: [a, b], remaining: [c, d, e], cancelled: false, failure: "x", requestsMade: 2,
+                                         failedIDCount: 2, canShrink: true))
+        #expect(await fake.calls == [["a", "b"], ["c", "d"]])
     }
 
     @Test func test_burstInMixedBatchSentWhole() async {
