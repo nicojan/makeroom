@@ -15,6 +15,12 @@ private actor SeedOnce {
     /// Reuses seeds from earlier runs while they exist, so the Simulator library does not grow on every run.
     func ids() async throws -> [String] {
         if let ids { return ids }
+        // Seeding without access waits forever on the Photos prompt, which a unit test cannot answer. Before iOS 26
+        // the prompt comes back after each reinstall despite `simctl privacy grant` (Ruling 65): skip there, fail later.
+        guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else {
+            if #available(iOS 26, *) { throw SeederError.noPhotosAccess }
+            throw XCTSkip("No full Photos access: this iOS asks again after a reinstall")
+        }
         let existing = PhotoDeleter.existing(among: await TestLibrarySeeder.trackedIDs())
         let result: [String]
         if existing.count >= wanted {
