@@ -370,7 +370,8 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
         let card = SeededLaunch.any(app, AXID.deckCard)
         card.pinch(withScale: 3, velocity: 3)
-        card.pinch(withScale: 0.1, velocity: -4)
+        // Waits as long as a decision would take to show, so a wrong one is seen.
+        SeededLaunch.deckDelete(app) { card.pinch(withScale: 0.1, velocity: -4) }
         XCTAssertEqual(positionIndex(app), 1, "zooming out is not a swipe")
         XCTAssertNil(listCount(app))
         SeededLaunch.deckDelete(app) { card.swipeLeft() }

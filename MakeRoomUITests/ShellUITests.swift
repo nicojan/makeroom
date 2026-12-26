@@ -405,8 +405,8 @@ final class ShellUITests: XCTestCase {
     @MainActor
     func testADragUpOnTheCardScrollsTheLargeTextDeck() {
         let app = launch(extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+        XCTAssertNotNil(waitForCard(app), "the first card, once the scan has settled its count")
         let card = SeededLaunch.any(app, AXID.deckCard)
-        XCTAssertTrue(card.waitForExistence(timeout: 30))
         let delete = app.buttons[AXID.deckDelete]
         let (label, before) = (card.label, delete.frame.minY)
         let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
