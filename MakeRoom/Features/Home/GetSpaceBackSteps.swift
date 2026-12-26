@@ -14,7 +14,8 @@ struct GetSpaceBackSteps: View {
             photosHasCollectionsTab
                 ? "Tap Collections, scroll down to Utilities, then tap Recently Deleted."
                 : "Scroll down to Utilities, then tap Recently Deleted.",
-            "Unlock it with Face ID or your passcode.",
+            // Recently Deleted opens on a lock with a View Album button (seen in Photos on iOS 18.6 and 27.2).
+            "If you see View Album, tap it. Then unlock with Face ID or your passcode.",
             photosHasCollectionsTab
                 ? "Tap Select, tap the items you just deleted, tap the More button (…), then tap Delete."
                 : "Tap Select, tap the items you just deleted, then tap Delete.",

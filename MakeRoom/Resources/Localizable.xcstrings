@@ -149,6 +149,22 @@
         }
       }
     },
+    "If you see View Album, tap it. Then unlock with Face ID or your passcode." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you see View Album, tap it. Then unlock with Face ID or your passcode."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "看到「檢視相簿」就點一下，再用 Face ID 或密碼解鎖。"
+          }
+        }
+      }
+    },
     "Kept %lld items" : {
       "localizations" : {
         "en" : {
@@ -949,22 +965,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "往下捲到「更多項目」，再點「最近刪除」。"
-          }
-        }
-      }
-    },
-    "Unlock it with Face ID or your passcode." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unlock it with Face ID or your passcode."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用 Face ID 或密碼解鎖。"
           }
         }
       }

@@ -149,6 +149,11 @@ final class LocalizationTests: XCTestCase {
             XCTAssertTrue(zh("Tap Collections, scroll down to Utilities, then tap Recently Deleted.").contains(word), word)
         }
         XCTAssertTrue(zh("Scroll down to Utilities, then tap Recently Deleted.").contains("「更多項目」"))
+        // The lock's button, in Photos' own words (PXContentPrivacyAuthenticationRequiredUnlockButtonTitleAlbum).
+        for steps in [newer, older] {
+            XCTAssertEqual(steps[2], "If you see View Album, tap it. Then unlock with Face ID or your passcode.")
+        }
+        XCTAssertTrue(zh("If you see View Album, tap it. Then unlock with Face ID or your passcode.").contains("「檢視相簿」"))
     }
 
     /// Read from the real alert in the iOS 27.2 and 18.6 Simulators (PermissionAlertLabelsUITests keeps this true), top
