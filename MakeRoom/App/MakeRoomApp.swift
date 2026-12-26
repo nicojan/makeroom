@@ -23,7 +23,8 @@ struct MakeRoomApp: App {
         #else
         let scanner: any LibraryScanning = real
         #endif
-        let model = AppModel(scanner: scanner, deleter: PhotoDeleter(), storeDirectory: AppSupport.directory)
+        let model = AppModel(scanner: scanner, deleter: PhotoDeleter(), storeDirectory: AppSupport.directory,
+                             existence: DeleteFlow.photoKitExistence)
         #if DEBUG && targetEnvironment(simulator)
         options.configure(model)
         #endif

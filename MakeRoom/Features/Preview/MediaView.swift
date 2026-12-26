@@ -20,6 +20,8 @@ struct MediaView: View {
     let item: LibraryItem
     let mode: Mode
     var onPhase: (MediaPhase) -> Void = { _ in }
+    /// A deck card's picture did not load. True when the item has left the library: the card is on its way out, so it says nothing.
+    var onMissing: () async -> Bool = { false }
     /// A deck card's video: whether it may play by itself right now. `mode` says it too, but a load that is already
     /// running keeps the answer it started with.
     var mayAutoplay: () -> Bool = { true }
@@ -167,8 +169,12 @@ struct MediaView: View {
             image = picture
             phase = .loaded
         case .failure(.cancelled): break
-        case .failure where MediaRetry.isDueAfterFailure(returnsAtStart: returnsAtStart, returns: returns): attempt += 1
-        case .failure: phase = .failed
+        case .failure(let error)
+            where error != .notFound && MediaRetry.isDueAfterFailure(returnsAtStart: returnsAtStart, returns: returns):
+            attempt += 1
+        case .failure:
+            // Any failure, not only "not found": the lookup may still hold an item deleted a moment ago.
+            if await !onMissing(), !Task.isCancelled { phase = .failed }
         }
     }
 

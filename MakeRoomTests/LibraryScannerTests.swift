@@ -52,6 +52,33 @@ final class LibraryScannerTests: XCTestCase {
         try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent())
     }
 
+    // MARK: Reading the change history
+
+    private struct Unreadable: Error {}
+
+    func test_theChangeHistoryIsReadWhole() {
+        let all = LibraryScanner.collect(["A", "B", "C"], inTime: { true }) { id in
+            id == "B" ? .init(deleted: [id]) : .init(touched: [id])
+        }
+        XCTAssertEqual(all, .init(touched: ["A", "C"], deleted: ["B"]))
+        XCTAssertEqual(LibraryScanner.collect([String](), inTime: { false }) { _ in .init() }, .init(), "nothing changed")
+    }
+
+    /// Nil means a full scan. A part of the history would be worse than none: its token would skip the rest for good.
+    func test_aHistoryThatTakesTooLongOrCannotBeReadIsNotUsedAtAll() {
+        var read = 0
+        let slow = LibraryScanner.collect(1...1_000_000, inTime: { read < 5 }) { _ in
+            read += 1
+            return .init(touched: ["\(read)"])
+        }
+        XCTAssertNil(slow)
+        XCTAssertEqual(read, 5, "and it stops reading at once")
+        XCTAssertNil(LibraryScanner.collect([1, 2], inTime: { true }) { n -> LibraryScanner.Changes in
+            if n == 2 { throw Unreadable() }
+            return .init(touched: ["A"])
+        })
+    }
+
     private static func sampleItem() -> LibraryItem {
         LibraryItem(id: "A", memberIDs: ["A"], kind: .photo, traits: [], isFavorite: false, hasEdits: false,
                     isHidden: false, created: Date(timeIntervalSince1970: 1000), duration: 0, pixelWidth: 4,

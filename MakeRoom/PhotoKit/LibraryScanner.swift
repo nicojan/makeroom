@@ -352,7 +352,7 @@ actor LibraryScanner {
 
     // MARK: Reconcile
 
-    private struct Changes {
+    struct Changes: Equatable {
         var touched = Set<String>()
         var deleted = Set<String>()
     }
@@ -452,21 +452,35 @@ actor LibraryScanner {
         return (built.values.sorted { $0.id < $1.id }, sawShared ? contributors != nil : nil)
     }
 
-    /// Nil when the token is expired or any change cannot be read.
+    /// How long the change history may take to read. After days away from the app, with iCloud syncing, it took more than
+    /// 90 s on nPhone (2026-12-26) where a full scan takes about 60 s, and leaving the app threw all of it away: the
+    /// saved scan stayed twelve days old through every launch.
+    static let changeHistoryLimit: TimeInterval = 10
+
+    /// Nil when the token is expired, any change cannot be read, or there are too many to read in time: then only a
+    /// full scan can be trusted.
     private static func changes(since token: PHPersistentChangeToken) -> Changes? {
         guard let result = try? PHPhotoLibrary.shared().fetchPersistentChanges(since: token) else { return nil }
-        var changes = Changes()
-        var failed = false
-        for change in result {
-            guard let details = try? change.changeDetails(for: .asset) else {
-                failed = true
-                break
-            }
-            changes.touched.formUnion(details.insertedLocalIdentifiers)
-            changes.touched.formUnion(details.updatedLocalIdentifiers)
-            changes.deleted.formUnion(details.deletedLocalIdentifiers)
+        let deadline = Date().addingTimeInterval(changeHistoryLimit)
+        return collect(result, inTime: { Date() < deadline }) { change in
+            let details = try change.changeDetails(for: .asset)
+            return Changes(touched: details.insertedLocalIdentifiers.union(details.updatedLocalIdentifiers),
+                           deleted: details.deletedLocalIdentifiers)
         }
-        return failed ? nil : changes
+    }
+
+    /// Everything a change history says, or nil when part of it cannot be read or `inTime` says it takes too long. Never
+    /// a part of it: the token saved afterwards would skip the rest for good.
+    nonisolated static func collect<History: Sequence>(
+        _ history: History, inTime: () -> Bool, details: (History.Element) throws -> Changes
+    ) -> Changes? {
+        var all = Changes()
+        for change in history {
+            guard inTime(), let one = try? details(change) else { return nil }
+            all.touched.formUnion(one.touched)
+            all.deleted.formUnion(one.deleted)
+        }
+        return all
     }
 
     // MARK: Token coding

@@ -21,6 +21,8 @@ struct CardView: View {
     /// `viaSwipe` marks the decision that ends a swipe's exit.
     let decide: (CardAction, _ viaSwipe: Bool) -> Void
     let onPhase: (MediaPhase) -> Void
+    /// The picture did not load. True when the item has left the library, and the deck is moving past this card.
+    var onMissing: () async -> Bool = { false }
     /// Play the swipe hint now (the deck decides when; see `DeckModel.hintAllowed`).
     var hint = false
     /// The deck has stopped the hint (a decision or "See it bigger"): a hint in progress settles back at once.
@@ -73,7 +75,7 @@ struct CardView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            MediaView(item: item, mode: .card(autoplay: autoplay), onPhase: onPhase, mayAutoplay: mayAutoplay)
+            MediaView(item: item, mode: .card(autoplay: autoplay), onPhase: onPhase, onMissing: onMissing, mayAutoplay: mayAutoplay)
                 .scaleEffect(zoom)
                 .offset(pan.offset)
                 .frame(maxWidth: .infinity)

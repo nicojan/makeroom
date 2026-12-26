@@ -92,6 +92,8 @@ final class AppModel {
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let authorization: @Sendable () -> PHAuthorizationStatus
     @ObservationIgnored private let requestAuthorization: @Sendable () async -> PHAuthorizationStatus
+    /// Which of these ids the library holds right now, asked of Photos itself.
+    @ObservationIgnored private let existence: @Sendable ([String]) async -> Set<String>
     @ObservationIgnored private let watchesLibrary: Bool
     @ObservationIgnored private let undoDuration: Duration
     @ObservationIgnored private let voiceOverDuration: Duration
@@ -138,6 +140,7 @@ final class AppModel {
         requestAuthorization: @escaping @Sendable () async -> PHAuthorizationStatus = {
             await PHPhotoLibrary.requestAuthorization(for: .readWrite)
         },
+        existence: @escaping @Sendable ([String]) async -> Set<String> = { Set($0) },
         watchesLibrary: Bool = true,
         undoDuration: Duration = .seconds(10),
         voiceOverDuration: Duration = .seconds(20),
@@ -149,6 +152,7 @@ final class AppModel {
         self.now = now
         self.authorization = authorization
         self.requestAuthorization = requestAuthorization
+        self.existence = existence
         self.watchesLibrary = watchesLibrary
         self.undoDuration = undoDuration
         self.voiceOverDuration = voiceOverDuration
@@ -223,12 +227,16 @@ final class AppModel {
         }
     }
 
-    /// Called when the app leaves the foreground: nothing should wait on the debounce.
+    /// Called when the app leaves the foreground: nothing should wait on the debounce. A scan or reconcile under way gets
+    /// the time iOS allows to finish: one that is cut off saves nothing, and the next launch starts from the same old scan.
     func appDidEnterBackground() {
         let application = UIApplication.shared
         let box = BackgroundTaskBox()
         box.id = application.beginBackgroundTask { box.end() }
         Task {
+            await flush()
+            await scanFlight?.value
+            await reconcileWork?.value
             await flush()
             box.end()
         }
@@ -549,7 +557,10 @@ final class AppModel {
         if !hasFullItemSet {
             opening = saved.videosOnly ? saved : .biggestFirst
         } else {
-            opening = saved.orFallback(hasItems: await hasCards(saved))
+            await dropVanishedFirstCards(of: saved)
+            let chosen = saved.orFallback(hasItems: await !firstCards(of: saved, 1).isEmpty)
+            if chosen != saved { await dropVanishedFirstCards(of: chosen) }
+            opening = chosen
         }
         guard !deckReady else { return }  // the first grant set the first-run deck meanwhile
         currentDeck = launch(for: opening)
@@ -557,16 +568,55 @@ final class AppModel {
         deckReady = true
     }
 
-    /// Whether a saved deck would show anything, worked out off the main actor: a period fully decided, Biggest videos
-    /// with no video left, any deck with nothing left to look at.
-    private func hasCards(_ saved: SavedDeck) async -> Bool {
+    /// The first cards a saved deck would show, worked out off the main actor. None: a period fully decided, Biggest
+    /// videos with no video left, any deck with nothing left to look at.
+    private func firstCards(of saved: SavedDeck, _ limit: Int) async -> [String] {
         let (items, decisions, role) = (items, decisions, settings.role)
         let options = deckOptions(videosOnly: saved.videosOnly)
         let kind = saved.kind(seed: 0)
         return await Task.detached(priority: .userInitiated) {
-            !DeckBuilder.cards(kind, options: options, items: items, decisions: decisions, calendar: .current,
-                               role: role, now: .now).isEmpty
+            DeckBuilder.cards(kind, options: options, items: items, decisions: decisions, calendar: .current,
+                              role: role, now: .now).prefix(limit).map(\.id)
         }.value
+    }
+
+    // MARK: Items that left the library
+
+    /// How many cards ahead are checked against Photos at once.
+    static let vanishedWindow = 200
+
+    /// The saved scan can be days old, and what was deleted in Photos since is most likely the biggest items, right at
+    /// the front of the deck. The refresh that takes them out can run for minutes, so the first cards are checked before
+    /// the deck opens, until one of them is still there.
+    private func dropVanishedFirstCards(of saved: SavedDeck) async {
+        while true {
+            let ids = await firstCards(of: saved, Self.vanishedWindow)
+            guard !ids.isEmpty, let gone = await vanished(ids), !gone.isEmpty else { return }
+            libraryNoLongerHolds(Array(gone))
+            if gone.count < ids.count { return }
+        }
+    }
+
+    /// A card's picture could not be loaded. True when the item has really left the library: it is taken out, with those
+    /// of `next` that have gone too, and the deck moves on. False: it is still there, or the app cannot tell.
+    func cardVanished(_ id: String, next: [String]) async -> Bool {
+        guard let gone = await vanished([id] + next), gone.contains(id) else { return false }
+        libraryNoLongerHolds(Array(gone))
+        return true
+    }
+
+    /// Which of these the library no longer has; nil when the app cannot tell. With Photos not ready every answer is
+    /// empty, so "none of them exist" counts only when Photos does find other items.
+    private func vanished(_ ids: [String]) async -> Set<String>? {
+        guard Self.accessState(authorization()) == .full else { return nil }
+        let asked = Set(ids)
+        let present = await existence(ids)
+        if present.isEmpty {
+            let others = items.lazy.filter { !asked.contains($0.id) }.prefix(Self.vanishedWindow).map(\.id)
+            guard await !existence(Array(others)).isEmpty else { return nil }
+        }
+        guard Self.accessState(authorization()) == .full else { return nil }
+        return asked.subtracting(present)
     }
 
     // MARK: Decisions

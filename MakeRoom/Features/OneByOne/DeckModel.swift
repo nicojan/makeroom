@@ -483,6 +483,8 @@ final class DeckModel {
         }
     }
 
+    func upcomingIDs(_ limit: Int) -> [String] { (session?.upcoming(limit) ?? []).map(\.id) }
+
     /// The next three cards' pictures, and no more.
     private func preloadNext() {
         let upcoming = (session?.upcoming(3) ?? []).map(\.id)

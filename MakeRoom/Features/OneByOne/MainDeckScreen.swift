@@ -449,6 +449,7 @@ struct MainDeckScreen: View {
             beginLeaving: { deck.beginLeaving(card.id) },
             decide: { decide($0, deck, card, viaSwipe: $1) },
             onPhase: { deck.mediaPhase($0, for: card.id) },
+            onMissing: { await app.cardVanished(card.id, next: deck.upcomingIDs(AppModel.vanishedWindow)) },
             hint: deck.hintAllowed(reduceMotion: reduceMotion, voiceOver: voiceOverRunning),
             hintStopped: deck.hintStopped,
             onHintPlayed: deck.hintPlayed,

@@ -171,9 +171,11 @@ private struct FakeDeleter: AssetDeleting {
     }
 }
 
-private func item(_ id: String, bytes: Int64, scope: LibraryScope = .personal) -> LibraryItem {
+private func item(
+    _ id: String, bytes: Int64, scope: LibraryScope = .personal, created: Date = Date(timeIntervalSince1970: 1000)
+) -> LibraryItem {
     LibraryItem(id: id, memberIDs: [id], kind: .photo, traits: [], isFavorite: false, hasEdits: false,
-                isHidden: false, created: Date(timeIntervalSince1970: 1000), duration: 0, pixelWidth: 4,
+                isHidden: false, created: created, duration: 0, pixelWidth: 4,
                 pixelHeight: 3, primaryBytes: bytes, allResourcesBytes: bytes, sizeKnown: true,
                 scope: scope, isLocal: true)
 }
@@ -194,11 +196,12 @@ final class AppModelTests: XCTestCase {
 
     private func makeModel(
         _ library: FakeLibrary, mode: FakeDeleter.Mode = .succeed,
-        status: PHAuthorizationStatus = .authorized, at date: Date = Date(timeIntervalSince1970: 5000)
+        status: PHAuthorizationStatus = .authorized, at date: Date = Date(timeIntervalSince1970: 5000),
+        existence: @escaping @Sendable ([String]) async -> Set<String> = { Set($0) }
     ) -> AppModel {
         AppModel(scanner: library, deleter: FakeDeleter(library: library, mode: mode), storeDirectory: directory,
                  now: { date }, authorization: { status },
-                 requestAuthorization: { status }, watchesLibrary: false)
+                 requestAuthorization: { status }, existence: existence, watchesLibrary: false)
     }
 
     func test_addToListPersistsAcrossRelaunch() async {
@@ -738,6 +741,61 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(empty.currentSavedDeck, .biggestFirst, "a period with nothing left falls back to Biggest first")
         XCTAssertEqual(empty.currentDeck.kind, .biggestFirst)
         XCTAssertEqual(empty.settings.lastDeck, .period(PeriodKey(year: year + 30, month: nil)), "the choice itself stays")
+    }
+
+    /// nPhone, 2026-12-26: a twelve-day-old saved scan opened Biggest first on photos deleted since, each "Couldn't load".
+    func test_cardsDeletedSinceTheSavedScanAreGoneBeforeTheDeckOpens() async {
+        let biggest = items.max { $0.primaryBytes < $1.primaryBytes }!.id
+        let library = FakeLibrary(items, cache: items)
+        var opened: Set<String>?
+        let model = makeModel(library, existence: { Set($0).subtracting([biggest]) })
+        withObservationTracking { _ = model.deckReady } onChange: {
+            MainActor.assumeIsolated { opened = model.presentIDs }
+        }
+        await model.start()
+        XCTAssertEqual(opened?.contains(biggest), false, "gone before the deck opened")
+        XCTAssertEqual(opened?.count, items.count - 1, "and nothing else")
+    }
+
+    /// Photos not ready answers "nothing exists" to everything; without full access it can answer for a part.
+    func test_whenTheAppCannotTellNothingIsDropped() async {
+        let answers: [(PHAuthorizationStatus, @Sendable ([String]) async -> Set<String>)] = [
+            (.authorized, { _ in [] }), (.limited, { Set($0.filter { $0 == "B" }) }),
+        ]
+        for (status, existence) in answers {
+            let model = makeModel(FakeLibrary(items, cache: items), status: status, existence: existence)
+            await model.start()
+            let left = await model.cardVanished("A", next: ["B", "C"])
+            XCTAssertFalse(left, "\(status.rawValue)")
+            XCTAssertEqual(model.items.count, items.count, "\(status.rawValue)")
+        }
+    }
+
+    /// All of a saved deck was deleted in Photos: it falls back like any deck with nothing left.
+    func test_aSavedDeckWhoseCardsAllVanishedFallsBackToBiggestFirst() async {
+        let old = item("OLD", bytes: 50, created: Date(timeIntervalSince1970: 400_000_000))
+        let all = items + [old]
+        let year = SavedDeck.period(PeriodKey(year: Calendar.current.component(.year, from: old.created!), month: nil))
+        let model = makeModel(FakeLibrary(all, cache: all))
+        await model.start()
+        model.chooseDeck(year)
+        await model.flush()
+        let reopened = makeModel(FakeLibrary(all, cache: all), existence: { Set($0).subtracting(["OLD"]) })
+        await reopened.start()
+        XCTAssertEqual(reopened.currentSavedDeck, .biggestFirst)
+    }
+
+    func test_aCardThatVanishedIsTakenOutWithTheNextOnesThatWentToo() async {
+        let ids = items.map(\.id)
+        let gone: Set<String> = [ids[0], ids[1]]
+        let model = makeModel(FakeLibrary(items), existence: { Set($0).subtracting(gone) })
+        await model.start()
+        let there = await model.cardVanished(ids[2], next: [])
+        XCTAssertFalse(there, "still in the library: it only failed to load")
+        XCTAssertNotNil(model.item(id: ids[2]))
+        let left = await model.cardVanished(ids[0], next: Array(ids.dropFirst()))
+        XCTAssertTrue(left)
+        XCTAssertEqual(Set(ids.filter { model.item(id: $0) == nil }), gone)
     }
 
     /// Re-picking the deck in use only closes the sheet once the deck was built from the whole library; a deck started
