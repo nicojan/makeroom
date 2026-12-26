@@ -1,5 +1,7 @@
 # The goose · design
 
+**Superseded 2026-12-27 (Nico):** the goose is to be removed from the whole app; see Ruling 79, fourth update. Kept as a record.
+
 2026-12-12 · branch `feat/goose` · Nico asked for it ("make the design more delightful"), shaped it through the mockups in `.superpowers/brainstorm/` (not in git), then said to pick what's worth building and build it while he was away. So this doc records Claude's calls, not choices Nico made, and he reviews them on the branch before it merges into `build/v1`.
 
 ## Why

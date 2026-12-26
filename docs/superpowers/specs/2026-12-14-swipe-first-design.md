@@ -1,5 +1,7 @@
 # Swipe first: the deck is the app (design revision 4)
 
+**Changed 2026-12-27 (Nico), not built yet:** no goose anywhere in the app, and one shade for the whole card; every mention of the goose below is history. See Ruling 79, fourth update.
+
 _2026-12-14 · branch `feat/swipe-first` (from `feat/goose` at `af3b6b3`) · supersedes the parts of `2026-11-28-makeroom-design.md` (revision 3) named below; everything else there still holds._
 
 ## Why
