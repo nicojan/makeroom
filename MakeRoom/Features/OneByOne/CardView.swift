@@ -368,6 +368,7 @@ struct CardView: View {
         guard !leaving else { return }
         onTouch()
         cancelHint(settle: !dragging)
+        zoomTookPart = true
         let next = CardZoom.doubleTapped(from: zoom)
         withAnimation(reduceMotion ? nil : .spring(duration: 0.3)) {
             zoom = next

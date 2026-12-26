@@ -40,7 +40,7 @@ struct CardPan: Equatable {
 
     func dragged(to translation: CGSize, scale: CGFloat, in frame: CGSize) -> CardPan {
         var next = self
-        let start = origin ?? .zero
+        let start = origin ?? translation
         next.origin = start
         next.offset = CardZoom.clampedPan(
             CGSize(width: base.width + translation.width - start.width, height: base.height + translation.height - start.height),
@@ -60,6 +60,7 @@ struct CardPan: Equatable {
     /// No finger moves the photo any more (lifted, or cancelled by the system): the next one starts from where it is.
     func released() -> CardPan {
         var next = self
+        next.base = offset
         next.origin = .zero
         return next
     }
@@ -76,6 +77,7 @@ enum CardDragEnd: Equatable {
     /// `zoomTookPart`: at any time since the first finger came down the photo was pinched or zoomed. Such a drag never
     /// decides, even when the zoom is back to normal: its translation was built up by the pinch.
     static func of(translation: CGSize, predicted: CGSize, zoomTookPart: Bool) -> CardDragEnd {
+        guard !zoomTookPart else { return .snapBack }
         let travelled = max(abs(translation.width), abs(predicted.width) / 3)
         guard abs(translation.width) > abs(translation.height), travelled >= commit else { return .snapBack }
         return .decide(translation.width < 0 ? .delete : .keep)

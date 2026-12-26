@@ -94,6 +94,8 @@ final class DeckModel {
     private(set) var session: DeckSession?
     private(set) var overview: DeckOverview?
     private(set) var phase = MediaPhase.loading
+    /// The card on screen, once its picture loaded in "See it bigger".
+    @ObservationIgnored private var seenBigger: String?
     private(set) var warning: LibraryItem?
     /// Bumps on every move, so the screen can give a haptic and the card can be replaced.
     private(set) var moves = 0
@@ -455,13 +457,16 @@ final class DeckModel {
 
     /// Only the card on screen counts: a late report from a card already gone is ignored.
     func mediaPhase(_ new: MediaPhase, for id: String) {
-        guard current?.id == id else { return }
+        guard current?.id == id, seenBigger != id else { return }
         phase = new
     }
 
     /// "See it bigger" showed this card's picture. The person has seen it, so the card counts as loaded from then on,
     /// whatever its own smaller picture does.
     func loadedBigger(_ id: String) {
+        guard current?.id == id else { return }
+        seenBigger = id
+        phase = .loaded
     }
 
     /// `byPerson` false: the deck grew or filled under an empty screen or an end summary. No haptic, since nobody touched it.
@@ -469,6 +474,7 @@ final class DeckModel {
         if byPerson { moves += 1 }
         leaving = nil
         returning = nil
+        seenBigger = nil
         phase = .loading
         preloadNext()
         if current == nil, session != nil, stage == .playing, count > 0 {

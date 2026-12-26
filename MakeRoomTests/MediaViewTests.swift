@@ -36,4 +36,9 @@ import Testing
         #expect(!MediaRetry.isDue(phase: .failed, mode: card, couldReach: true, canReach: false))
         #expect(!MediaRetry.isDue(phase: .failed, mode: .preview, couldReach: false, canReach: true))
     }
+
+    @Test func aLoadThatFailsAfterTheConnectionCameBackTriesOnceMore() {
+        #expect(MediaRetry.isDueAfterFailure(returnsAtStart: 0, returns: 1))
+        #expect(!MediaRetry.isDueAfterFailure(returnsAtStart: 1, returns: 1))
+    }
 }

@@ -31,6 +31,8 @@ struct MediaView: View {
     @State private var phase = MediaPhase.loading
     @State private var progress: Double?
     @State private var attempt = 0
+    /// How many times the app or the connection came back while this card was up.
+    @State private var returns = 0
     /// The person tapped Play. Playback is started from a `.task` keyed on this, so it is cancelled with the page.
     @State private var playRequested = false
     @State private var loadingPlayer = false
@@ -63,6 +65,7 @@ struct MediaView: View {
             stopAutoplayIfNotAllowed()
         }
         .onChange(of: canReach) { was, now in
+            if now, !was { returns += 1 }
             if MediaRetry.isDue(phase: phase, mode: mode, couldReach: was, canReach: now) { attempt += 1 }
         }
         .onChange(of: phase) { _, new in onPhase(new) }
@@ -156,6 +159,7 @@ struct MediaView: View {
     }
 
     private func loadCard() async {
+        let returnsAtStart = returns
         let result = await MediaLoader.shared.cardImage(for: item.id)
         guard !Task.isCancelled else { return }
         switch result {
@@ -163,6 +167,7 @@ struct MediaView: View {
             image = picture
             phase = .loaded
         case .failure(.cancelled): break
+        case .failure where MediaRetry.isDueAfterFailure(returnsAtStart: returnsAtStart, returns: returns): attempt += 1
         case .failure: phase = .failed
         }
     }
@@ -248,7 +253,9 @@ enum PlayerStart {
     static func item<Item>(
         mayPlay: () -> Bool, request: () async -> Result<Item, MediaLoadError>
     ) async -> Result<Item, MediaLoadError> {
-        await request()
+        guard mayPlay() else { return .failure(.cancelled) }
+        let outcome = await request()
+        return mayPlay() ? outcome : .failure(.cancelled)
     }
 }
 
@@ -256,7 +263,14 @@ enum PlayerStart {
 /// Preview has its own "Try again".
 enum MediaRetry {
     static func isDue(phase: MediaPhase, mode: MediaView.Mode, couldReach: Bool, canReach: Bool) -> Bool {
-        false
+        guard phase == .failed, case .card = mode else { return false }
+        return !couldReach && canReach
+    }
+
+    /// The app or the connection came back while the load was still running: it had started without, so its failure says
+    /// nothing about now. Once per return, so it never loops.
+    static func isDueAfterFailure(returnsAtStart: Int, returns: Int) -> Bool {
+        returns != returnsAtStart
     }
 }
 

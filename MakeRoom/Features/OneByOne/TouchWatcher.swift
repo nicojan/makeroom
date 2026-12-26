@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit.UIGestureRecognizerSubclass
 
 /// Says when a finger comes down on a view that no finger was touching. SwiftUI's drag speaks up only after 16 points and
 /// cannot tell a new touch from a finger left over from a pinch. It never recognises anything, so it takes no touch away
