@@ -400,6 +400,23 @@ final class ShellUITests: XCTestCase {
         XCTAssertLessThan(control.frame.maxY, skip.frame.minY, "above Skip")
     }
 
+    /// At the largest text sizes the card sits in a scrolling page: a drag up that starts on the photo scrolls it and
+    /// decides nothing.
+    @MainActor
+    func testADragUpOnTheCardScrollsTheLargeTextDeck() {
+        let app = launch(extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+        let card = SeededLaunch.any(app, AXID.deckCard)
+        XCTAssertTrue(card.waitForExistence(timeout: 30))
+        let delete = app.buttons[AXID.deckDelete]
+        let (label, before) = (card.label, delete.frame.minY)
+        let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -150)), withVelocity: .slow,
+                    thenHoldForDuration: 0.1)
+        Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertLessThan(delete.frame.minY, before - 60, "the page scrolled")
+        XCTAssertEqual(card.label, label, "the same photo is still up")
+    }
+
     /// While the first scan runs the caption says so, and when it ends the count takes its place without moving the
     /// header (Ruling 61). `-uitest-paced-scan` slows the seeded scan down.
     @MainActor

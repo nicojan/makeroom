@@ -363,11 +363,27 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertEqual(positionIndex(app), 3)
     }
 
+    /// Pinching back out decides nothing, and the very next touch swipes as usual.
+    @MainActor
+    func testPinchingBackOutDecidesNothingAndTheNextSwipeDecides() {
+        let (app, _) = openDeck()
+        XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
+        let card = SeededLaunch.any(app, AXID.deckCard)
+        card.pinch(withScale: 3, velocity: 3)
+        card.pinch(withScale: 0.1, velocity: -4)
+        XCTAssertEqual(positionIndex(app), 1, "zooming out is not a swipe")
+        XCTAssertNil(listCount(app))
+        SeededLaunch.deckDelete(app) { card.swipeLeft() }
+        XCTAssertEqual(listCount(app), 1, "back at normal size, a new touch swipes again")
+        XCTAssertEqual(positionIndex(app), 2)
+    }
+
     @MainActor
     func testSwipeRightKeeps() {
         let (app, _) = openDeck()
         XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
-        SeededLaunch.any(app, AXID.deckCard).swipeRight()
+        // Waits for the next card: the count changes when this one has flown off, and XCUITest can read it before that.
+        SeededLaunch.deckDelete(app) { SeededLaunch.any(app, AXID.deckCard).swipeRight() }
         XCTAssertEqual(positionIndex(app), 2)
         XCTAssertNil(listCount(app))
     }

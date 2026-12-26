@@ -203,6 +203,14 @@ final class AccessibilityUITests: XCTestCase {
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.35)),
                        withVelocity: .slow, thenHoldForDuration: 0.1)
         }
+        // On a busy Mac the page can glide on after the drag, and nothing on a gliding page counts as tappable.
+        var last = element.frame
+        for _ in 0..<20 {
+            Thread.sleep(forTimeInterval: 0.3)
+            let now = element.frame
+            if now == last, element.isHittable { return }
+            last = now
+        }
     }
 
     /// The Shared Library warning (the three largest items look like someone else's: the two on the list, and the deck's first card): its three buttons stay
