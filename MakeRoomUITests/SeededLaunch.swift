@@ -184,6 +184,14 @@ enum SeededLaunch {
         return numbers.count == 2 ? (numbers[0], numbers[1]) : nil
     }
 
+    /// A real touch on the middle of the element, whatever `isHittable` says. On iOS 27.2 at the largest text size a button
+    /// at rest in plain view in Your space can read as not hittable for seconds with nothing of the app's over it, while a
+    /// touch there presses it (probed 2026-12-27; it never happened in a full run on 18.6).
+    @MainActor
+    static func tapMiddle(of element: XCUIElement) {
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+
     @MainActor
     static func waitEnabled(_ element: XCUIElement, timeout: TimeInterval = 30) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)

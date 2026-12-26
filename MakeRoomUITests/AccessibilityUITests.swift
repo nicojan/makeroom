@@ -180,7 +180,9 @@ final class AccessibilityUITests: XCTestCase {
         for answer in answers {
             reveal(answer, in: app)
             bringClear(of: bar, answer, app: app)
-            XCTAssertTrue(answer.isHittable, "role question (\(lang.rawValue)): \(answer.label) is not tappable")
+            // In plain view rather than `isHittable` (see `SeededLaunch.tapMiddle`); the touch on Yes below must answer.
+            XCTAssertGreaterThan(answer.frame.minY, app.navigationBars.firstMatch.frame.maxY,
+                                 "role question (\(lang.rawValue)): \(answer.label) is under the title bar")
             XCTAssertLessThanOrEqual(answer.frame.maxY, bar.frame.minY,
                                      "role question (\(lang.rawValue)): \(answer.label) sits under the delete list bar")
             XCTAssertGreaterThanOrEqual(SeededLaunch.drawnHeight(answer), 44, "role question (\(lang.rawValue)): \(answer.label) under 44 pt")
@@ -189,7 +191,7 @@ final class AccessibilityUITests: XCTestCase {
         reveal(yes, in: app)
         bringClear(of: bar, yes, app: app)
         Thread.sleep(forTimeInterval: 1)  // a tap on a page still gliding only stops it
-        yes.tap()
+        SeededLaunch.tapMiddle(of: yes)
         XCTAssertTrue(question.waitForNonExistence(timeout: 10), "Yes answered the role question (\(lang.rawValue))")
         app.buttons[AXID.yourSpaceClose].firstMatch.tap()
         XCTAssertTrue(app.descendants(matching: .any)[AXID.yourSpaceSheet].waitForNonExistence(timeout: 10))
@@ -203,14 +205,7 @@ final class AccessibilityUITests: XCTestCase {
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.35)),
                        withVelocity: .slow, thenHoldForDuration: 0.1)
         }
-        // On a busy Mac the page can glide on after the drag, and nothing on a gliding page counts as tappable.
-        var last = element.frame
-        for _ in 0..<20 {
-            Thread.sleep(forTimeInterval: 0.3)
-            let now = element.frame
-            if now == last, element.isHittable { return }
-            last = now
-        }
+        Thread.sleep(forTimeInterval: 1)  // let the page come to rest
     }
 
     /// The Shared Library warning (the three largest items look like someone else's: the two on the list, and the deck's first card): its three buttons stay

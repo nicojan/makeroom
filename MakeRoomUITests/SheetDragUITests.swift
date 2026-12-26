@@ -76,7 +76,7 @@ final class SheetDragUITests: XCTestCase {
             XCTAssertLessThan(after, before - 50, "the drag scrolled Your space (Settings top \(before) to \(after))")
         }
         XCTAssertTrue(bringIntoDragBand(app, settings))
-        settings.tap()
+        SeededLaunch.tapMiddle(of: settings)
         XCTAssertTrue(SeededLaunch.any(app, AXID.settingsScreen).waitForExistence(timeout: 10), "a tap still opens Settings")
     }
 
@@ -98,7 +98,7 @@ final class SheetDragUITests: XCTestCase {
         }
         let no = question.buttons["No"]
         XCTAssertTrue(bringIntoDragBand(app, no))
-        no.tap()
+        SeededLaunch.tapMiddle(of: no)
         XCTAssertTrue(question.waitForNonExistence(timeout: 10), "a tap still answers")
     }
 
@@ -227,7 +227,8 @@ final class SheetDragUITests: XCTestCase {
         for _ in 0..<20 {
             guard element.exists else { return false }
             let middle = element.frame.midY
-            if band.contains(middle), element.isHittable { return true }
+            // Not `isHittable`: see `SeededLaunch.tapMiddle`. The drags and taps that follow prove the button is in reach.
+            if band.contains(middle) { return true }
             let up = middle > band.upperBound
             let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: up ? 0.8 : 0.45))
             start.press(forDuration: 0.01, thenDragTo: start.withOffset(CGVector(dx: 0, dy: up ? -120 : 120)),
