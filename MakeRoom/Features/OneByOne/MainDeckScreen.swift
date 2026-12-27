@@ -342,7 +342,7 @@ struct MainDeckScreen: View {
     private func pinned(_ deck: DeckModel) -> some View {
         VStack(spacing: 12) {
             if let card = deck.current {
-                cardView(deck, card, fills: true, floatsNote: true)
+                cardView(deck, card, fills: true)
                 if deck.phase == .failed { failedNote }
             }
         }
@@ -373,7 +373,6 @@ struct MainDeckScreen: View {
         ScrollView {
             VStack(spacing: 16) {
                 Color.clear.frame(height: 0).id(Self.scrollTop)
-                if let note = deck.note, let overview = deck.overview { noteView(note, overview) }
                 if let card = deck.current {
                     cardView(deck, card, fills: false)
                     if deck.phase == .failed { failedNote }
@@ -403,7 +402,7 @@ struct MainDeckScreen: View {
         }
     }
 
-    private func cardView(_ deck: DeckModel, _ card: LibraryItem, fills: Bool, floatsNote: Bool = false) -> some View {
+    private func cardView(_ deck: DeckModel, _ card: LibraryItem, fills: Bool) -> some View {
         CardView(
             item: card, autoplay: autoplay, mayAutoplay: { autoplay }, contributorsKnown: app.contributorsKnown,
             positionLabel: positionText(deck),
@@ -422,30 +421,6 @@ struct MainDeckScreen: View {
             .accessibilityFocused($focus, equals: .card(card.id))
             .id(card.id)
             .onAppear { markLaunchStep("cardShown") }
-            .overlayPreferenceValue(CardPhotoBounds.self, alignment: .topLeading) { photo in
-                if floatsNote, let photo { floatingNote(deck, over: photo) }
-            }
-    }
-
-    /// A pinned deck's first card carries its note over the foot of the picture, so the first card is as tall as the
-    /// rest (above the card it took that room from the first card only) and the top of the picture, where the faces
-    /// are, stays in view. It gives way to the toast, so the picture never has words at both ends, and
-    /// goes when the card leaves.
-    @ViewBuilder
-    private func floatingNote(_ deck: DeckModel, over photo: Anchor<CGRect>) -> some View {
-        if let note = deck.note, let overview = deck.overview, app.undo == nil, deck.leaving == nil {
-            GeometryReader { proxy in
-                let rect = proxy[photo]
-                noteView(note, overview)
-                    .padding(12)
-                    .floatingCard(onDeckCard: true)
-                    .padding(12)
-                    .frame(width: rect.width, height: rect.height, alignment: .bottom)
-                    .offset(x: rect.minX, y: rect.minY)
-            }
-            // It has nothing to tap, and a swipe that starts on it is a swipe of the card under it.
-            .allowsHitTesting(false)
-        }
     }
 
     /// Says the milestone to VoiceOver (after the first Delete's reassurance when both are due).
@@ -581,27 +556,7 @@ struct MainDeckScreen: View {
         .accessibilityIdentifier(AXID.deckKeep)
     }
 
-    // MARK: Notes
-
-    /// Said once, with the first card (over its picture in a pinned deck, above it in a scrolling one), when the deck holds fewer items than it covers.
-    private func noteView(_ note: DeckNote, _ overview: DeckOverview) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("\(overview.total.count) items here").font(.subheadline.weight(.semibold))
-            Text("\(overview.left) left to look at").font(.subheadline)
-            Text(noteReason(note)).font(.subheadline).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(AXID.deckNote)
-    }
-
-    private func noteReason(_ note: DeckNote) -> String {
-        switch note {
-        case .favourites: String(localized: "Favourites are skipped.")
-        case .listed: String(localized: "Items already on your delete list are skipped.")
-        case .both: String(localized: "Favourites and items already on your delete list are skipped.")
-        }
-    }
+    // MARK: Empty
 
     private func empty(_ reason: DeckEmptyReason) -> some View {
         VStack(spacing: 16) {

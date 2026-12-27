@@ -90,7 +90,7 @@ final class ScreenTourUITests: XCTestCase {
     /// failing, so the tour checks it took all of them: a tour that quietly captured fewer screens is no audit.
     private static let expectedShots = [
         "10-deck", "10b-deck-scrolled", "12-deck-with-list", "12b-deck-check-and-delete", "20-preview",
-        "21-preview-info", "11-deck-after-keep", "40-choose", "41-choose-scrolled", "41b-choose-years", "13-deck-note",
+        "21-preview-info", "11-deck-after-keep", "40-choose", "41-choose-scrolled", "41b-choose-years",
         "30-your-space", "31-your-space-scrolled", "32-your-space-bottom", "35-kept", "33-settings",
         "34-settings-scrolled", "50-delete-list", "51-confirm", "60-end-of-deck", "61-end-of-deck-scrolled",
     ]
@@ -160,7 +160,7 @@ final class ScreenTourUITests: XCTestCase {
             return clear(b, inShell: inShell)
         }
 
-        // The deck, the app's main screen, with the delete list still empty (the note on the first card).
+        // The deck, the app's main screen, with the delete list still empty.
         shot("10-deck")
         app.swipeUp(); shot("10b-deck-scrolled"); app.swipeDown(); Thread.sleep(forTimeInterval: 1.2)
         // Two Deletes: the deck with Check and delete under the card. Simulator only, on the seeded library.
@@ -189,13 +189,6 @@ final class ScreenTourUITests: XCTestCase {
             _ = tap(AXID.chooserClose, wait: 5)
             _ = SeededLaunch.any(app, AXID.chooserSheet).waitForNonExistence(timeout: 5)
         }
-        // A deck picked once the scan settled: its first card carries the note (favourites and listed items skipped).
-        if tap(AXID.deckChooser), tap(AXID.chooserBiggestFirst) {
-            _ = SeededLaunch.any(app, AXID.chooserSheet).waitForNonExistence(timeout: 5)
-            Thread.sleep(forTimeInterval: 1.0)
-            shot("13-deck-note")
-        }
-
         // Your space, top and scrolled, Things you kept, and Settings.
         if tap(AXID.deckMenu) {
             shot("30-your-space")

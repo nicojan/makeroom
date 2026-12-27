@@ -30,7 +30,7 @@ struct UndoToast: View {
         .padding(.horizontal, 16)
         .padding(.vertical, model.undoAction == nil ? 12 : 4)
         .floatingCard(onDeckCard: onDeckCard)
-        // A deck's card sits 16 pt from the screen's edges, and the toast 12 pt inside it, as the first card's note does.
+        // A deck's card sits 16 pt from the screen's edges, and the toast 12 pt inside it.
         .padding(.horizontal, onDeckCard ? 28 : 12)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AXID.undoToast)

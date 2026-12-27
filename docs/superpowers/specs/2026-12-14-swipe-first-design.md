@@ -1,6 +1,6 @@
 # Swipe first: the deck is the app (design revision 4)
 
-**Changed 2026-12-27 (Nico), not built yet:** no goose anywhere in the app, and one shade for the whole card; every mention of the goose below is history. See Ruling 79, fourth update.
+**Changed 2026-12-27 (Nico), built:** no goose anywhere in the app, and one shade for the whole card. Waiting shows a plain spinner. The first Delete's notice sits at the top of the picture, inside the card, with an outline of its own. The first card's "N items here" note is gone: the count under the deck's name is enough (Nico: "we overwhelm the user"). A milestone is a success haptic and the VoiceOver line, with nothing moving on screen. Point 2 of the scrutiny below is history. See Ruling 79, fourth and fifth updates.
 
 _2026-12-14 · branch `feat/swipe-first` (from `feat/goose` at `af3b6b3`) · supersedes the parts of `2026-11-28-makeroom-design.md` (revision 3) named below; everything else there still holds._
 
@@ -68,7 +68,7 @@ What the person needs to do is get space back. So the fastest route is: open the
    [   🗑 Delete   ]       [   ✓ Keep   ]
 ```
 
-- **Main screen (the deck).** Header: Menu (left, labelled), the deck button (centre: a coloured dot or icon, the deck's name, a chevron; the count or "Still finding…" as a caption), Undo (right). The card, its goose and the trash-can sweep as now (Rulings 77, 78). Under the card, the delete control (point 3). Then Not sure, skip / See it bigger and Delete / Keep, pinned at the bottom as now (Ruling 62); the scrolling layout at the accessibility sizes and in landscape stays as it is.
+- **Main screen (the deck).** Header: Menu (left, labelled), the deck button (centre: a coloured dot or icon, the deck's name, a chevron; the count or "Still finding…" as a caption), Undo (right). The card starts right under the count and drops into the trash can on Delete (Ruling 77). Under the card, the delete control (point 3). Then Not sure, skip / See it bigger and Delete / Keep, pinned at the bottom as now (Ruling 62); the scrolling layout at the accessibility sizes and in landscape stays as it is.
 - **Choose what to look at** (sheet from the deck button). Big coloured tiles, each a labelled button with an icon and one plain line:
   - Biggest first: orange, "The things that take up the most space."
   - Biggest videos: purple, "Videos only, biggest first." (Videos only as a deck, not a switch: one tap, and it reads as a choice.)
@@ -87,9 +87,9 @@ One hue per deck, from the system palette so light and dark mode and Increase Co
 ### Delight (Claude's call)
 
 - The delete control's numbers count up (`contentTransition(.numericText())`) when something is added.
-- Each time the delete list passes another whole gigabyte (1 GB, 2 GB …, or 100 MB steps below 1 GB in small libraries: whichever step comes first), the card's goose does its pleased hop and a success haptic plays, once per step. Plain words in VoiceOver: "4 GB on your delete list".
+- Each time the delete list passes another whole gigabyte (1 GB, 2 GB …, or 100 MB steps below 1 GB in small libraries: whichever step comes first), a success haptic plays, once per step. Plain words in VoiceOver: "4 GB on your delete list".
 - The deck button's dot takes the deck's colour; switching decks cross-fades the card.
-- Reduce Motion: no count-up, no hop, no cross-fade; the numbers simply change.
+- Reduce Motion: no count-up, no cross-fade; the numbers simply change.
 
 ### Kept items come back after a year
 

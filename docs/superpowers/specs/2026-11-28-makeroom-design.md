@@ -2,7 +2,7 @@
 
 Name: **Make Room** (English) / **照片空間** (Traditional Chinese, Taiwan). App Store subtitle: "Free up photo storage" / 「幫照片騰出空間」. Home-screen label: Make Room / 照片空間. Bundle ID: `com.nicojan.makeroom`. The working name "Reclaim" was dropped because "Reclaim: Phone Storage Cleaner" already exists on the App Store; "iCloud" can't appear in the name (Apple trademark). Final availability must be confirmed by reserving the name in App Store Connect for the US and Taiwan stores. Date: 2026-11-28. Revision 3 (after builder check, UX review, and the plain-language pass for less tech-savvy users).
 
-**Revision 4 (2026-12-14, Nico: "the first screen should dive right into swiping"):** the one-by-one deck is the app. It opens on launch; there is no tab bar, no Home tab and no Biggest list. The design is `docs/superpowers/specs/2026-12-14-swipe-first-design.md`, and it replaces this document's Navigation section, the Home and Biggest screens in Screens, and the delete bar and its goose. Everything else here (deletion rules, two confirmations, languages, privacy, hidden PhotoKit) still holds. New UI terms: Menu 選單, Your space 你的空間, Choose what to look at 要看什麼, Biggest videos 最大的影片, Check and delete 檢查並刪除. Retired: Home 首頁, Biggest 最大項目, More options 更多選項.
+**Revision 4 (2026-12-14, Nico: "the first screen should dive right into swiping"):** the one-by-one deck is the app. It opens on launch; there is no tab bar, no Home tab and no Biggest list. The design is `docs/superpowers/specs/2026-12-14-swipe-first-design.md`, and it replaces this document's Navigation section, the Home and Biggest screens in Screens, and the delete bar. There is no goose anywhere in the app (Nico, 2026-12-27). Everything else here (deletion rules, two confirmations, languages, privacy, hidden PhotoKit) still holds. New UI terms: Menu 選單, Your space 你的空間, Choose what to look at 要看什麼, Biggest videos 最大的影片, Check and delete 檢查並刪除. Retired: Home 首頁, Biggest 最大項目, More options 更多選項.
 
 
 ## Intent
@@ -231,7 +231,8 @@ One short screen (Ruling 58.4): the title, one line telling the person to tap **
 **5. Swipe** (UI name **One by one**; buttons are large labelled Delete / Keep with "Not sure, skip" and "See it bigger" as text buttons)
 
 - Pinch to zoom on the card's photo (Nico, 2026-12-12): it stays zoomed until pinched back out or double-tapped (double tap zooms in to 2.5× or back out; up to 5×; a pinch that ends near normal size settles at normal). While zoomed, one finger moves the photo and swiping is off; Delete and Keep still work and the next card starts at normal size. Rules in `CardZoom`.
-- On Delete (tapped or swiped) the card shrinks down into the Delete button's trash can while the goose on the photo sweeps (goose design, revision 2); the decision lands when the 0.4 s sweep ends, and a second tap meanwhile is refused, as a second swipe is.
+- The card is one shade all over, beside the picture as under it, in light and dark mode (Nico, 2026-12-27).
+- On Delete (tapped or swiped) the card shrinks down into the Delete button's trash can; the decision lands when that 0.4 s move ends, and a second tap meanwhile is refused, as a second swipe is.
 Entry screen — pick a deck (each respects the library switch and an optional "videos only" toggle; decided items are skipped; favourites skipped by default with a toggle):
 - **By period** — years, each expandable to months, every row showing item count and size ("Jul 2021 · 412 items · 9.8 GB"), sorted by date with the heaviest periods highlighted.
 - **Largest first** — unreviewed items in descending size.

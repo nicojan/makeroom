@@ -56,21 +56,6 @@ enum DeckEmptyReason: Equatable {
     }
 }
 
-/// The note with a deck's first card (over its picture, or above it in a scrolling deck) when the deck is smaller than the list that opened it.
-enum DeckNote: Equatable {
-    case favourites, listed, both
-
-    init?(_ overview: DeckOverview) {
-        guard overview.total.count > overview.left else { return nil }
-        switch (overview.favouritesSkipped > 0, overview.alreadyListed > 0) {
-        case (true, true): self = .both
-        case (true, false): self = .favourites
-        case (false, true): self = .listed
-        case (false, false): return nil
-        }
-    }
-}
-
 /// One pass through a deck: the cards, the position, what was decided, and what the card on screen needs.
 /// The pure rules live in `DeckSession`; this connects them to the person's decisions and the screen.
 @Observable @MainActor
@@ -111,9 +96,6 @@ final class DeckModel {
     @ObservationIgnored private let app: AppModel
     /// A Biggest first deck opened before the library is fully known (the first run) grows as the scan finds more.
     private(set) var isGrowing = false
-    /// The deck started growing, and keeps the layout it had while growing for the rest of its life: nothing above
-    /// the card may appear or change size under the person's finger when the scan ends.
-    private(set) var grew = false
     @ObservationIgnored private let growthInterval: Duration
     @ObservationIgnored private var growthTask: Task<Void, Never>?
     @ObservationIgnored private var lastGrowth: ContinuousClock.Instant?
@@ -156,11 +138,6 @@ final class DeckModel {
         if isGrowing { return .stillLooking }
         return overview.map(DeckEmptyReason.init)
     }
-    /// Never in a deck that grew: a note appearing above the card would move the card and its buttons under the
-    /// person's finger.
-    var note: DeckNote? {
-        position == 0 && stage == .playing && !grew ? overview.flatMap(DeckNote.init) : nil
-    }
     var looked: Int { session?.seen ?? 0 }
     var addedThisDeck: Tally { session?.addedThisDeck ?? .zero }
     /// What this deck put on the delete list that is still there, for the reminder.
@@ -175,7 +152,6 @@ final class DeckModel {
     /// Builds the cards off the main actor, so a large library never freezes the screen.
     func prepare() async {
         isGrowing = launch.kind == .biggestFirst && !app.hasFullItemSet
-        grew = isGrowing
         let (items, decisions) = (app.itemsVersion, app.decisionsVersion)
         let (cards, built) = await build()
         overview = built

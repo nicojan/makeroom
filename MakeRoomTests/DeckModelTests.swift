@@ -493,16 +493,12 @@ final class DeckModelTests: XCTestCase {
         XCTAssertNil(open.emptyReason)
     }
 
-    func test_aDeckSmallerThanTheListThatOpenedItSaysSo() async {
+    func test_theOverviewCountsWhatTheDeckLeavesOut() async {
         let app = await makeApp([entry("A", bytes: 300, favourite: true), entry("B", bytes: 200), entry("C", bytes: 100)])
         app.addToList(["C"])
         let deck = await makeDeck(app)
         XCTAssertEqual(deck.overview?.total.count, 3)
         XCTAssertEqual(deck.overview?.left, 1)
-        XCTAssertEqual(deck.note, .both)
-        deck.mediaPhase(.loaded, for: "B")
-        act(deck, .keep)
-        XCTAssertNil(deck.note, "only over the first card")
     }
 
     func test_finishingTheLastCardShowsTheSummary() async {

@@ -117,14 +117,15 @@ final class OneByOneUITests: XCTestCase {
 
     /// Ruling 62: Delete and Keep sit side by side at the bottom of the screen, where a thumb rests, with "Not sure,
     /// skip" and "See it bigger" just above them, and they hold still from card to card. They used to sit under the
-    /// card and move up when the first card's "N items here" note went away.
+    /// card and move up after the first one.
     @MainActor
     func testDeleteAndKeepSitAtTheBottomAndHoldStill() {
         let (app, _) = openDeck()
         let delete = SeededLaunch.button(app, AXID.deckDelete)
         let keep = SeededLaunch.button(app, AXID.deckKeep)
         XCTAssertTrue(SeededLaunch.waitEnabled(delete))
-        XCTAssertTrue(SeededLaunch.any(app, AXID.deckNote).exists, "the first card has its note")
+        // The count under the deck's name is all the counting a person needs: no "20 items here" over the photo.
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'items here'")).firstMatch.exists)
         let screen = app.windows.firstMatch.frame
         let deleteFrame = delete.frame
         let keepFrame = keep.frame
@@ -135,10 +136,7 @@ final class OneByOneUITests: XCTestCase {
         let skip = SeededLaunch.button(app, AXID.deckSkip)
         XCTAssertLessThanOrEqual(skip.frame.maxY, deleteFrame.minY, "Not sure, skip is above Delete")
         XCTAssertLessThanOrEqual(SeededLaunch.any(app, AXID.deckCard).frame.maxY, skip.frame.minY, "the card is above the buttons")
-        // The note floats over the first card instead of taking room above it, so every card is the same size (Ruling 64).
         let firstCard = SeededLaunch.any(app, AXID.deckCard).frame
-        let firstNote = SeededLaunch.any(app, AXID.deckNote).frame
-        XCTAssertGreaterThanOrEqual(firstNote.minY, firstCard.minY - 0.5, "the note is over the card, not above it")
 
         // The first Delete ever puts up the "Nothing is deleted yet" notice and starts the delete list: neither may
         // lift the buttons, or the next quick tap would land on something else.
@@ -147,7 +145,6 @@ final class OneByOneUITests: XCTestCase {
         // The deck's own copy, not the one the screen under the deck keeps in the accessibility tree.
         assertNoticeAtTheTopOfThePicture(app)
         let cardFrame = SeededLaunch.any(app, AXID.deckCard).frame
-        XCTAssertFalse(SeededLaunch.any(app, AXID.deckNote).exists, "the note has gone")
         XCTAssertEqual(cardFrame.height, firstCard.height, accuracy: 1, "the second card is as tall as the first")
         XCTAssertEqual(cardFrame.minY, firstCard.minY, accuracy: 1, "and starts where the first did")
         XCTAssertEqual(delete.frame, deleteFrame, "Delete held still")
@@ -161,8 +158,7 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertEqual(keep.frame, keepFrame, "Keep held still after Undo")
     }
 
-    /// Ruling 62: at the largest standard text size the whole card, with the first card's note (over its picture when
-    /// pinned, above it when the deck scrolls), sits above the buttons. A tall screen pins them; an iPhone SE's is too short, so its deck scrolls as before. Run on an SE
+    /// Ruling 62: at the largest standard text size the whole card sits above the buttons. A tall screen pins them; an iPhone SE's is too short, so its deck scrolls as before. Run on an SE
     /// Simulator as well as the default one (MAKEROOM_SIM_UDID).
     @MainActor
     func testTheCardSitsAboveTheButtonsAtTheLargestStandardTextSize() {
@@ -180,21 +176,21 @@ final class OneByOneUITests: XCTestCase {
     }
 
     /// Ruling 64: at the largest accessibility text size the deck scrolls, and nothing in it may be wider than the
-    /// screen. "Not sure, skip" never wrapped, so the whole deck grew wider and cut off the header and the note.
+    /// screen. "Not sure, skip" never wrapped, so the whole deck grew wider and cut off the header.
     @MainActor
     func testTheDeckFitsTheScreenAtTheLargestAccessibilityTextSize() {
         let (app, _) = openDeck(extraArguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         let screen = app.windows.firstMatch.frame
         let menu = SeededLaunch.button(app, AXID.deckMenu)
         XCTAssertTrue(menu.waitForExistence(timeout: 10))
-        let note = SeededLaunch.any(app, AXID.deckNote)
-        XCTAssertTrue(note.waitForExistence(timeout: 10), "the first card has its note")
+        let card = SeededLaunch.any(app, AXID.deckCard)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "deck AccessibilityXXXL"
         shot.lifetime = .keepAlways
         add(shot)
         for (name, element) in [("Menu", menu), ("the deck's name", SeededLaunch.button(app, AXID.deckChooser)),
-                                ("Undo", SeededLaunch.button(app, AXID.deckUndo)), ("the note", note)] {
+                                ("Undo", SeededLaunch.button(app, AXID.deckUndo)), ("the card", card)] {
             XCTAssertGreaterThanOrEqual(element.frame.minX, screen.minX - 0.5, "\(name) starts on screen (\(element.frame))")
             XCTAssertLessThanOrEqual(element.frame.maxX, screen.maxX + 0.5, "\(name) ends on screen (\(element.frame))")
         }
@@ -233,7 +229,6 @@ final class OneByOneUITests: XCTestCase {
     @MainActor
     private func checkCardAboveButtons(_ app: XCUIApplication, _ name: String) {
         XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
-        XCTAssertTrue(SeededLaunch.any(app, AXID.deckNote).exists, "the first card has its note")
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "deck \(name)"
         shot.lifetime = .keepAlways
@@ -241,20 +236,12 @@ final class OneByOneUITests: XCTestCase {
         let card = SeededLaunch.any(app, AXID.deckCard).frame
         let skip = SeededLaunch.button(app, AXID.deckSkip).frame
         XCTAssertLessThanOrEqual(card.maxY, skip.minY + 0.5, "\(name): the card ends above Not sure, skip (\(card) vs \(skip))")
-        let note = SeededLaunch.any(app, AXID.deckNote).frame
-        // Above the card when the deck scrolls; over the foot of the picture when it is pinned, so the card keeps its
-        // size (Ruling 64) and the top of the picture, where the faces are, stays in view.
-        if note.maxY > card.minY + 0.5 {
-            XCTAssertLessThanOrEqual(note.maxY, card.maxY + 0.5, "\(name): the note is over the card (\(note) vs \(card))")
-            XCTAssertGreaterThanOrEqual(note.minY, card.minY + card.height * 0.25,
-                                        "\(name): the note leaves the top of the picture in view (\(note) vs \(card))")
-        }
         // Nothing pushed off the top: a pinned layout that does not fit shoves the header out of the screen.
         let menu = SeededLaunch.button(app, AXID.deckMenu)
         XCTAssertTrue(menu.isHittable, "\(name): Menu can be tapped")
         XCTAssertGreaterThanOrEqual(menu.frame.minY, app.windows.firstMatch.frame.minY, "\(name): Menu is on screen")
         let caption = SeededLaunch.any(app, AXID.deckPosition).frame
-        XCTAssertGreaterThanOrEqual(note.minY, caption.maxY - 0.5, "\(name): the note is below the header")
+        XCTAssertGreaterThanOrEqual(card.minY, caption.maxY - 0.5, "\(name): the card is below the header")
     }
 
     /// The card has all the room under the count beneath the deck's name: no gap is kept for anything above the photo.
@@ -284,10 +271,6 @@ final class OneByOneUITests: XCTestCase {
                 : SeededLaunch.any(app, AXID.deckLoadFailed).waitForExistence(timeout: 15), file: file, line: line)
         }
         settle()
-        // The first card's note lies over the foot of its picture; the second card has none.
-        SeededLaunch.button(app, AXID.deckSkip).tap()
-        XCTAssertEqual(positionIndex(app), 2)
-        settle()
         Thread.sleep(forTimeInterval: 1)
         let card = SeededLaunch.any(app, AXID.deckCard).frame
         let screenshot = app.screenshot()
@@ -312,16 +295,12 @@ final class OneByOneUITests: XCTestCase {
                              file: file, line: line)
     }
 
-    /// The first card's note and the first Delete's notice lie over the photo, where a thumb lands: a swipe that starts on
-    /// either is a swipe of the card.
+    /// The first Delete's notice lies over the photo: a swipe that starts on it is a swipe of the card.
     @MainActor
-    func testASwipeThatStartsOnTheNoteOrTheNoticeMovesTheCard() {
+    func testASwipeThatStartsOnTheNoticeMovesTheCard() {
         let (app, _) = openDeck()
         XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
-        let note = SeededLaunch.any(app, AXID.deckNote)
-        XCTAssertTrue(note.exists, "the first card has its note")
-        drag(from: note, dx: -260)
-        XCTAssertEqual(positionIndex(app), 2, "a swipe on the note decides")
+        SeededLaunch.deckDelete(app)
         XCTAssertEqual(listCount(app), 1)
         let notice = SeededLaunch.any(app, AXID.deckScreen).descendants(matching: .any).matching(identifier: AXID.undoToast).firstMatch
         XCTAssertTrue(notice.waitForExistence(timeout: 5), "the first Delete's notice")

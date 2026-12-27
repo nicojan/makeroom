@@ -291,13 +291,10 @@ final class DeckGrowthTests: XCTestCase {
         try await until { (deck.overview?.favouritesSkipped ?? 0) > 0 }
         XCTAssertEqual(deck.overview?.favouritesSkipped, 1)
         XCTAssertTrue(deck.isGrowing, "the last batch is still held back")
-        XCTAssertNil(deck.note, "no note while growing")
         last.release()
         await scan.value
         deck.itemsChanged()
         try await until { !deck.isGrowing }
-        XCTAssertNil(deck.note, "nor when the scan ends: the card must not move then either")
-        XCTAssertTrue(deck.grew)
     }
 
     func test_aDeckOpenedAfterTheScanDoesNotGrow() async throws {
@@ -307,7 +304,6 @@ final class DeckGrowthTests: XCTestCase {
         let deck = biggestFirst(app)
         await deck.prepare()
         XCTAssertFalse(deck.isGrowing)
-        XCTAssertFalse(deck.grew)
     }
 
     func test_onlyBiggestFirstGrows() async throws {
