@@ -90,7 +90,8 @@ struct MediaView: View {
                 .overlay { if showsPlayGlyph { playControl } }
                 .accessibilityLabel(RowText.description(item))
         } else {
-            Color(.tertiarySystemFill).overlay {
+            // A deck card is one shade all over, also while its picture loads.
+            (mode == .preview ? Color(.tertiarySystemFill) : .clear).overlay {
                 Image(systemName: placeholderSymbol).font(.largeTitle).foregroundStyle(.secondary)
             }
             .accessibilityHidden(true)

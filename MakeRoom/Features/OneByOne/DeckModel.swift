@@ -100,7 +100,7 @@ final class DeckModel {
     /// Bumps on every move, so the screen can give a haptic and the card can be replaced.
     private(set) var moves = 0
     /// The last delete-list milestone this deck passed for the first time in the launch (`AppModel.celebrateMilestone`):
-    /// the screen answers each new one with the goose's hop, a success haptic and a VoiceOver announcement.
+    /// the screen answers each new one with a success haptic and a VoiceOver announcement.
     private(set) var milestone: Milestone?
     /// What the summary is for while `stage` is `.summary`.
     private(set) var summaryKind = SummaryKind.ending

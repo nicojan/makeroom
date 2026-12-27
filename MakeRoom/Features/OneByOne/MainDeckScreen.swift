@@ -22,13 +22,10 @@ struct MainDeckScreen: View {
     /// The deck's whole height inside the safe area, measured outside the shell's bottom inset (whose delete bar comes
     /// and goes with the layout chosen from it).
     @State private var height: CGFloat?
-    @State private var gooseCue: GooseCue?
     /// Each tap on Delete, handed to the card so it is swept into the trash can like a swipe to the left.
     @State private var deleteTaps = 0
     /// The card fades in when another deck takes the screen (not with Reduce Motion).
     @State private var cardOpacity = 1.0
-    /// A pinned card's size, for how far the goose standing on it reaches down (the toast floats under it).
-    @State private var pinnedCardSize: CGSize?
     @AccessibilityFocusState private var focus: DeckFocus?
     /// "See it bigger", the shared warning or a sheet is over the deck: VoiceOver's move to the next card waits until it closes.
     @State private var covered = false
@@ -130,9 +127,7 @@ struct MainDeckScreen: View {
 
     @ViewBuilder private func content(_ deck: DeckModel) -> some View {
         VStack(spacing: 0) {
-            // Drawn over the card, so the broom of the goose standing on the photo's top corner passes behind the
-            // header, never across the count under the deck's name.
-            header(deck).zIndex(1)
+            header(deck)
             Group {
                 switch deck.stage {
                 case .preparing:
@@ -150,22 +145,11 @@ struct MainDeckScreen: View {
             }
             .opacity(DeckFade.opacity(stage: deck.stage, fade: cardOpacity))
             .overlay(alignment: .top) {
-                if pinnedLayout, let drop = Self.toastDrop(overCard: deck.stage == .playing && deck.current != nil,
-                                                          cardSize: pinnedCardSize) {
-                    deckToast.padding(.top, drop)
-                }
+                if pinnedLayout { deckToast.padding(.top, Self.cardTopPadding) }
             }
         }
-        // The goose on the photo sweeps on every Delete, small or big. A swiped or tapped Delete cues it as the card
-        // starts into the trash can (`onSweep`); a Delete from elsewhere ("See it bigger", the shared warning) cues
-        // it when the count grows. One Delete never cues it twice: the count grows while the first sweep still plays.
-        .onChange(of: deck.addedThisDeck) { old, new in
-            guard GooseReaction.forChange(from: old, to: new, alwaysSweeps: true) != nil else { return }
-            if let cue = gooseCue, cue.reaction == .sweep, Date().timeIntervalSince(cue.at) < GooseMove.sweep.duration { return }
-            cueSweep()
-        }
-        // Each delete-list milestone, once per launch (`DeckModel.milestone`): a success haptic, the words for
-        // VoiceOver, and the goose's pleased hop.
+        // Each delete-list milestone, once per launch (`DeckModel.milestone`): a success haptic and the words for
+        // VoiceOver.
         .onChange(of: deck.milestone) { _, new in if let new { celebrate(new) } }
         .sensoryFeedback(.success, trigger: deck.milestone) { _, new in new != nil }
         // A grey ground lets the white card stand out in light mode (dark mode has its own grouped pair).
@@ -243,20 +227,13 @@ struct MainDeckScreen: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
-        // Opaque down to the caption's foot, and clear below it: the broom of the goose at rest stays in view in the
-        // gap, and only its tip at the top of a sweep or hop slips behind the header.
-        .background(Color(.systemGroupedBackground))
-        .padding(.bottom, Self.headerGap)
         // It stays put above the card, so like the shell's pinned bars it stops at the first accessibility size: at the
         // largest it took a third of an iPhone SE's screen away from the picture (Ruling 65).
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
-    /// Room under the caption, above the card's own top padding: enough for the broom of the goose at rest, which
-    /// reaches above the photo it stands on (`GooseTests` checks it against the art).
-    static let headerGap: CGFloat = 16
     /// Between the header and a pinned card.
-    static let cardTopPadding: CGFloat = 4
+    private static let cardTopPadding: CGFloat = 8
 
     /// Your space: the storage totals, Recently Deleted, the things kept and Settings.
     private func menuButton(icon: Bool = true) -> some View {
@@ -368,7 +345,6 @@ struct MainDeckScreen: View {
         VStack(spacing: 12) {
             if let card = deck.current {
                 cardView(deck, card, fills: true, floatsNote: true)
-                    .onGeometryChange(for: CGSize.self, of: { $0.size }) { pinnedCardSize = $0 }
                 if deck.phase == .failed { failedNote }
             }
         }
@@ -381,20 +357,9 @@ struct MainDeckScreen: View {
     }
 
     /// A pinned deck's own toast, on every stage of the deck (a first Delete on the last card shows it over the
-    /// summary). It floats over the picture, under the goose (`toastDrop`), so it moves nothing when it comes and goes
-    /// and leaves the card's size line in view. Only the toast animates, never the card under it.
-    private var deckToast: some View { TopToast() }
-
-    /// Over a card, the toast floats below the goose standing on the picture's top corner: over the top it hid the
-    /// goose, and its sweep with the Delete that brought the toast (as the note once did, Ruling 78). The card's
-    /// layout size, not its drawn one, so the toast holds still while the card is dragged or swept. Before the card has
-    /// been measured (its first frame) there is no place under the goose yet: nil holds the toast back for that frame,
-    /// where 0 flashed it over the goose. Off a card (the summary, an empty deck) it floats at the top.
-    static func toastDrop(overCard: Bool, cardSize: CGSize?) -> CGFloat? {
-        guard overCard else { return 0 }
-        guard let cardSize else { return nil }
-        return cardTopPadding + GooseSize.onCard(cardSize)
-    }
+    /// summary). It floats at the top of the picture, so it moves nothing when it comes and goes, and it stays clear of
+    /// the card's size line and of Delete and Keep. Only the toast animates, never the card under it.
+    private var deckToast: some View { TopToast(onDeckCard: true) }
 
     private func scrolling(_ deck: DeckModel) -> some View {
         ScrollViewReader { proxy in
@@ -456,24 +421,18 @@ struct MainDeckScreen: View {
             onTouch: deck.stopHint,
             returnFrom: deck.returning?.cardID == card.id ? deck.returning?.action : nil,
             fills: fills,
-            deleteTaps: deleteTaps,
-            onSweep: cueSweep)
+            deleteTaps: deleteTaps)
             .accessibilityFocused($focus, equals: .card(card.id))
             .id(card.id)
             .onAppear { markLaunchStep("cardShown") }
             .overlayPreferenceValue(CardPhotoBounds.self, alignment: .topLeading) { photo in
                 if floatsNote, let photo { floatingNote(deck, over: photo) }
             }
-            // The goose stands on the photo's top-right corner, drawn above the card. It sits outside the card's own
-            // view, so it stays while the card is swiped away and the next one comes in under its feet, and outside
-            // its identity, so it is the same goose from card to card. It takes no touches: a drag on it moves the card.
-            .overlay { cardGoose }
     }
 
     /// A pinned deck's first card carries its note over the foot of the picture, so the first card is as tall as the
-    /// rest (above the card it took that room from the first card only) and the goose standing on the picture's top
-    /// corner stays in view (Ruling 78; over the top, the note hid the goose). Drawn under the goose. It gives way to
-    /// the toast, as it did when both floated at the top.
+    /// rest (above the card it took that room from the first card only) and the top of the picture, where the faces
+    /// are, stays in view. It gives way to the toast, so the picture never has words at both ends.
     @ViewBuilder
     private func floatingNote(_ deck: DeckModel, over photo: Anchor<CGRect>) -> some View {
         if let note = deck.note, let overview = deck.overview, app.undo == nil {
@@ -481,7 +440,7 @@ struct MainDeckScreen: View {
                 let rect = proxy[photo]
                 noteView(note, overview)
                     .padding(12)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    .floatingCard(onDeckCard: true)
                     .padding(12)
                     .frame(width: rect.width, height: rect.height, alignment: .bottom)
                     .offset(x: rect.minX, y: rect.minY)
@@ -489,13 +448,7 @@ struct MainDeckScreen: View {
         }
     }
 
-    private func cueSweep() {
-        gooseCue = GooseCue(id: (gooseCue?.id ?? 0) + 1, reaction: .sweep)
-    }
-
-    /// Says the milestone to VoiceOver (after the first Delete's reassurance when both are due), and once
-    /// the Delete's sweep is over, the goose hops (not with Reduce Motion, where it stands still; the haptic and the
-    /// words stay).
+    /// Says the milestone to VoiceOver (after the first Delete's reassurance when both are due).
     private func celebrate(_ milestone: DeckModel.Milestone) {
         let words = DeckCopy.milestoneAnnouncement(bytes: milestone.bytes)
         let noticeIsUp = app.undo.map { $0.undoAction == nil } ?? false
@@ -504,25 +457,6 @@ struct MainDeckScreen: View {
         } else {
             DeckSpeech.announce(words, DeckSpeech.milestone(noticeIsUp: noticeIsUp))
         }
-        guard !reduceMotion else { return }
-        // The Delete's own sweep is already cued (its onChange comes first), so a cue that differs after the wait is
-        // a newer Delete's sweep, which the hop must not replace.
-        let cueNow = gooseCue
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(GooseMove.sweep.duration))
-            guard GooseCue.hopStillDue(cueWhenCelebrating: cueNow, now: gooseCue) else { return }
-            gooseCue = GooseCue(id: (gooseCue?.id ?? 0) + 1, reaction: .hop)
-        }
-    }
-
-    private var cardGoose: some View {
-        GeometryReader { card in
-            GooseView(height: GooseSize.onCard(card.size), cue: gooseCue)
-                .padding(.trailing, 6)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 
     private var autoplay: Bool {
@@ -671,10 +605,7 @@ struct MainDeckScreen: View {
 
     private func empty(_ reason: DeckEmptyReason) -> some View {
         VStack(spacing: 16) {
-            if reason == .stillLooking {
-                // The goose sweeps while the first scan finds the first items; standing still, a spinner says it better.
-                if reduceMotion { ProgressView() } else { GooseView(height: 72, sweeping: true) }
-            }
+            if reason == .stillLooking { ProgressView().controlSize(.large) }
             Text(emptyText(reason)).font(.title3).multilineTextAlignment(.center)
             if case .onlyFavourites = reason {
                 Button { app.includeFavouritesInCurrentDeck() } label: {

@@ -122,7 +122,7 @@ final class DeckModelTests: XCTestCase {
         XCTAssertEqual(app.deleteListTally.bytes, 950_000_000, "undone to below 1 GB")
         loaded(deck); act(deck, .delete)
         XCTAssertEqual(app.deleteListTally.bytes, 1_050_000_000)
-        XCTAssertEqual(deck.milestone, celebrated, "passing 1 GB again does not cue the goose again")
+        XCTAssertEqual(deck.milestone, celebrated, "passing 1 GB again does not celebrate again")
         loaded(deck); act(deck, .delete)
         XCTAssertEqual(deck.milestone, celebrated, "1.09 GB passes no new milestone")
     }
@@ -553,7 +553,7 @@ final class DeckModelTests: XCTestCase {
         app.clearDeleteList()
         deck.decisionsChanged()
         for _ in 0..<8 { deleteOne(deck) }
-        XCTAssertEqual(deck.addedThisDeck.count, 20, "what the goose answers to still counts every Delete")
+        XCTAssertEqual(deck.addedThisDeck.count, 20, "every Delete of this deck still counts here")
         XCTAssertEqual(deck.stage, .playing, "only 8 are on the list")
         XCTAssertEqual(deck.listedThisDeck, app.deleteListTally, "count and bytes")
         for _ in 0..<12 { deleteOne(deck) }

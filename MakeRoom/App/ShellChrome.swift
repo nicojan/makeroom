@@ -108,9 +108,12 @@ extension View {
     /// The look of the cards floating above the page: the scan banner, the undo toast and the delete bar (Ruling 76).
     /// From iOS 26 they are Liquid Glass, like the tab bar under them. Before, a material card on the page read grey on
     /// grey in dark mode, so it gets a thin outline and a soft shadow to sit above the page as its own layer.
-    @ViewBuilder func floatingCard() -> some View {
+    ///
+    /// `onDeckCard`: for words lying on a deck's card, whose one shade is as white as the glass in light mode. Those take
+    /// the outline and the shadow on every iOS, or they would melt into the card.
+    @ViewBuilder func floatingCard(onDeckCard: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: 14)
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), !onDeckCard {
             // Washed at half strength with the colour of a raised surface (white in light mode, a lighter grey than the
             // page's own cards in dark mode). Plain glass let the rows behind the toast show through its words, and a
             // wash with the page colour made the cards darker than the page in dark mode, so they read as lower.
@@ -140,10 +143,11 @@ private struct ScanBanner: View {
                 .accessibilityHidden(true)
             Text("Still scanning: \(done.formatted()) of \(total.formatted()) · order may change")
         }
-        // The goose sweeps while the app looks through the library: the longest wait, made a little lighter. At the
-        // accessibility sizes it steps aside and leaves no gap.
+        // A spinner says the app is busy. At the accessibility sizes it steps aside, leaves no gap, and the words say it.
         .padding(.leading, typeSize.isAccessibilitySize ? 0 : 30)
-        .overlay(alignment: .leading) { GooseView(height: 24, sweeping: true, hidesAtLargeText: true) }
+        .overlay(alignment: .leading) {
+            if !typeSize.isAccessibilitySize { ProgressView().accessibilityHidden(true) }
+        }
         .font(.subheadline)
         // Like the delete bar: at the largest sizes it would take a quarter of the screen above every screen
         // during the first scan. It stays at the first accessibility size, still far larger than the default.
@@ -200,12 +204,14 @@ private struct DeleteBar: View {
 /// The undo toast floating at the top of a screen whose Delete and Keep are pinned to the bottom (a deck, Preview), so
 /// its coming and going moves nothing (Rulings 62 and 63). Only the toast animates, never the screen under it.
 struct TopToast: View {
+    /// Over a deck's card: it keeps inside the card's edges and has an outline of its own (`floatingCard`).
+    var onDeckCard = false
     @Environment(AppModel.self) private var model
 
     var body: some View {
         ZStack {
             if let toast = model.undo {
-                UndoToast(model: toast, onUndo: model.performUndo)
+                UndoToast(model: toast, onUndo: model.performUndo, onDeckCard: onDeckCard)
                     .id(toast.id)  // a new toast is a new view, so it is announced again
                     .transition(.move(edge: .top).combined(with: .opacity))
             }

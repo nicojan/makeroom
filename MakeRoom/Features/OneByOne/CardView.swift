@@ -3,10 +3,10 @@ import SwiftUI
 import struct MakeRoomCore.LibraryItem
 
 /// One card: the picture or video with its size and badges. Drag left to delete, right to keep, with a tint and a
-/// stamp that says which. On Delete (swiped or tapped) the card is swept down into the Delete button's trash can while
-/// the goose on it sweeps; on Keep it flies off to the right. With Reduce Motion the card fades instead. When `hint`
-/// turns on, the card slides a little left and right on its own to show that it can be swiped; it never decides
-/// anything. A pinch zooms the picture, which stays zoomed until pinched or double-tapped back (see `CardZoom`).
+/// stamp that says which. On Delete (swiped or tapped) the card is swept down into the Delete button's trash can; on
+/// Keep it flies off to the right. With Reduce Motion the card fades instead. When `hint` turns on, the card slides a
+/// little left and right on its own to show that it can be swiped; it never decides anything. A pinch zooms
+/// the picture, which stays zoomed until pinched or double-tapped back (see `CardZoom`).
 struct CardView: View {
     let item: LibraryItem
     let autoplay: Bool
@@ -39,8 +39,6 @@ struct CardView: View {
     var fills = false
     /// Goes up each time the deck's Delete button is tapped: the card is swept off the way a swipe would send it.
     var deleteTaps = 0
-    /// The card has started into the trash can: the goose sweeps with it, not after it.
-    var onSweep: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var offset: CGFloat = 0
@@ -81,15 +79,15 @@ struct CardView: View {
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: fills ? 140 : 220, maxHeight: fills ? .infinity : 420)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { photoSize = $0 }
-                .background(Color(.tertiarySystemFill), ignoresSafeAreaEdges: [])
                 .clipped()
                 .anchorPreference(key: CardPhotoBounds.self, value: .bounds) { $0 }
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2, perform: doubleTapped)
             details
         }
-        // Kept to the card's own bounds: a colour background otherwise spreads into the safe area, and in the deck the
-        // pinned buttons are safe area, so the card would reach under them and take their taps.
+        // One shade for the whole card, beside the picture as under it. Kept to the card's own bounds: a colour background
+        // otherwise spreads into the safe area, and in the deck the pinned buttons are safe area, so the card would reach
+        // under them and take their taps.
         .background(Color(.secondarySystemGroupedBackground), ignoresSafeAreaEdges: [])
         .clipShape(RoundedRectangle(cornerRadius: 24))
         .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
@@ -308,7 +306,6 @@ struct CardView: View {
         if reduceMotion {
             withAnimation(.easeOut(duration: 0.15)) { faded = true }
         } else if sweeps {
-            onSweep()
             withAnimation(.easeIn(duration: 0.4)) { sweptAway = true }
         } else {
             withAnimation(.easeIn(duration: 0.18)) { offset = sign * Self.flyDistance }

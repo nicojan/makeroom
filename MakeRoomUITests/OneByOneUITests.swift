@@ -74,46 +74,45 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertEqual(card.frame.minY, home.minY, accuracy: 1)
     }
 
-    /// The first Delete's notice floats just under the goose standing on the picture's top corner: over the top of the
-    /// picture it hid the goose and its sweep, as the note once did (Ruling 78). The goose's size comes from the app's own
-    /// `GooseSize` (compiled into this target), measured on the card's frame, so the notice must start in the band from
-    /// the goose's feet to `noticeBand` below them: higher it covers the goose, lower it covers the picture and, on a
-    /// short card, the size line.
+    /// The first Delete's notice floats at the top of the picture, right under the header: away from Delete and Keep, and
+    /// clear of the size line under the picture.
     @MainActor
-    private func assertNoticeJustUnderTheGoose(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+    private func assertNoticeAtTheTopOfThePicture(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let notice = SeededLaunch.any(app, AXID.deckScreen).descendants(matching: .any).matching(identifier: AXID.undoToast).firstMatch
         XCTAssertTrue(notice.waitForExistence(timeout: 5), "the deck shows the notice", file: file, line: line)
         // Let the toast's slide-in finish before its place is read.
         Thread.sleep(forTimeInterval: 1)
         let card = SeededLaunch.any(app, AXID.deckCard).frame
-        let feet = card.minY + GooseSize.onCard(card.size)
         let top = notice.frame.minY
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "deck after the first Delete"
         shot.lifetime = .keepAlways
         add(shot)
-        XCTAssertGreaterThanOrEqual(top, SeededLaunch.button(app, AXID.deckMenu).frame.maxY, "under the header",
+        XCTAssertGreaterThanOrEqual(top, card.minY, "on the picture, not over the header (card \(card), notice \(notice.frame))",
                                     file: file, line: line)
-        XCTAssertGreaterThanOrEqual(top, feet, "below the goose (card \(card), notice \(notice.frame))", file: file, line: line)
-        XCTAssertLessThanOrEqual(top, feet + Self.noticeBand, "just below it, not lower on the picture (card \(card), notice \(notice.frame))",
+        XCTAssertLessThanOrEqual(top, card.minY + Self.noticeBand, "at its top (card \(card), notice \(notice.frame))",
                                  file: file, line: line)
-        XCTAssertLessThan(notice.frame.maxY, card.maxY, "on the card", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(notice.frame.minX, card.minX + 8, "inside the card's left edge (card \(card), notice \(notice.frame))",
+                                    file: file, line: line)
+        XCTAssertLessThanOrEqual(notice.frame.maxX, card.maxX - 8, "and its right edge", file: file, line: line)
+        XCTAssertLessThan(notice.frame.maxY, card.midY, "in the card's top half (card \(card), notice \(notice.frame))",
+                          file: file, line: line)
     }
 
-    /// How far under the goose's feet the notice may start: the toast's own top inset (12 pt) and a little slack.
+    /// How far under the picture's top edge the notice may start: the toast's own top inset (12 pt) and a little slack.
     private static let noticeBand: CGFloat = 20
 
-    /// The notice holds its place under the goose at a larger standard text size too, where the pinned card is shorter
-    /// and the toast taller.
+    /// The notice holds its place at a larger standard text size too, where the pinned card is shorter and the toast
+    /// taller.
     @MainActor
-    func testFirstDeleteNoticeSitsUnderTheGooseAtXXXLarge() {
+    func testFirstDeleteNoticeSitsAtTheTopOfThePictureAtXXXLarge() {
         let (app, _) = openDeck(extraArguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"])
         let delete = SeededLaunch.button(app, AXID.deckDelete)
         XCTAssertTrue(SeededLaunch.waitEnabled(delete))
         XCTAssertTrue(delete.isHittable, "a pinned deck: Delete on screen without scrolling")
         SeededLaunch.deckDelete(app) { delete.tap() }
         XCTAssertEqual(positionIndex(app), 2)
-        assertNoticeJustUnderTheGoose(app)
+        assertNoticeAtTheTopOfThePicture(app)
     }
 
     /// Ruling 62: Delete and Keep sit side by side at the bottom of the screen, where a thumb rests, with "Not sure,
@@ -146,7 +145,7 @@ final class OneByOneUITests: XCTestCase {
         SeededLaunch.deckDelete(app) { delete.tap() }
         XCTAssertEqual(positionIndex(app), 2)
         // The deck's own copy, not the one the screen under the deck keeps in the accessibility tree.
-        assertNoticeJustUnderTheGoose(app)
+        assertNoticeAtTheTopOfThePicture(app)
         let cardFrame = SeededLaunch.any(app, AXID.deckCard).frame
         XCTAssertFalse(SeededLaunch.any(app, AXID.deckNote).exists, "the note has gone")
         XCTAssertEqual(cardFrame.height, firstCard.height, accuracy: 1, "the second card is as tall as the first")
@@ -244,11 +243,11 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertLessThanOrEqual(card.maxY, skip.minY + 0.5, "\(name): the card ends above Not sure, skip (\(card) vs \(skip))")
         let note = SeededLaunch.any(app, AXID.deckNote).frame
         // Above the card when the deck scrolls; over the foot of the picture when it is pinned, so the card keeps its
-        // size (Ruling 64) and the goose standing on the picture's top-right corner stays in view (Ruling 78).
+        // size (Ruling 64) and the top of the picture, where the faces are, stays in view.
         if note.maxY > card.minY + 0.5 {
             XCTAssertLessThanOrEqual(note.maxY, card.maxY + 0.5, "\(name): the note is over the card (\(note) vs \(card))")
             XCTAssertGreaterThanOrEqual(note.minY, card.minY + card.height * 0.25,
-                                        "\(name): the note leaves the top of the picture to the goose (\(note) vs \(card))")
+                                        "\(name): the note leaves the top of the picture in view (\(note) vs \(card))")
         }
         // Nothing pushed off the top: a pinned layout that does not fit shoves the header out of the screen.
         let menu = SeededLaunch.button(app, AXID.deckMenu)
@@ -258,30 +257,52 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(note.minY, caption.maxY - 0.5, "\(name): the note is below the header")
     }
 
-    /// The goose stands on the photo's top-right corner and its broom reaches above the photo. It must never cover the
-    /// count under the deck's name: at rest it stays in the gap under the header, and the tip of a sweep passes
-    /// behind the header. The goose is hidden from VoiceOver, so the pixels say where its broom is.
+    /// The card has all the room under the count beneath the deck's name: no gap is kept for anything above the photo.
     @MainActor
-    func testTheGoosesBroomNeverCoversTheCount() {
+    func testTheCardStartsRightUnderTheCount() {
         let (app, _) = openDeck()
         XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
         let caption = SeededLaunch.any(app, AXID.deckPosition).frame
         let card = SeededLaunch.any(app, AXID.deckCard).frame
-        // The broom of a 160 pt goose at rest rises 17.5 pt above the photo (`GooseArt.broomRise`).
-        XCTAssertGreaterThanOrEqual(card.minY - caption.maxY, 17.5, "room for the broom under the count (\(caption) vs \(card))")
-        let area = caption.insetBy(dx: -8, dy: 0)
-        // A control first: the same count finds the broom where the goose stands, so a zero below means something.
-        let goose = CGRect(x: card.maxX - 200, y: card.minY - 20, width: 200, height: 180)
-        XCTAssertGreaterThan(BroomPixels.count(in: app.screenshot(), rect: goose), 0, "the broom is found by the goose")
-        for moment in ["at rest", "after a Delete"] {
-            if moment == "after a Delete" { SeededLaunch.button(app, AXID.deckDelete).tap() }
-            let screenshot = app.screenshot()
-            let shot = XCTAttachment(screenshot: screenshot)
-            shot.name = "broom and count, \(moment)"
-            shot.lifetime = .keepAlways
-            add(shot)
-            XCTAssertEqual(BroomPixels.count(in: screenshot, rect: area), 0, "\(moment): the broom is over the count \(area)")
-        }
+        XCTAssertGreaterThanOrEqual(card.minY - caption.maxY, 4, "clear of the count (\(caption) vs \(card))")
+        XCTAssertLessThanOrEqual(card.minY - caption.maxY, 12, "no room kept above the photo (\(caption) vs \(card))")
+    }
+
+    @MainActor func testTheWholeCardIsOneShadeInLightMode() { checkOneShade(extraArguments: []) }
+    @MainActor func testTheWholeCardIsOneShadeInDarkMode() { checkOneShade(extraArguments: ["-uitest-dark"]) }
+
+    /// The seeded photos are wider than the card's picture area, so the card shows above and below them. That and the
+    /// card around the words must be one shade (Nico: two greys around the picture are distracting).
+    @MainActor
+    private func checkOneShade(extraArguments: [String], file: StaticString = #filePath, line: UInt = #line) {
+        let (app, _) = openDeck(extraArguments: extraArguments)
+        XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
+        // The first card's note lies over the foot of its picture; the second card has none.
+        SeededLaunch.button(app, AXID.deckKeep).tap()
+        XCTAssertEqual(positionIndex(app), 2)
+        XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
+        Thread.sleep(forTimeInterval: 1)
+        let card = SeededLaunch.any(app, AXID.deckCard).frame
+        let screenshot = app.screenshot()
+        let shot = XCTAttachment(screenshot: screenshot)
+        shot.name = "one shade \(extraArguments.first ?? "light")"
+        shot.lifetime = .keepAlways
+        add(shot)
+        guard let pixels = ScreenPixels(screenshot),
+              let words = pixels.colour(at: CGPoint(x: card.maxX - 6, y: card.maxY - 40)),
+              let above = pixels.colour(at: CGPoint(x: card.midX, y: card.minY + 6)),
+              let page = pixels.colour(at: CGPoint(x: card.minX - 13, y: card.midY))
+        else { return XCTFail("the screenshot could not be read", file: file, line: line) }
+        // A control: the reading does tell the card from the page around it.
+        XCTAssertGreaterThan(ScreenPixels.difference(words, page), 5, "card \(words), page \(page)", file: file, line: line)
+        XCTAssertLessThanOrEqual(ScreenPixels.difference(words, above), 1, "around the words \(words), above the picture \(above)",
+                                 file: file, line: line)
+        // Down the picture area's left edge: the card's one shade above and below the photo itself.
+        let edge = stride(from: card.minY + 26, to: card.maxY - 26, by: 2)
+            .compactMap { pixels.colour(at: CGPoint(x: card.minX + 3, y: $0)) }
+        let cardShade = edge.filter { ScreenPixels.difference($0, words) <= 1 }.count
+        XCTAssertGreaterThan(cardShade, edge.count / 4, "the card shows around the photo (\(cardShade) of \(edge.count))",
+                             file: file, line: line)
     }
 
     @MainActor
@@ -631,38 +652,5 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertTrue(SeededLaunch.any(app, AXID.keptEmpty).waitForExistence(timeout: 5))
         SeededLaunch.button(app, "undo.button").tap()
         XCTAssertTrue(SeededLaunch.button(app, AXID.keptRow).waitForExistence(timeout: 5))
-    }
-}
-
-/// Counts the pixels in a screenshot's `rect` (points) that are the broom's colours: its pole, the band and the
-/// bristles (`GooseArt.draw`). Nothing else in the header is brown or straw-coloured.
-private enum BroomPixels {
-    private static let colours: [(Int, Int, Int)] = [(0xA8, 0x74, 0x3F), (0x8A, 0x5A, 0x2B), (0xE3, 0xB8, 0x5C), (0xC9, 0x9A, 0x3E)]
-
-    static func count(in screenshot: XCUIScreenshot, rect: CGRect) -> Int {
-        let image = screenshot.image
-        guard let cg = image.cgImage else { return -1 }
-        let scale = image.scale, width = cg.width, height = cg.height
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        let drawn: Bool = pixels.withUnsafeMutableBytes { raw in
-            guard let context = CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8,
-                                          bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
-                                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
-            context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
-            return true
-        }
-        guard drawn else { return -1 }
-        let x0 = max(0, Int(rect.minX * scale)), x1 = min(width, Int(rect.maxX * scale))
-        let y0 = max(0, Int(rect.minY * scale)), y1 = min(height, Int(rect.maxY * scale))
-        guard x1 > x0, y1 > y0 else { return -1 }
-        var found = 0
-        for y in y0..<y1 {
-            for x in x0..<x1 {
-                let i = (y * width + x) * 4
-                let p = (Int(pixels[i]), Int(pixels[i + 1]), Int(pixels[i + 2]))
-                if colours.contains(where: { abs($0.0 - p.0) < 20 && abs($0.1 - p.1) < 20 && abs($0.2 - p.2) < 20 }) { found += 1 }
-            }
-        }
-        return found
     }
 }

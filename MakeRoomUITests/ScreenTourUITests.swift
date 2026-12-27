@@ -3,14 +3,81 @@ import XCTest
 /// Not a check: walks every main screen on the seeded library and keeps a screenshot of each, in light and dark,
 /// so a person (or Claude) can audit the look. Run alone:
 /// `scripts/test.sh ui MakeRoomUITests/ScreenTourUITests`, then export the result bundle's attachments.
-/// It puts two items on the delete list with Delete, keeps a few, and opens the confirmation sheet, but always cancels;
-/// Simulator only (it acts on the seeded library).
+/// The main tour puts two items on the delete list with Delete, keeps a few, and opens the confirmation sheet, but always
+/// cancels; the moments tour deletes two seeded photos. Simulator only (it acts on the seeded library).
 final class ScreenTourUITests: XCTestCase {
     override func setUpWithError() throws { try SimulatorOnly.require() }
     override func setUp() { continueAfterFailure = true }
 
     @MainActor func testTourLight() { tour(prefix: "light", extra: []) }
     @MainActor func testTourDark() { tour(prefix: "dark", extra: ["-uitest-dark"]) }
+
+    /// The moments the main tour never meets: the wait for the first item, the scan banner in Your space, the first
+    /// Delete's notice, the reminder, and Done (it really deletes two seeded photos; Simulator only).
+    @MainActor func testMomentsLight() { moments(prefix: "light", extra: []) }
+    @MainActor func testMomentsDark() { moments(prefix: "dark", extra: ["-uitest-dark"]) }
+
+    @MainActor
+    private func moments(prefix: String, extra: [String]) {
+        let size = Self.textSize.map { ["-UIPreferredContentSizeCategoryName", $0] } ?? []
+        let locale = Self.language.hasPrefix("zh") ? "zh_TW" : "en_US"
+        func shot(_ app: XCUIApplication, _ name: String) {
+            Thread.sleep(forTimeInterval: 0.8)
+            let a = XCTAttachment(screenshot: app.screenshot())
+            a.name = "\(Self.language)-\(prefix)-\(name)"
+            a.lifetime = .keepAlways
+            add(a)
+        }
+        // Scrolls a deck or a sheet at the largest sizes until the button is clear to tap.
+        func press(_ app: XCUIApplication, _ id: String) {
+            let b = SeededLaunch.button(app, id)
+            XCTAssertTrue(b.waitForExistence(timeout: 15), id)
+            for _ in 0..<8 where !(b.isHittable && b.frame.midY < app.frame.height - 40) {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.38)),
+                           withVelocity: .slow, thenHoldForDuration: 0.1)
+                Thread.sleep(forTimeInterval: 0.5)
+            }
+            XCTAssertTrue(SeededLaunch.waitEnabled(b), "\(id) can be tapped")
+            b.tap()
+        }
+
+        let app = SeededLaunch.launch(
+            extraArguments: extra + size + ["-uitest-reminder-every", "2"], language: Self.language, locale: locale, testCase: self).app
+        press(app, AXID.deckDelete)
+        shot(app, "70-first-notice")
+        press(app, AXID.deckDelete)
+        XCTAssertTrue(SeededLaunch.any(app, AXID.deckReminder).waitForExistence(timeout: 10), "the reminder after two Deletes")
+        shot(app, "71-reminder")
+        press(app, AXID.deckSummaryCheck)
+        press(app, AXID.deleteListDelete)
+        press(app, AXID.confirmMove)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let done = SeededLaunch.any(app, AXID.doneScreen)
+        let deadline = Date().addingTimeInterval(60)
+        while Date() < deadline, !done.exists {
+            SeededLaunch.answerSetupPrompts(springboard)
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        XCTAssertTrue(done.exists, "Done")
+        shot(app, "72-done")
+        app.terminate()
+
+        app.launchArguments = ["-AppleLanguages", "(\(Self.language))", "-AppleLocale", locale, "-uitest-reset", "-uitest-seed", "12:3",
+                               "-uitest-no-swipe-hint", "-uitest-paced-scan", "10"] + extra + size
+        app.launch()
+        let deck = SeededLaunch.any(app, AXID.deckScreen)
+        let seeded = Date().addingTimeInterval(120)
+        while Date() < seeded, !deck.exists {
+            SeededLaunch.answerSetupPrompts(springboard)
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTAssertTrue(app.activityIndicators.firstMatch.waitForExistence(timeout: 5), "the wait for the first item")
+        shot(app, "73-first-scan")
+        SeededLaunch.openYourSpace(app)
+        XCTAssertTrue(SeededLaunch.any(app, AXID.scanBanner).waitForExistence(timeout: 5), "the scan banner")
+        shot(app, "74-scan-banner")
+    }
 
     /// Set from the command line through xcodebuild's `TEST_RUNNER_` prefix, for example
     /// `TEST_RUNNER_MAKEROOM_TOUR_LANGUAGE=zh-Hant TEST_RUNNER_MAKEROOM_TOUR_TEXT_SIZE=UICTContentSizeCategoryAccessibilityL

@@ -14,10 +14,10 @@ final class DeckGrowthUITests: XCTestCase {
 
     /// Launches on a fresh seeded library with the scan slowed down, and waits for the deck.
     @MainActor
-    private func launchDuringScan(extra: [String] = []) -> XCUIApplication {
+    private func launchDuringScan(pace: String = "1.5", extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-uitest-reset", "-uitest-seed", "12:3",
-                               "-uitest-no-swipe-hint", "-uitest-paced-scan", "1.5"] + extra
+                               "-uitest-no-swipe-hint", "-uitest-paced-scan", pace] + extra
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let deck = SeededLaunch.any(app, AXID.deckScreen)
@@ -124,6 +124,16 @@ final class DeckGrowthUITests: XCTestCase {
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
+    }
+
+    /// Before the first scan has found anything, a plain spinner says the app is busy, with the words under it.
+    @MainActor
+    func testTheWaitForTheFirstItemShowsASpinner() {
+        // The first item comes 10 s after the scan starts.
+        let app = launchDuringScan(pace: "10")
+        XCTAssertTrue(app.staticTexts["Still looking through your photos…"].waitForExistence(timeout: 5), "nothing found yet")
+        XCTAssertTrue(app.activityIndicators.firstMatch.exists, "a spinner while the app looks")
+        attach(app, "waiting for the first item")
     }
 
     /// Your space while the scan runs: the scan banner sits at the bottom, clear of the navigation bar (Ruling 61).
