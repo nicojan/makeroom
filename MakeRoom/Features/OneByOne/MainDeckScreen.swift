@@ -145,7 +145,7 @@ struct MainDeckScreen: View {
             }
             .opacity(DeckFade.opacity(stage: deck.stage, fade: cardOpacity))
             .overlay(alignment: .top) {
-                if pinnedLayout { deckToast.padding(.top, Self.cardTopPadding) }
+                if pinnedLayout { deckToast }
             }
         }
         // Each delete-list milestone, once per launch (`DeckModel.milestone`): a success haptic and the words for
@@ -226,14 +226,12 @@ struct MainDeckScreen: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 8)
+        // Below, the gap keeps the card, and a scrolling deck's words, off the count.
+        .padding(.vertical, 8)
         // It stays put above the card, so like the shell's pinned bars it stops at the first accessibility size: at the
         // largest it took a third of an iPhone SE's screen away from the picture (Ruling 65).
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
-
-    /// Between the header and a pinned card.
-    private static let cardTopPadding: CGFloat = 8
 
     /// Your space: the storage totals, Recently Deleted, the things kept and Settings.
     private func menuButton(icon: Bool = true) -> some View {
@@ -349,7 +347,6 @@ struct MainDeckScreen: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.top, Self.cardTopPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .safeAreaInset(edge: .bottom, spacing: 12) {
             if let card = deck.current { bottomBar(deck, card) }
@@ -432,10 +429,11 @@ struct MainDeckScreen: View {
 
     /// A pinned deck's first card carries its note over the foot of the picture, so the first card is as tall as the
     /// rest (above the card it took that room from the first card only) and the top of the picture, where the faces
-    /// are, stays in view. It gives way to the toast, so the picture never has words at both ends.
+    /// are, stays in view. It gives way to the toast, so the picture never has words at both ends, and
+    /// goes when the card leaves.
     @ViewBuilder
     private func floatingNote(_ deck: DeckModel, over photo: Anchor<CGRect>) -> some View {
-        if let note = deck.note, let overview = deck.overview, app.undo == nil {
+        if let note = deck.note, let overview = deck.overview, app.undo == nil, deck.leaving == nil {
             GeometryReader { proxy in
                 let rect = proxy[photo]
                 noteView(note, overview)
@@ -445,6 +443,8 @@ struct MainDeckScreen: View {
                     .frame(width: rect.width, height: rect.height, alignment: .bottom)
                     .offset(x: rect.minX, y: rect.minY)
             }
+            // It has nothing to tap, and a swipe that starts on it is a swipe of the card under it.
+            .allowsHitTesting(false)
         }
     }
 

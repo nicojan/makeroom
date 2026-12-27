@@ -213,7 +213,10 @@ struct TopToast: View {
             if let toast = model.undo {
                 UndoToast(model: toast, onUndo: model.performUndo, onDeckCard: onDeckCard)
                     .id(toast.id)  // a new toast is a new view, so it is announced again
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    // On a deck it only fades: coming down from the top it would cross the deck's name and count.
+                    .transition(onDeckCard ? .opacity : .move(edge: .top).combined(with: .opacity))
+                    // A plain notice has nothing to tap, so a swipe that starts on it is a swipe of the card under it.
+                    .allowsHitTesting(!onDeckCard || toast.undoAction != nil)
             }
         }
         .padding(.top, 12)

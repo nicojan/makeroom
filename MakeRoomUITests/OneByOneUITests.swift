@@ -161,8 +161,8 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertEqual(keep.frame, keepFrame, "Keep held still after Undo")
     }
 
-    /// Ruling 62: at the largest standard text size the whole card, with the first card's note above it, sits above
-    /// the buttons. A tall screen pins them; an iPhone SE's is too short, so its deck scrolls as before. Run on an SE
+    /// Ruling 62: at the largest standard text size the whole card, with the first card's note (over its picture when
+    /// pinned, above it when the deck scrolls), sits above the buttons. A tall screen pins them; an iPhone SE's is too short, so its deck scrolls as before. Run on an SE
     /// Simulator as well as the default one (MAKEROOM_SIM_UDID).
     @MainActor
     func testTheCardSitsAboveTheButtonsAtTheLargestStandardTextSize() {
@@ -270,17 +270,24 @@ final class OneByOneUITests: XCTestCase {
 
     @MainActor func testTheWholeCardIsOneShadeInLightMode() { checkOneShade(extraArguments: []) }
     @MainActor func testTheWholeCardIsOneShadeInDarkMode() { checkOneShade(extraArguments: ["-uitest-dark"]) }
+    /// A card whose picture never comes shows the same placeholder as one still loading, and holds still for the check.
+    @MainActor func testACardWithoutItsPictureIsOneShadeToo() { checkOneShade(extraArguments: ["-uitest-fail-loads"]) }
 
     /// The seeded photos are wider than the card's picture area, so the card shows above and below them. That and the
     /// card around the words must be one shade (Nico: two greys around the picture are distracting).
     @MainActor
     private func checkOneShade(extraArguments: [String], file: StaticString = #filePath, line: UInt = #line) {
         let (app, _) = openDeck(extraArguments: extraArguments)
-        XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
+        let loads = !extraArguments.contains("-uitest-fail-loads")
+        func settle() {
+            XCTAssertTrue(loads ? SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete))
+                : SeededLaunch.any(app, AXID.deckLoadFailed).waitForExistence(timeout: 15), file: file, line: line)
+        }
+        settle()
         // The first card's note lies over the foot of its picture; the second card has none.
-        SeededLaunch.button(app, AXID.deckKeep).tap()
+        SeededLaunch.button(app, AXID.deckSkip).tap()
         XCTAssertEqual(positionIndex(app), 2)
-        XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
+        settle()
         Thread.sleep(forTimeInterval: 1)
         let card = SeededLaunch.any(app, AXID.deckCard).frame
         let screenshot = app.screenshot()
@@ -303,6 +310,32 @@ final class OneByOneUITests: XCTestCase {
         let cardShade = edge.filter { ScreenPixels.difference($0, words) <= 1 }.count
         XCTAssertGreaterThan(cardShade, edge.count / 4, "the card shows around the photo (\(cardShade) of \(edge.count))",
                              file: file, line: line)
+    }
+
+    /// The first card's note and the first Delete's notice lie over the photo, where a thumb lands: a swipe that starts on
+    /// either is a swipe of the card.
+    @MainActor
+    func testASwipeThatStartsOnTheNoteOrTheNoticeMovesTheCard() {
+        let (app, _) = openDeck()
+        XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
+        let note = SeededLaunch.any(app, AXID.deckNote)
+        XCTAssertTrue(note.exists, "the first card has its note")
+        drag(from: note, dx: -260)
+        XCTAssertEqual(positionIndex(app), 2, "a swipe on the note decides")
+        XCTAssertEqual(listCount(app), 1)
+        let notice = SeededLaunch.any(app, AXID.deckScreen).descendants(matching: .any).matching(identifier: AXID.undoToast).firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 5), "the first Delete's notice")
+        XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckDelete)))
+        drag(from: notice, dx: 260)
+        XCTAssertEqual(positionIndex(app), 3, "a swipe on the notice decides")
+        XCTAssertEqual(listCount(app), 1, "to the right: kept")
+    }
+
+    @MainActor
+    private func drag(from element: XCUIElement, dx: CGFloat) {
+        let start = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: dx, dy: 0)))
+        Thread.sleep(forTimeInterval: 1.5)
     }
 
     @MainActor

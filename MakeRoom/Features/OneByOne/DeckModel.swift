@@ -56,7 +56,7 @@ enum DeckEmptyReason: Equatable {
     }
 }
 
-/// The line under a deck's first card when the deck is smaller than the list that opened it.
+/// The note with a deck's first card (over its picture, or above it in a scrolling deck) when the deck is smaller than the list that opened it.
 enum DeckNote: Equatable {
     case favourites, listed, both
 
