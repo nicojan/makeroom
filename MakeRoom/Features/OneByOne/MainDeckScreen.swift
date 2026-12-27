@@ -42,8 +42,6 @@ struct MainDeckScreen: View {
         }
         .onAppear { markLaunchStep("deckShown") }
         .shellChrome()
-        // The scan banner sits under the screen; leaving at the scan's end it would move Delete and Keep (Ruling 61).
-        .environment(\.showsScanBanner, false)
         // No tab bar under the deck, so the stack's backing runs on to the screen's bottom edge (Ruling 70).
         .environment(\.shellAboveTabBar, false)
         // The deck has no delete bar: "Check and delete" sits under the card in the old tally line's place, with its

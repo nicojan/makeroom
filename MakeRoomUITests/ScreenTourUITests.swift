@@ -12,7 +12,7 @@ final class ScreenTourUITests: XCTestCase {
     @MainActor func testTourLight() { tour(prefix: "light", extra: []) }
     @MainActor func testTourDark() { tour(prefix: "dark", extra: ["-uitest-dark"]) }
 
-    /// The moments the main tour never meets: the wait for the first item, the scan banner in Your space, the first
+    /// The moments the main tour never meets: the wait for the first item, Your space during the scan, the first
     /// Delete's notice, the reminder, and Done (it really deletes two seeded photos; Simulator only).
     @MainActor func testMomentsLight() { moments(prefix: "light", extra: []) }
     @MainActor func testMomentsDark() { moments(prefix: "dark", extra: ["-uitest-dark"]) }
@@ -75,8 +75,8 @@ final class ScreenTourUITests: XCTestCase {
         XCTAssertTrue(app.activityIndicators.firstMatch.waitForExistence(timeout: 5), "the wait for the first item")
         shot(app, "73-first-scan")
         SeededLaunch.openYourSpace(app)
-        XCTAssertTrue(SeededLaunch.any(app, AXID.scanBanner).waitForExistence(timeout: 5), "the scan banner")
-        shot(app, "74-scan-banner")
+        XCTAssertTrue(SeededLaunch.any(app, AXID.homeCounting).waitForExistence(timeout: 5), "still counting")
+        shot(app, "74-your-space-counting")
     }
 
     /// Set from the command line through xcodebuild's `TEST_RUNNER_` prefix, for example

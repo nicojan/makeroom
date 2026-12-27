@@ -1,7 +1,8 @@
 import MakeRoomCore
 import SwiftUI
 
-/// Your own photos, the Shared Library (only when there is one), and the Hidden line.
+/// Your own photos and the Shared Library, when there is one, and the Hidden and unknown-size lines. Without any of
+/// them there is no card: "Your own photos and videos" would only repeat the big number above it.
 struct LibraryRows: View {
     let summary: LibrarySummary
     let role: SharedRole?
@@ -10,10 +11,20 @@ struct LibraryRows: View {
     let onRole: (SharedRole) -> Void
     let onNotSure: () -> Void
 
+    static func hasSomethingToSay(_ summary: LibrarySummary) -> Bool {
+        summary.hasSharedLibrary || summary.hidden.count > 0 || summary.unknownSizeCount > 0
+    }
+
     var body: some View {
+        if Self.hasSomethingToSay(summary) { card }
+    }
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: 16) {
-            row("Your own photos and videos", summary.own, id: AXID.homeRowOwn)
-            if summary.hasSharedLibrary { shared }
+            if summary.hasSharedLibrary {
+                row("Your own photos and videos", summary.own, id: AXID.homeRowOwn)
+                shared
+            }
             if summary.hidden.count > 0 {
                 Text("Hidden: \(ByteFormat.string(summary.hidden.bytes)) · See them in Photos")
                     .font(.body)

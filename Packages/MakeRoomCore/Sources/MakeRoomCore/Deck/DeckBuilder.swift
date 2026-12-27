@@ -22,7 +22,8 @@ public struct YearPeriod: Hashable, Sendable {
     public let key: PeriodKey
     public let tally: Tally
     public let months: [MonthPeriod]
-    public let isHeavy: Bool
+    /// The one year that uses the most space.
+    public let isHeaviest: Bool
 }
 
 /// Why a deck can hold fewer cards than the list or win that opened it.
@@ -39,8 +40,6 @@ public struct DeckOverview: Hashable, Sendable {
 }
 
 public enum DeckBuilder {
-    private static let heavyYearCount = 3
-
     /// Years newest first, each with its months newest first. Undated items have no period.
     public static func periods(
         items: [LibraryItem], decisions: DecisionStore, options: DeckOptions, calendar: Calendar, role: SharedRole?
@@ -50,13 +49,12 @@ public enum DeckBuilder {
         let yearBytes: [(year: Int, bytes: Int64)] = byYear.map { year, entries in
             (year, entries.reduce(Int64(0)) { $0 + $1.item.primaryBytes })
         }
-        let ranked = yearBytes.sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.year > $1.year }
-        let heavy = Set(ranked.prefix(heavyYearCount).map(\.year))
+        let heaviest = yearBytes.max { $0.bytes != $1.bytes ? $0.bytes < $1.bytes : $0.year < $1.year }?.year
         return byYear.keys.sorted(by: >).map { year in
             let entries = byYear[year] ?? []
             return YearPeriod(
                 key: PeriodKey(year: year, month: nil), tally: tally(entries.map(\.item)),
-                months: months(of: entries, year: year), isHeavy: heavy.contains(year)
+                months: months(of: entries, year: year), isHeaviest: year == heaviest
             )
         }
     }

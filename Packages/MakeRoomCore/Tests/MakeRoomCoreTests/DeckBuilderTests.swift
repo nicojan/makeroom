@@ -11,7 +11,7 @@ private func cardIDs(_ kind: DeckKind, _ items: [LibraryItem], _ decisions: Deci
         .map(\.id)
 }
 
-@Test func test_periodsNewestFirstWithHeavyFlags() {
+@Test func test_periodsNewestFirstWithTheHeaviestMarked() {
     let items = [
         item("a", bytes: 10 * mb, created: day(2021, 2, 1)),
         item("b", bytes: 40 * mb, created: day(2022, 5, 1)),
@@ -22,7 +22,7 @@ private func cardIDs(_ kind: DeckKind, _ items: [LibraryItem], _ decisions: Deci
     ]
     let years = DeckBuilder.periods(items: items, decisions: .empty, options: options, calendar: edmonton, role: nil)
     #expect(years.map(\.key.year) == [2024, 2023, 2022, 2021])
-    #expect(years.map(\.isHeavy) == [true, true, true, false])
+    #expect(years.map(\.isHeaviest) == [false, false, true, false], "only the biggest year: a mark on most years says nothing")
     #expect(years[2].tally == Tally(count: 2, bytes: 45 * mb))
     #expect(years[2].months.map(\.key.month) == [6, 5])
     #expect(years[2].months.map(\.isHeaviest) == [false, true])

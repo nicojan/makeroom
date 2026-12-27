@@ -75,12 +75,21 @@ final class HomeUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["home.planStatus"].exists)
     }
 
+    /// Without a Shared Library the big number says it all: a second card would only repeat it.
     @MainActor
-    func testNoSharedRowWithoutSharedLibrary() {
+    func testTheTotalIsSaidOnceWithoutASharedLibrary() {
         let app = launch()
         XCTAssertTrue(app.descendants(matching: .any)["home.headline"].waitForExistence(timeout: 30))
-        XCTAssertTrue(app.descendants(matching: .any)["home.row.own"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["home.row.own"].exists)
         XCTAssertFalse(app.descendants(matching: .any)["home.row.shared"].exists)
         XCTAssertFalse(app.descendants(matching: .any)["home.roleQuestion"].exists)
+    }
+
+    @MainActor
+    func testBothLibrariesShowWithASharedLibrary() {
+        let app = launch(extra: ["-uitest-shared-others", "3"])
+        XCTAssertTrue(app.descendants(matching: .any)["home.headline"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.descendants(matching: .any)["home.row.own"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["home.row.shared"].exists)
     }
 }

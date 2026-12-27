@@ -85,9 +85,6 @@ final class DeckGrowthUITests: XCTestCase {
         let menuFrame = menu.frame
         let chooserFrame = SeededLaunch.button(app, AXID.deckChooser).frame
         attach(app, "\(name) while growing")
-        // The deck shows no scan banner: its leaving at the scan's end would move Delete and Keep (checked below for
-        // the card).
-        XCTAssertFalse(SeededLaunch.any(app, AXID.scanBanner).exists, "no scan banner on the deck")
         XCTAssertTrue(menu.isHittable)
 
         let whole = wholePosition(app, cardTop: cardTop)
@@ -136,43 +133,27 @@ final class DeckGrowthUITests: XCTestCase {
         attach(app, "waiting for the first item")
     }
 
-    /// Your space while the scan runs: the scan banner sits at the bottom, clear of the navigation bar (Ruling 61).
-    @MainActor
-    func testYourSpaceDuringTheScanShowsTheBannerAtTheBottom() {
-        let app = launchDuringScan()
-        SeededLaunch.openYourSpace(app)
-        let banner = SeededLaunch.any(app, AXID.scanBanner)
-        XCTAssertTrue(banner.waitForExistence(timeout: 5), "the scan is still running")
-        let bar = app.navigationBars["Your space"]
-        XCTAssertTrue(bar.waitForExistence(timeout: 5))
-        attach(app, "Your space while scanning")
-        XCTAssertGreaterThanOrEqual(banner.frame.minY, bar.frame.maxY, "the banner is below the navigation bar")
-        XCTAssertGreaterThan(banner.frame.minY, app.frame.midY, "the banner is at the bottom")
-        XCTAssertLessThanOrEqual(banner.frame.maxY, app.frame.maxY, "the banner is on screen")
-    }
-
-    /// Ruling 61: when the first scan ends, nothing in Your space moves (the banner used to sit above the screen and
-    /// let it jump up 40 to 44 pt, so a tap at that moment could land on the wrong row). It says it is still counting
+    /// Ruling 61: when the first scan ends, nothing in Your space moves, so a tap at that moment lands where it was
+    /// aimed. It says it is still counting
     /// while the scan runs, in place of a videos/photos split that would read "Photos 0 KB".
     @MainActor
     func testScanEndMovesNothingInYourSpace() {
         let app = launchDuringScan()
         SeededLaunch.openYourSpace(app)
-        let banner = SeededLaunch.any(app, AXID.scanBanner)
+        let counting = SeededLaunch.any(app, AXID.homeCounting)
         let headline = SeededLaunch.any(app, AXID.homeHeadline)
         XCTAssertTrue(headline.waitForExistence(timeout: 10))
-        let enough = Date().addingTimeInterval(60)
-        while Date() < enough, (Self.scanned(banner.label) ?? 0) < 12 { Thread.sleep(forTimeInterval: 0.5) }
-        XCTAssertGreaterThanOrEqual(Self.scanned(banner.label) ?? 0, 12, "12 items scanned while the scan still runs")
-        XCTAssertTrue(banner.exists, "the scan is still running")
-        XCTAssertTrue(SeededLaunch.any(app, AXID.homeCounting).exists, "Your space says it is still counting")
+        XCTAssertTrue(counting.exists, "Your space says it is still counting")
+        XCTAssertEqual(counting.label, "Still counting…")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Still scanning'")).firstMatch.exists,
+                       "said once, not again in a banner")
         XCTAssertFalse(app.staticTexts["Photos 0\u{00A0}KB"].exists)
         let headlineFrame = headline.frame
         let keptFrame = SeededLaunch.button(app, AXID.yourSpaceKept).frame
         let closeFrame = SeededLaunch.button(app, AXID.yourSpaceClose).frame
         attach(app, "Your space while scanning")
 
-        XCTAssertTrue(banner.waitForNonExistence(timeout: 120), "the scan ended")
+        XCTAssertTrue(counting.waitForNonExistence(timeout: 120), "the scan ended")
         Thread.sleep(forTimeInterval: 1)
         attach(app, "Your space after the scan")
         // Its width follows the number, which grows; its place must not change.
@@ -180,19 +161,13 @@ final class DeckGrowthUITests: XCTestCase {
         XCTAssertEqual(SeededLaunch.button(app, AXID.yourSpaceClose).frame, closeFrame, "Close stayed put")
         XCTAssertEqual(SeededLaunch.button(app, AXID.yourSpaceKept).frame.minY, keptFrame.minY, accuracy: 0.5,
                        "Things you kept stayed put")
-        XCTAssertFalse(SeededLaunch.any(app, AXID.homeCounting).exists, "the counting line goes when the scan ends")
+        // With no Shared Library a second card would only repeat the big number.
+        XCTAssertFalse(SeededLaunch.any(app, AXID.homeRowOwn).exists, "the total is said once")
     }
 
-    /// "Still scanning: 12 of 21 · order may change" -> 12
-    private static func scanned(_ label: String) -> Int? {
-        guard let range = label.range(of: #"\d[\d,]*"#, options: .regularExpression) else { return nil }
-        return Int(label[range].replacingOccurrences(of: ",", with: ""))
-    }
-
-    /// "See it bigger" while the scan runs shows no banner: Delete and Keep sit at the bottom, and the banner's leaving
-    /// would move them (Ruling 61). Close works.
+    /// "See it bigger" while the scan runs opens and closes back onto the deck.
     @MainActor
-    func testPreviewDuringTheScanShowsNoBanner() {
+    func testPreviewDuringTheScanClosesOntoTheDeck() {
         let app = launchDuringScan()
         let bigger = SeededLaunch.button(app, AXID.deckBigger)
         XCTAssertTrue(bigger.waitForExistence(timeout: 30))
@@ -200,9 +175,6 @@ final class DeckGrowthUITests: XCTestCase {
         let close = SeededLaunch.button(app, AXID.previewClose)
         XCTAssertTrue(close.waitForExistence(timeout: 10))
         attach(app, "See it bigger while scanning")
-        let preview = SeededLaunch.any(app, AXID.previewScreen)
-        XCTAssertFalse(preview.descendants(matching: .any).matching(identifier: AXID.scanBanner).firstMatch.exists,
-                       "Preview shows no scan banner")
         XCTAssertTrue(close.isHittable)
         close.tap()
         XCTAssertTrue(SeededLaunch.button(app, AXID.deckBigger).waitForExistence(timeout: 5), "back on the deck")

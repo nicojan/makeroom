@@ -251,7 +251,7 @@ final class DeviceReadOnlyUITests: XCTestCase {
         record("r59.deckDuring", "\(at()) \(describe(frames(app, Self.deckIDs), Self.deckIDs))")
 
         // 2. Your space while the scan runs.
-        let spaceIDs = [AXID.scanBanner, AXID.yourSpaceClose, AXID.homeHeadline, AXID.yourSpaceKept]
+        let spaceIDs = [AXID.homeCounting, AXID.yourSpaceClose, AXID.homeHeadline, AXID.yourSpaceKept]
         openYourSpace(app)
         snap("r59-02-your-space-during")
         record("r59.yourSpaceDuring", "\(at()) \(describe(frames(app, spaceIDs), spaceIDs))")
@@ -305,7 +305,7 @@ final class DeviceReadOnlyUITests: XCTestCase {
 
     /// The deck's header, card and scan state, read for the layout checks.
     private static let deckIDs = [AXID.deckMenu, AXID.deckChooser, AXID.deckUndo, AXID.deckPosition, AXID.deckCard,
-                                  AXID.scanBanner, AXID.debugDeckScan]
+                                  AXID.debugDeckScan]
 
     private func launch(_ language: [String]) -> XCUIApplication {
         let app = XCUIApplication()
@@ -403,7 +403,7 @@ final class DeviceReadOnlyUITests: XCTestCase {
         return found
     }
 
-    /// "deck.menu y=59 h=44 | scanBanner (absent) | …", one entry per identifier asked for, in a fixed order.
+    /// "deck.menu y=59 h=44 | home.counting (absent) | …", one entry per identifier asked for, in a fixed order.
     private func describe(_ found: [String: (frame: CGRect, label: String)]?, _ ids: [String]) -> String {
         guard let found else { return "(unread: the app did not answer)" }
         return ids.map { id in

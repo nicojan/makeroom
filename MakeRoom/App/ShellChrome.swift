@@ -2,12 +2,11 @@ import MakeRoomCore
 import SwiftUI
 
 extension View {
-    /// Adds the scanning banner, the undo toast and the delete-list bar at the bottom of the screen.
+    /// Adds the undo toast and the delete-list bar at the bottom of the screen.
     func shellChrome() -> some View { modifier(ShellChrome()) }
 }
 
 private struct ShowsDeleteBarKey: EnvironmentKey { static let defaultValue = true }
-private struct ShowsScanBannerKey: EnvironmentKey { static let defaultValue = true }
 private struct ShowsToastKey: EnvironmentKey { static let defaultValue = true }
 private struct ShellAboveTabBarKey: EnvironmentKey { static let defaultValue = false }
 
@@ -16,13 +15,6 @@ extension EnvironmentValues {
     var showsDeleteBar: Bool {
         get { self[ShowsDeleteBarKey.self] }
         set { self[ShowsDeleteBarKey.self] = newValue }
-    }
-
-    /// False inside a deck and in Preview: their Delete and Keep sit at the bottom, where the banner's leaving at the
-    /// end of the scan would move them under the person's finger (Ruling 61). The deck's own count shows it growing.
-    var showsScanBanner: Bool {
-        get { self[ShowsScanBannerKey.self] }
-        set { self[ShowsScanBannerKey.self] = newValue }
     }
 
     /// False in a deck whose Delete and Keep are pinned to the bottom: the deck shows the toast itself, over the card,
@@ -43,17 +35,14 @@ extension EnvironmentValues {
 private struct ShellChrome: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(\.showsDeleteBar) private var showsDeleteBar
-    @Environment(\.showsScanBanner) private var showsScanBanner
     @Environment(\.showsToast) private var showsToast
     @Environment(\.shellAboveTabBar) private var aboveTabBar
     /// Held here, not on the bar: the bar leaves when the list empties, and the Done screen must stay.
     @State private var showingList = false
 
     @ViewBuilder func body(content: Content) -> some View {
-        // The banner sits at the bottom with the toast and the delete bar (Ruling 61). On top it either covered the
-        // toolbar buttons (a top inset outside the NavigationStack) or pushed the screen down and let it jump up when
-        // the scan ended (a row above the screen), so a tap at that moment could land on the wrong row. Down here its
-        // leaving moves nothing on screen: a bottom inset only changes how far the list can scroll.
+        // At the bottom, where their coming and going moves nothing on screen (Ruling 61): a bottom inset only changes
+        // how far the list can scroll.
         let sheeted = content.sheet(isPresented: $showingList) { DeleteListView() }
         // A bar, not a plain inset, from iOS 26: rows scrolling under it fade out like under the tab bar, instead of
         // showing in pieces around the floating cards (Ruling 63). Layout is the same either way.
@@ -81,15 +70,11 @@ private struct ShellChrome: ViewModifier {
     }
 
     private var hasCards: Bool {
-        (showsScanBanner && model.scan.running) || (showsToast && model.undo != nil)
-            || (showsDeleteBar && !model.deleteList.isEmpty)
+        (showsToast && model.undo != nil) || (showsDeleteBar && !model.deleteList.isEmpty)
     }
 
     private var bottomStack: some View {
         VStack(spacing: 8) {
-            if showsScanBanner && model.scan.running {
-                ScanBanner(done: model.scan.done, total: model.scan.total).zIndex(1)
-            }
             if showsToast, let toast = model.undo {
                 UndoToast(model: toast, onUndo: model.performUndo)
                     .id(toast.id)  // a new toast is a new view, so it is announced again
@@ -105,7 +90,7 @@ private struct ShellChrome: ViewModifier {
 }
 
 extension View {
-    /// The look of the cards floating above the page: the scan banner, the undo toast and the delete bar (Ruling 76).
+    /// The look of the cards floating above the page: the undo toast and the delete bar (Ruling 76).
     /// From iOS 26 they are Liquid Glass, like the tab bar under them. Before, a material card on the page read grey on
     /// grey in dark mode, so it gets a thin outline and a soft shadow to sit above the page as its own layer.
     ///
@@ -126,39 +111,6 @@ extension View {
             }
             .overlay { shape.strokeBorder(Color.primary.opacity(0.14), lineWidth: 1) }
         }
-    }
-}
-
-private struct ScanBanner: View {
-    let done: Int
-    let total: Int
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        ZStack {
-            // Takes the room of a long count, so the banner keeps its height as the numbers grow and does not change
-            // the screen's bottom edge when a count gains a digit and wraps.
-            Text("Still scanning: \(99_999.formatted()) of \(99_999.formatted()) · order may change")
-                .hidden()
-                .accessibilityHidden(true)
-            Text("Still scanning: \(done.formatted()) of \(total.formatted()) · order may change")
-        }
-        // A spinner says the app is busy. At the accessibility sizes it steps aside, leaves no gap, and the words say it.
-        .padding(.leading, typeSize.isAccessibilitySize ? 0 : 30)
-        .overlay(alignment: .leading) {
-            if !typeSize.isAccessibilitySize { ProgressView().accessibilityHidden(true) }
-        }
-        .font(.subheadline)
-        // Like the delete bar: at the largest sizes it would take a quarter of the screen above every screen
-        // during the first scan. It stays at the first accessibility size, still far larger than the default.
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .padding(.horizontal, 16)
-        .floatingCard()
-        .padding(.horizontal, 12)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(AXID.scanBanner)
     }
 }
 

@@ -141,8 +141,7 @@ struct SettingsView: View {
                 .disabled(model.scan.running)
                 .accessibilityIdentifier(AXID.settingsRescan)
             if model.scan.running {
-                Text("Still scanning: \(model.scan.done.formatted()) of \(model.scan.total.formatted()) · order may change")
-                    .font(.subheadline)
+                Text("Still counting…").font(.subheadline)
             }
         } header: { Text("Your lists and your library") } footer: {
             Text("Nothing here deletes a photo or video.")
@@ -151,33 +150,23 @@ struct SettingsView: View {
 
     // MARK: What this iPhone supports
 
+    /// Only what does not work here, for whoever helps the person; a list of ticks told nobody anything.
     @ViewBuilder private var capabilitySection: some View {
-        if let capabilities {
+        if let missing = capabilities?.missing, !missing.isEmpty {
             Section {
-                capability(capabilities.fileSize, yes: "Can read the size of each photo and video",
-                           no: "Can't read file sizes, so sizes show as unknown")
-                capability(capabilities.libraryScope, yes: "Can tell Shared Library items from your own",
-                           no: "Can't tell Shared Library items from your own")
-                capability(capabilities.contributedByMe, yes: "Can tell who added Shared Library items",
-                           no: "Can't tell who added Shared Library items")
-                capability(capabilities.locallyAvailable, yes: "Can tell which items are on this iPhone",
-                           no: "Can't tell which items are on this iPhone")
-                capability(capabilities.cloudPhotosFlag, yes: "Can tell if iCloud Photos is on",
-                           no: "Can't tell if iCloud Photos is on")
-            } header: { Text("What Make Room can see on this iPhone") } footer: {
+                ForEach(missing, id: \.self) { line in
+                    Label {
+                        Text(verbatim: line).font(.body)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle")
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            } header: { Text("What Make Room can't see on this iPhone") } footer: {
                 Text("If something looks wrong, this tells whoever helps you what to check.")
             }
             .accessibilityIdentifier(AXID.settingsCapabilities)
         }
-    }
-
-    private func capability(_ works: Bool, yes: LocalizedStringKey, no: LocalizedStringKey) -> some View {
-        Label {
-            Text(works ? yes : no).font(.body)
-        } icon: {
-            Image(systemName: works ? "checkmark.circle" : "exclamationmark.triangle")
-        }
-        .accessibilityElement(children: .combine)
     }
 
     private static var version: String {
@@ -214,5 +203,18 @@ private extension View {
             } message: {
                 Text("Make Room looks through all your photos and videos again. This can take a minute. Your delete list and kept items stay as they are.")
             }
+    }
+}
+
+extension Capabilities {
+    /// What this iPhone will not tell the app, in plain words; empty when everything works.
+    var missing: [String] {
+        [
+            fileSize ? nil : String(localized: "Can't read file sizes, so sizes show as unknown"),
+            libraryScope ? nil : String(localized: "Can't tell Shared Library items from your own"),
+            contributedByMe ? nil : String(localized: "Can't tell who added Shared Library items"),
+            locallyAvailable ? nil : String(localized: "Can't tell which items are on this iPhone"),
+            cloudPhotosFlag ? nil : String(localized: "Can't tell if iCloud Photos is on"),
+        ].compactMap { $0 }
     }
 }

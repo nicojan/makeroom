@@ -32,7 +32,7 @@ struct HeadlineCard: View {
                         .hidden()
                         .accessibilityHidden(true)
                         .overlay(alignment: .topLeading) {
-                            Text("Still counting, so this number will grow.")
+                            Text("Still counting…")
                                 .font(.subheadline).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityIdentifier(AXID.homeCounting)

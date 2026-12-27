@@ -1,7 +1,8 @@
 import MakeRoomCore
 import SwiftUI
 
-/// By period: years newest first, each opening to its months, in one grouped card. Heavy ones say so with a small tag.
+/// By period: years newest first, each opening to its months, in one grouped card. The biggest year, and
+/// each year's biggest month, say so with a small tag.
 /// Each row has one "Start" in plain blue words, and the arrow on the left opens the months (Ruling 63: the big grey
 /// Start pills, the blue backgrounds and the link-blue "Uses a lot of space" made the list busy).
 struct PeriodList: View {
@@ -45,7 +46,7 @@ struct PeriodList: View {
                         .rotationEffect(.degrees(isOpen ? 90 : 0))
                         .frame(width: 32)
                         .accessibilityHidden(true)
-                    label(PeriodText.title(year.key), year.tally, heavy: year.isHeavy)
+                    label(PeriodText.title(year.key), year.tally, heaviest: year.isHeaviest)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(minHeight: 44)
@@ -64,7 +65,7 @@ struct PeriodList: View {
 
     private func monthRow(_ month: MonthPeriod) -> some View {
         rowLayout {
-            label(PeriodText.title(month.key), month.tally, heavy: month.isHeaviest)
+            label(PeriodText.title(month.key), month.tally, heaviest: month.isHeaviest)
                 .frame(maxWidth: .infinity, alignment: .leading)
             startButton(month.key, id: AXID.chooserMonth(month.key.year, month.key.month ?? 0))
         }
@@ -81,13 +82,13 @@ struct PeriodList: View {
         }
     }
 
-    private func label(_ title: String, _ tally: Tally, heavy: Bool) -> some View {
+    private func label(_ title: String, _ tally: Tally, heaviest: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.headline)
             Text("\(tally.count) items · \(ByteFormat.string(tally.bytes))")
                 .font(.subheadline).foregroundStyle(.secondary)
-            if heavy {
-                Text("Uses a lot of space")
+            if heaviest {
+                Text("Uses the most space")
                     .font(.footnote.weight(.semibold))
                     // Primary words on a light orange tag: orange text on white falls short of readable contrast.
                     .foregroundStyle(.primary)

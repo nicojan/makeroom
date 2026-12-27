@@ -34,11 +34,10 @@ struct YourSpaceSheet: View {
             .background(ScreenMarker(id: AXID.yourSpaceSheet))
         }
         .shellChrome()
-        // A sheet of its own over the deck: the delete bar, the toast and the scan banner as on any list screen, and
-        // no tab bar under them.
+        // A sheet of its own over the deck: the delete bar and the toast as on any list screen, and no
+        // tab bar under them.
         .environment(\.showsDeleteBar, true)
         .environment(\.showsToast, true)
-        .environment(\.showsScanBanner, true)
         .environment(\.shellAboveTabBar, false)
         .sheet(isPresented: $showingSettings) { SettingsView() }
     }

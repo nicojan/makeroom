@@ -47,7 +47,6 @@ enum AXID {
     static let settingsPrivacy = "settings.privacy"
     static let settingsCapabilities = "settings.capabilities"
     static let settingsVersion = "settings.version"
-    static let scanBanner = "scanBanner"
     static let undoToast = "undo.toast"
     static let undoButton = "undo.button"
     /// Only in the DeviceCheck build (deleting compiled out). The device UI tests require it before any tap.
@@ -72,7 +71,7 @@ enum AXID {
     /// Debug Simulator builds: how many decks have played the swipe hint, for UI tests (an animation is hard to sample).
     static let debugSwipeHints = "debug.swipeHints"
     /// Debug Simulator builds: how many items the library holds and whether the first scan finished ("15 done"), for
-    /// UI tests that wait for the seeded library to settle (the deck screen hides the scan banner).
+    /// UI tests that wait for the seeded library to settle.
     static let debugLibrary = "debug.library"
     static let homeHidden = "home.hidden"
     /// Home's "Still counting" line in place of the videos/photos split during the first scan (Ruling 61).

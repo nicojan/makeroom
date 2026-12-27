@@ -63,12 +63,13 @@ final class SettingsUITests: XCTestCase {
     }
 
     @MainActor
-    func testSettingsStatesPrivacyAndCapabilitiesInPlainWords() {
+    func testSettingsStatesPrivacyInPlainWordsAndNoListOfTicks() {
         let app = openSettings([])
         XCTAssertTrue(scrollTo(app.staticTexts["No data leaves your iPhone"], in: app), "the privacy line shows")
-        XCTAssertTrue(scrollTo(app.staticTexts["Can read the size of each photo and video"], in: app),
-                      "what this iPhone supports is stated in plain words")
         XCTAssertTrue(scrollTo(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Version'")).firstMatch, in: app))
+        // At the end of the page, where the list was: everything works here, so there is nothing to list.
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'What Make Room can'")).firstMatch.exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Can '")).firstMatch.exists)
         let bad = NSPredicate(format: "label CONTAINS[c] 'organizer' OR label CONTAINS[c] 'scope'")
         XCTAssertEqual(app.staticTexts.matching(bad).count, 0)
     }

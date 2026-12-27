@@ -58,11 +58,10 @@ struct PreviewPager: View {
                 .safeAreaInset(edge: .bottom, spacing: 0) { buttons }
         }
         .shellChrome()
-        // Delete and Keep sit at the bottom; the scan banner's leaving would move them (Ruling 61). For the same
-        // reason the delete bar and the toast stay out of the bottom here: after the first Delete they lifted Delete
-        // and Keep under the person's finger (Ruling 63, as Ruling 62 did for the deck). The toast floats over the
-        // top of the picture instead, and the list is one Close away, on the screen underneath.
-        .environment(\.showsScanBanner, false)
+        // Delete and Keep sit at the bottom, so the delete bar and the toast stay out of the bottom here: after the
+        // first Delete they lifted Delete and Keep under the person's finger (Ruling 63, as Ruling 62 did for the
+        // deck). The toast floats over the top of the picture instead, and the list is one Close away, on the screen
+        // underneath.
         .environment(\.showsDeleteBar, false)
         .environment(\.showsToast, false)
         .accessibilityIdentifier(AXID.previewScreen)

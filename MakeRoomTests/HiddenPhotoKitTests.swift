@@ -64,4 +64,11 @@ final class HiddenPhotoKitTests: XCTestCase {
         print("HPK capabilities: \(caps)")
         XCTAssertTrue(caps.fileSize)
     }
+
+    /// Settings lists only what this iPhone will not tell the app.
+    func test_onlyMissingCapabilitiesAreListed() {
+        XCTAssertEqual(Capabilities(fileSize: true, libraryScope: true, contributedByMe: true, locallyAvailable: true, cloudPhotosFlag: true).missing, [])
+        let some = Capabilities(fileSize: true, libraryScope: false, contributedByMe: true, locallyAvailable: true, cloudPhotosFlag: false)
+        XCTAssertEqual(some.missing, ["Can't tell Shared Library items from your own", "Can't tell if iCloud Photos is on"])
+    }
 }
