@@ -15,14 +15,13 @@ public struct DeckOptions: Codable, Hashable, Sendable {
 public struct MonthPeriod: Hashable, Sendable {
     public let key: PeriodKey
     public let tally: Tally
-    public let isHeaviest: Bool
 }
 
 public struct YearPeriod: Hashable, Sendable {
     public let key: PeriodKey
     public let tally: Tally
     public let months: [MonthPeriod]
-    /// The one year that uses the most space.
+    /// The one year that uses the most space, when there is another to compare it with.
     public let isHeaviest: Bool
 }
 
@@ -54,7 +53,7 @@ public enum DeckBuilder {
             let entries = byYear[year] ?? []
             return YearPeriod(
                 key: PeriodKey(year: year, month: nil), tally: tally(entries.map(\.item)),
-                months: months(of: entries, year: year), isHeaviest: year == heaviest
+                months: months(of: entries, year: year), isHeaviest: byYear.count > 1 && year == heaviest
             )
         }
     }
@@ -149,11 +148,8 @@ public enum DeckBuilder {
 
     private static func months(of entries: [Dated], year: Int) -> [MonthPeriod] {
         let byMonth = Dictionary(grouping: entries, by: \.month).mapValues { tally($0.map(\.item)) }
-        let heaviest = byMonth.max { $0.value.bytes != $1.value.bytes ? $0.value.bytes < $1.value.bytes : $0.key < $1.key }?.key
         return byMonth.keys.sorted(by: >).map { month in
-            MonthPeriod(
-                key: PeriodKey(year: year, month: month), tally: byMonth[month] ?? .zero, isHeaviest: month == heaviest
-            )
+            MonthPeriod(key: PeriodKey(year: year, month: month), tally: byMonth[month] ?? .zero)
         }
     }
 

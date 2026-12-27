@@ -225,8 +225,8 @@ final class DeviceReadOnlyUITests: XCTestCase {
 
     /// Fresh install, English: screenshots and frames of the deck the app opens on and of Your space while the first
     /// scan runs, then the deck held across the scan's end, then Your space after it. Only taps DeviceGuard allows
-    /// (Allow Full Access, Menu, Your space's Close); never a card control. The frames answer "is the banner on the
-    /// deck", "are Menu, the deck's name and Undo clear of it", "does the card move at the scan's end" and "how far
+    /// (Allow Full Access, Menu, Your space's Close); never a card control. The frames answer "are Menu,
+    /// the deck's name and Undo whole", "does the card move at the scan's end" and "how far
     /// does Your space move"; the screenshots are for a person to judge the look.
     func test09_firstRunLayoutDuringScan() throws {
         try DeviceGuard.requireNoCall()

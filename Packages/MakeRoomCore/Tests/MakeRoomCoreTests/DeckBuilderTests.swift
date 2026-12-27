@@ -25,7 +25,8 @@ private func cardIDs(_ kind: DeckKind, _ items: [LibraryItem], _ decisions: Deci
     #expect(years.map(\.isHeaviest) == [false, false, true, false], "only the biggest year: a mark on most years says nothing")
     #expect(years[2].tally == Tally(count: 2, bytes: 45 * mb))
     #expect(years[2].months.map(\.key.month) == [6, 5])
-    #expect(years[2].months.map(\.isHeaviest) == [false, true])
+    let one = DeckBuilder.periods(items: [items[1], items[2]], decisions: .empty, options: options, calendar: edmonton, role: nil)
+    #expect(one.map(\.isHeaviest) == [false], "the only year has nothing to be compared with")
 }
 
 @Test func test_biggestFirstSkipsDecidedAndFavourites() {

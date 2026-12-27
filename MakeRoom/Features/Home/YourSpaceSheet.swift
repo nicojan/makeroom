@@ -14,8 +14,10 @@ struct YourSpaceSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    library
+                    total
                     rows
+                    // Below the rows: it can come while the first scan runs, and must not push them from under a finger.
+                    libraries
                     Text("Nothing gets deleted until you check your delete list and say yes. Even then, you can get things back from Recently Deleted for 30 days.")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -42,7 +44,7 @@ struct YourSpaceSheet: View {
         .sheet(isPresented: $showingSettings) { SettingsView() }
     }
 
-    @ViewBuilder private var library: some View {
+    @ViewBuilder private var total: some View {
         let summary = model.summary
         let moved = model.recentlyDeleted
         HeadlineCard(
@@ -51,18 +53,22 @@ struct YourSpaceSheet: View {
         ) { plan in
             model.update { var copy = $0; copy.planBytes = plan; return copy }
         }
-        LibraryRows(
+        if moved.count > 0 {
+            RecentlyDeletedRow(tally: moved, waiting: model.recentlyDeletedWaiting) {
+                await model.recentlyDeletedWasEmptied()
+            }
+        }
+    }
+
+    private var libraries: some View {
+        let summary = model.summary
+        return LibraryRows(
             summary: summary, role: model.settings.role, contributorsKnown: model.contributorsKnown,
             askRole: RoleQuestionPolicy.shouldAsk(
                 hasSharedLibrary: summary.hasSharedLibrary, role: model.settings.role,
                 putOffThisLaunch: putOffRoleQuestion),
             onRole: { role in model.update { var copy = $0; copy.role = role; return copy } },
             onNotSure: { putOffRoleQuestion = true })
-        if moved.count > 0 {
-            RecentlyDeletedRow(tally: moved, waiting: model.recentlyDeletedWaiting) {
-                await model.recentlyDeletedWasEmptied()
-            }
-        }
     }
 
     /// Things you kept (opens inside this sheet) and Settings (its own sheet, with its own Close). Neither acts on a

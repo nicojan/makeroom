@@ -480,6 +480,34 @@ final class OneByOneUITests: XCTestCase {
         XCTAssertTrue(chooser.label.contains("Surprise me"), chooser.label)
     }
 
+    /// "You've seen everything" is not true while favourites were skipped, so the end offers them (the seeded library has one).
+    @MainActor
+    func testTheEndOffersTheFavouritesItSkipped() {
+        let (app, _) = openDeck()
+        let total = SeededLaunch.position(SeededLaunch.any(app, AXID.deckPosition).label)?.count ?? 0
+        let end = SeededLaunch.any(app, AXID.deckEnd)
+        for _ in 0..<total where !end.exists {
+            XCTAssertTrue(SeededLaunch.waitEnabled(SeededLaunch.button(app, AXID.deckKeep)))
+            SeededLaunch.button(app, AXID.deckKeep).tap()
+        }
+        XCTAssertTrue(end.waitForExistence(timeout: 5))
+        let include = SeededLaunch.button(app, AXID.deckIncludeFavourites)
+        XCTAssertTrue(include.waitForExistence(timeout: 5), "the end offers the favourites it skipped")
+        XCTAssertGreaterThanOrEqual(SeededLaunch.drawnHeight(include), 44)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "end with favourites skipped"
+        shot.lifetime = .keepAlways
+        add(shot)
+        include.tap()
+        XCTAssertTrue(end.waitForNonExistence(timeout: 10), "the deck goes on with the favourites")
+        XCTAssertTrue(SeededLaunch.any(app, AXID.deckCard).waitForExistence(timeout: 10))
+        XCTAssertEqual(positionIndex(app), 1)
+        SeededLaunch.button(app, AXID.deckSkip).tap()
+        for _ in 0..<5 where !end.exists { SeededLaunch.button(app, AXID.deckSkip).tap() }
+        XCTAssertTrue(end.waitForExistence(timeout: 5))
+        XCTAssertFalse(include.exists, "nothing skipped, nothing to offer")
+    }
+
     /// The delete control takes the old tally's place and keeps its room while the list is empty, so Delete and Keep
     /// never move (Ruling 62).
     @MainActor

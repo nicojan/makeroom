@@ -1,8 +1,8 @@
 import MakeRoomCore
 import SwiftUI
 
-/// By period: years newest first, each opening to its months, in one grouped card. The biggest year, and
-/// each year's biggest month, say so with a small tag.
+/// By period: years newest first, each opening to its months, in one grouped card. The biggest year
+/// says so with a small tag.
 /// Each row has one "Start" in plain blue words, and the arrow on the left opens the months (Ruling 63: the big grey
 /// Start pills, the blue backgrounds and the link-blue "Uses a lot of space" made the list busy).
 struct PeriodList: View {
@@ -65,7 +65,7 @@ struct PeriodList: View {
 
     private func monthRow(_ month: MonthPeriod) -> some View {
         rowLayout {
-            label(PeriodText.title(month.key), month.tally, heaviest: month.isHeaviest)
+            label(PeriodText.title(month.key), month.tally)
                 .frame(maxWidth: .infinity, alignment: .leading)
             startButton(month.key, id: AXID.chooserMonth(month.key.year, month.key.month ?? 0))
         }
@@ -82,7 +82,7 @@ struct PeriodList: View {
         }
     }
 
-    private func label(_ title: String, _ tally: Tally, heaviest: Bool) -> some View {
+    private func label(_ title: String, _ tally: Tally, heaviest: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.headline)
             Text("\(tally.count) items · \(ByteFormat.string(tally.bytes))")

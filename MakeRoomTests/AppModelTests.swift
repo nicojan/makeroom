@@ -336,7 +336,7 @@ final class AppModelTests: XCTestCase {
         XCTAssertNil(second.decisions.decision(for: "A"))
     }
 
-    func test_reconcileFallingBackToFullScanShowsBanner() async {
+    func test_reconcileFallingBackToFullScanCountsAsAScan() async {
         let library = FakeLibrary(items, cache: [items[0]])
         await library.setReconcileFallsBack(true)
         let model = makeModel(library)

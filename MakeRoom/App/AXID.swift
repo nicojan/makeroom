@@ -66,7 +66,7 @@ enum AXID {
     /// DeviceCheck build only: the last full scan's phase timings (Ruling 55).
     static let debugScanTimings = "debug.scanTimings"
     /// DeviceCheck build only: on the deck, whether the scan is still running ("running 812 of 30108" or "done"),
-    /// since the deck hides the banner (Ruling 59).
+    /// which the deck itself does not say (Ruling 59).
     static let debugDeckScan = "debug.deckScan"
     /// Debug Simulator builds: how many decks have played the swipe hint, for UI tests (an animation is hard to sample).
     static let debugSwipeHints = "debug.swipeHints"

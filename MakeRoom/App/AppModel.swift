@@ -318,7 +318,7 @@ final class AppModel {
 
     private func gone(during run: UUID) -> Set<String> { scanRuns.first { $0.id == run }?.gone ?? [] }
 
-    /// Applies one run's events. The banner and the empty-set pruning exception belong to full scans only,
+    /// Applies one run's events. The running state (`scan`) and the empty-set pruning exception belong to full scans only,
     /// including a reconcile that fell back to one (its `started` total is a change count otherwise).
     private func consume(_ events: AsyncStream<ScanEvent>, startsAsFullScan: Bool) async {
         let run = ScanRun()

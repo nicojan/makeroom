@@ -43,6 +43,8 @@ struct DeckSummary: View {
     let onCheck: () -> Void
     let onKeepGoing: () -> Void
     let onPick: (SavedDeck) -> Void
+    /// The deck left favourites out: "You've seen everything" is only true once they can be looked at too. Nil when none were.
+    var onIncludeFavourites: (() -> Void)?
     /// Brings VoiceOver to the heading when the summary takes the screen.
     let focus: AccessibilityFocusState<DeckFocus?>.Binding
 
@@ -90,6 +92,13 @@ struct DeckSummary: View {
                 if keepGoingLeads { keepGoingButton(prominent: true) }
                 if listed.count > 0 { checkAndDeleteButton }
                 if canKeepGoing && !keepGoingLeads { keepGoingButton(prominent: false) }
+                if let onIncludeFavourites {
+                    Button(action: onIncludeFavourites) {
+                        Text("Include favourites").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 56)
+                    }
+                    .buttonStyle(ProminenceStyle(prominent: false))
+                    .accessibilityIdentifier(AXID.deckIncludeFavourites)
+                }
             }
             VStack(alignment: .leading, spacing: 12) {
                 Text("Choose what to look at").font(.title3.bold()).accessibilityAddTraits(.isHeader)

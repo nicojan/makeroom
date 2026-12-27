@@ -136,7 +136,9 @@ struct MainDeckScreen: View {
                         unknownSizes: DeleteListHeader.unknownSizes(in: app.deleteList),
                         added: deck.listedThisDeck, isReminder: deck.summaryKind == .reminder,
                         canKeepGoing: deck.canKeepGoing, current: app.currentSavedDeck,
-                        onCheck: { showingList = true }, onKeepGoing: deck.keepGoing, onPick: app.chooseDeck, focus: $focus)
+                        onCheck: { showingList = true }, onKeepGoing: deck.keepGoing, onPick: app.chooseDeck,
+                        onIncludeFavourites: includeFavourites(deck),
+                        focus: $focus)
                 case .playing:
                     if let reason = deck.emptyReason { empty(reason) } else { playing(deck) }
                 }
@@ -167,6 +169,12 @@ struct MainDeckScreen: View {
                 .onAppear { covered = true }
         }
         .sensoryFeedback(.impact, trigger: deck.moves)
+    }
+
+    /// The end's way to the favourites this deck left out; nil when it left none.
+    private func includeFavourites(_ deck: DeckModel) -> (() -> Void)? {
+        guard let overview = deck.overview, overview.favouritesSkipped > 0 else { return nil }
+        return { app.includeFavouritesInCurrentDeck() }
     }
 
     // MARK: VoiceOver
@@ -380,7 +388,7 @@ struct MainDeckScreen: View {
                         // not under Skip and See it bigger at the foot of a page that jumps to the top at each card.
                         deleteControl()
                         // One line with the icon, then without it, then wrapped: a label that never wraps made the whole
-                        // deck wider than the screen at the largest text sizes, cutting off Close, Undo and the note
+                        // deck wider than the screen at the largest text sizes, cutting off the header
                         // (Ruling 64).
                         ViewThatFits(in: .horizontal) {
                             skipButton(deck, card)

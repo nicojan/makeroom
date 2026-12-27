@@ -139,14 +139,31 @@ final class DeckGrowthUITests: XCTestCase {
     @MainActor
     func testScanEndMovesNothingInYourSpace() {
         let app = launchDuringScan()
+        checkNothingMoves(app)
+        // With no Shared Library a second card would only repeat the big number.
+        XCTAssertFalse(SeededLaunch.any(app, AXID.homeRowOwn).exists, "the total is said once")
+    }
+
+    /// The Shared Library's card comes when the scan meets the first shared item: below the rows a person taps.
+    @MainActor
+    func testTheSharedLibraryCardMovesNothingWhenItComes() {
+        let app = launchDuringScan(extra: ["-uitest-shared-others", "3"])
+        checkNothingMoves(app)
+        let shared = SeededLaunch.any(app, AXID.homeRowShared)
+        XCTAssertTrue(shared.exists, "the card did come")
+        // The seeded shared items can arrive before the first frame is read, so the order is checked too.
+        XCTAssertGreaterThan(shared.frame.minY, SeededLaunch.button(app, AXID.yourSpaceSettings).frame.maxY,
+                             "below Things you kept and Settings, so its coming cannot move them")
+    }
+
+    @MainActor
+    private func checkNothingMoves(_ app: XCUIApplication) {
         SeededLaunch.openYourSpace(app)
         let counting = SeededLaunch.any(app, AXID.homeCounting)
         let headline = SeededLaunch.any(app, AXID.homeHeadline)
         XCTAssertTrue(headline.waitForExistence(timeout: 10))
         XCTAssertTrue(counting.exists, "Your space says it is still counting")
         XCTAssertEqual(counting.label, "Still counting…")
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Still scanning'")).firstMatch.exists,
-                       "said once, not again in a banner")
         XCTAssertFalse(app.staticTexts["Photos 0\u{00A0}KB"].exists)
         let headlineFrame = headline.frame
         let keptFrame = SeededLaunch.button(app, AXID.yourSpaceKept).frame
@@ -161,8 +178,6 @@ final class DeckGrowthUITests: XCTestCase {
         XCTAssertEqual(SeededLaunch.button(app, AXID.yourSpaceClose).frame, closeFrame, "Close stayed put")
         XCTAssertEqual(SeededLaunch.button(app, AXID.yourSpaceKept).frame.minY, keptFrame.minY, accuracy: 0.5,
                        "Things you kept stayed put")
-        // With no Shared Library a second card would only repeat the big number.
-        XCTAssertFalse(SeededLaunch.any(app, AXID.homeRowOwn).exists, "the total is said once")
     }
 
     /// "See it bigger" while the scan runs opens and closes back onto the deck.

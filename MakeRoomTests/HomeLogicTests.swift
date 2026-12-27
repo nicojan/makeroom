@@ -93,4 +93,18 @@ final class HomeLogicTests: XCTestCase {
         XCTAssertEqual(DeckTitle.text(DeckLaunch(kind: .biggestFirst, options: DeckOptions())), "Biggest first")
         XCTAssertEqual(DeckTitle.text(DeckLaunch(kind: .surprise(seed: 1), options: videos)), "Surprise me")
     }
+
+    /// Your space's library card says only what the total above it does not.
+    @MainActor
+    func test_theLibraryCardShowsOnlyWhenItAddsSomething() {
+        func item(_ id: String, scope: LibraryScope = .personal, hidden: Bool = false, sizeKnown: Bool = true) -> LibraryItem {
+            LibraryItem(id: id, memberIDs: [id], kind: .photo, traits: [], isFavorite: false, hasEdits: false,
+                        isHidden: hidden, created: nil, duration: 0, pixelWidth: 4, pixelHeight: 3, primaryBytes: 10,
+                        allResourcesBytes: 10, sizeKnown: sizeKnown, scope: scope, isLocal: true)
+        }
+        XCTAssertFalse(LibraryRows.hasSomethingToSay(Counting.summarize([item("a")], role: nil)))
+        XCTAssertTrue(LibraryRows.hasSomethingToSay(Counting.summarize([item("a", scope: .sharedMine)], role: nil)))
+        XCTAssertTrue(LibraryRows.hasSomethingToSay(Counting.summarize([item("a", hidden: true)], role: nil)))
+        XCTAssertTrue(LibraryRows.hasSomethingToSay(Counting.summarize([item("a", sizeKnown: false)], role: nil)))
+    }
 }
