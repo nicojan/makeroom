@@ -90,6 +90,9 @@ final class HomeUITests: XCTestCase {
         let app = launch(extra: ["-uitest-shared-others", "3"])
         XCTAssertTrue(app.descendants(matching: .any)["home.headline"].waitForExistence(timeout: 30))
         XCTAssertTrue(app.descendants(matching: .any)["home.row.own"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.descendants(matching: .any)["home.row.shared"].exists)
+        let shared = app.descendants(matching: .any)["home.row.shared"]
+        XCTAssertTrue(shared.exists)
+        // Over the rows once the scan is done: under them, the delete bar covered the role question's answers.
+        XCTAssertLessThan(shared.frame.maxY, app.buttons["yourSpace.kept"].firstMatch.frame.minY)
     }
 }

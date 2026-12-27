@@ -8,6 +8,10 @@ struct YourSpaceSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var putOffRoleQuestion = false
     @State private var showingSettings = false
+    /// Opened during the first scan, for as long as it is open: the libraries' card can come at any moment then, so it
+    /// goes under the rows and never pushes them from under a finger. Otherwise it sits over them, where the delete bar
+    /// does not cover the Shared Library question's answers.
+    @State private var openedDuringFirstScan: Bool?
     private let wording = HeadlineWording(cloudPhotos: CloudPhotos.current())
 
     var body: some View {
@@ -15,9 +19,9 @@ struct YourSpaceSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     total
+                    if !librariesBelow { libraries }
                     rows
-                    // Below the rows: it can come while the first scan runs, and must not push them from under a finger.
-                    libraries
+                    if librariesBelow { libraries }
                     Text("Nothing gets deleted until you check your delete list and say yes. Even then, you can get things back from Recently Deleted for 30 days.")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -42,7 +46,10 @@ struct YourSpaceSheet: View {
         .environment(\.showsToast, true)
         .environment(\.shellAboveTabBar, false)
         .sheet(isPresented: $showingSettings) { SettingsView() }
+        .onAppear { if openedDuringFirstScan == nil { openedDuringFirstScan = !model.hasFullItemSet } }
     }
+
+    private var librariesBelow: Bool { openedDuringFirstScan ?? !model.hasFullItemSet }
 
     @ViewBuilder private var total: some View {
         let summary = model.summary
