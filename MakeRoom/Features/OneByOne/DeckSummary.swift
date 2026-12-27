@@ -53,8 +53,6 @@ struct DeckSummary: View {
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
             ScrollView { content.frame(maxWidth: .infinity) }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(AXID.deckSummary)
     }
 
     private var content: some View {
